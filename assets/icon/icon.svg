@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <!-- Sequetra launcher icon — canonical vector source.
+       Geometry measured from the approved reference art.
+       Generated assets: dart run tool/generate_icons.dart -->
+  <rect x="0" y="0" width="1024" height="1024" rx="230" fill="#F8F9FD"/>
+  <g fill="#2378ED">
+    <rect x="288" y="294" width="29" height="438"/>
+    <rect x="438" y="263" width="311" height="62" rx="31"/>
+    <rect x="438" y="481" width="244" height="62" rx="31"/>
+    <rect x="438" y="701" width="355" height="62" rx="31"/>
+    <circle cx="302" cy="294" r="54"/>
+    <circle cx="302" cy="512" r="54"/>
+  </g>
+  <circle cx="302" cy="732" r="54" fill="#24C7C4"/>
+</svg>
