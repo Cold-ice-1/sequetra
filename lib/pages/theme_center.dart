@@ -656,7 +656,7 @@ class _LivePreviewState extends State<_LivePreview> {
                                   style: theme.textTheme.titleSmall
                                       ?.copyWith(fontWeight: FontWeight.w600)),
                               const SizedBox(width: 7),
-                              Text('XUSHI',
+                              Text('SEQUETRA',
                                   style: theme.textTheme.labelSmall?.copyWith(
                                       color: scheme.onSurfaceVariant)),
                               const Spacer(),

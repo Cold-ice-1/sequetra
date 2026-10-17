@@ -169,7 +169,7 @@ class _BrandBar extends StatelessWidget {
                 style: theme.textTheme.titleMedium
                     ?.copyWith(fontWeight: FontWeight.w600)),
             const SizedBox(width: 10),
-            Text('XUSHI',
+            Text('SEQUETRA',
                 style: theme.textTheme.labelSmall
                     ?.copyWith(color: scheme.onSurfaceVariant)),
             const Spacer(),
