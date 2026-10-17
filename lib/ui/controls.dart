@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../motion/motion.dart';
 
-/// Small building blocks for the design center and demo pages — all custom,
+/// Small building blocks for the design center and module pages.
 /// no stock Material list tiles / radio buttons.
 
 class SectionTitle extends StatelessWidget {
@@ -34,68 +34,6 @@ class SectionTitle extends StatelessWidget {
 }
 
 /// A selectable option card with a thumbnail area and a label.
-class OptionCard extends StatelessWidget {
-  const OptionCard({
-    super.key,
-    required this.selected,
-    required this.onTap,
-    required this.thumb,
-    required this.label,
-    this.enabled = true,
-  });
-
-  final bool selected;
-  final VoidCallback onTap;
-  final Widget thumb;
-  final String label;
-  final bool enabled;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Opacity(
-      opacity: enabled ? 1 : 0.4,
-      child: GestureDetector(
-        onTap: enabled ? onTap : null,
-        child: AnimatedContainer(
-          duration: MotionTokens.controlFade,
-          curve: Curves.easeOut,
-          decoration: BoxDecoration(
-            color: selected
-                ? scheme.primaryContainer.withValues(alpha: 0.55)
-                : scheme.surfaceContainer,
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(
-              color: selected ? scheme.primary : scheme.outlineVariant,
-              width: selected ? 1.4 : 0.7,
-            ),
-          ),
-          padding: const EdgeInsets.all(10),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              ClipRRect(
-                borderRadius: BorderRadius.circular(12),
-                child: thumb,
-              ),
-              const SizedBox(height: 8),
-              Text(
-                label,
-                style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                      color: scheme.onSurface,
-                      fontWeight:
-                          selected ? FontWeight.w600 : FontWeight.w500,
-                    ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// A small custom toggle (the design center avoids stock switches).
 class XushiToggle extends StatelessWidget {
   const XushiToggle({
     super.key,

@@ -33,3 +33,16 @@ flutter build apk --debug
 - 提交前检查作者身份，合并后核对提交页面的作者归属。
 - 不得使用私人邮箱创建开发提交，不得伪造他人或机器人署名，
   不得以空提交刷贡献统计。
+
+## Beta.3 structure notes
+
+- `lib/data/` — module repositories (SharedPreferences JSON) + the
+  verified lunar calendar (`lunar.dart`, anchor-tested).
+- `lib/pages/` — the four real module pages, the theme center, and
+  shared page furniture (`page_widgets.dart`).
+- `lib/ui/tab_view.dart` — PageView (slide) / IndexedStack (fade)
+  tab container with keep-alive page state.
+- Launcher icons are generated, not committed as PNGs:
+  `dart run tool/generate_icons.dart` writes `assets/icon/android-res/`
+  from the vector source `assets/icon/icon.svg`; CI runs it before
+  copying the tree into the scaffolded Android project.
