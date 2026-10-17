@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.3.2 — 2026-10-18 (in development)
+
+Release-integrity overhaul after beta.3/beta.3.1 failed on-device:
+
+- Root cause found and fixed: shared_preferences_android 2.5.x
+  resolves its Kotlin suspend APIs from Dart via JNI by exact JVM
+  signature, but R8 renamed kotlin.coroutines.Continuation in
+  release builds, so every release APK threw NoSuchMethodError on
+  startup (debug builds and widget tests cannot see this). The
+  scaffold now installs tool/proguard-rules.pro keeping the Kotlin
+  runtime and plugin classes, and CI runs tool/verify_dex.py on
+  every release APK to prove the packaged signatures are the ones
+  the JNI layer looks up.
+- Release workflow asserts the built APK's versionName matches the
+  requested release version (beta.3.1 shipped mis-versioned as
+  0.3.0+3 because a version bump never landed; the gate makes that
+  impossible to repeat).
+- Startup regression now boots RELEASE builds on the emulator.
+
+
 ## v0.3.0-beta.3 (unreleased)
 
 A ground-up quality pass driven by real-device feedback on beta.2.
