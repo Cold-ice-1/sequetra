@@ -170,6 +170,31 @@ Future<void> main() async {
 
   await File('$root/icon_master.png')
       .writeAsBytes(encodePng(master));
+  // Adaptive icon definitions. The Flutter template ships no
+  // adaptive icon at all, and an earlier cleanup lost these XML files
+  // (they were produced by a retired image script) — the generator
+  // owns the complete asset set so a build can never ship without
+  // them again.
+  const adaptiveXml = '''<?xml version="1.0" encoding="utf-8"?>
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@color/ic_launcher_background" />
+    <foreground android:drawable="@mipmap/ic_launcher_foreground" />
+    <monochrome android:drawable="@mipmap/ic_launcher_monochrome" />
+</adaptive-icon>
+''';
+  final anydpi = Directory('$root/android-res/mipmap-anydpi-v26');
+  await anydpi.create(recursive: true);
+  await File('${anydpi.path}/ic_launcher.xml').writeAsString(adaptiveXml);
+  await File('${anydpi.path}/ic_launcher_round.xml')
+      .writeAsString(adaptiveXml);
+  final values = Directory('$root/android-res/values');
+  await values.create(recursive: true);
+  await File('${values.path}/ic_launcher_colors.xml').writeAsString(
+      '''<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="ic_launcher_background">#F8F9FD</color>
+</resources>
+''');
   final res = Directory('$root/android-res');
   const densities = {
     'mdpi': 1.0,
