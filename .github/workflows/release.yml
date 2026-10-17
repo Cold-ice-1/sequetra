@@ -42,8 +42,9 @@ jobs:
 
       - name: Secret and privacy scan
         run: |
-          if grep -rInE 'xiaohanpro122|@gmail\.com|@outlook\.com|BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY|ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|AKIA[0-9A-Z]{16}' lib shaders test integration_test docs README.md CHANGELOG.md pubspec.yaml 2>/dev/null; then
-            echo 'Potential secret or private address found above. Aborting.' >&2
+          # Never print matching secret values or file paths to CI logs.
+          if grep -rIlE '([A-Za-z0-9._%+-]+@(gmail|outlook|hotmail|qq|163)\.com)|(BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY)|((ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9_]{20,})|(github_pat_[A-Za-z0-9_]{20,})|(AKIA[0-9A-Z]{16})' lib shaders test integration_test docs README.md CHANGELOG.md pubspec.yaml 2>/dev/null | grep -q .; then
+            echo 'Potential sensitive data detected. Aborting without revealing matches.' >&2
             exit 1
           fi
           echo 'Scan clean.'
