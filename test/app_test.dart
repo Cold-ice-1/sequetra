@@ -1,0 +1,77 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:xushi/main.dart';
+import 'package:xushi/theme/scheme_factory.dart';
+import 'package:xushi/theme/theme_settings.dart';
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  group('ThemeSettings', () {
+    test('JSON round trip preserves every field', () {
+      const original = ThemeSettings(
+        themeMode: ThemeMode.dark,
+        pureBlack: true,
+        seedColor: 0xFFB3546E,
+        customColors: [0xFF123456],
+        colorStyle: XushiColorStyle.soft,
+        navStyle: XushiNavStyle.fixed,
+        tabAnimation: XushiTabAnimation.fade,
+        glassLevel: XushiGlassLevel.ultra,
+        fontFamily: 'serif',
+        textScaleEnabled: true,
+        textScale: 1.2,
+      );
+      final decoded = ThemeSettings.tryDecode(original.encode());
+      expect(decoded, isNotNull);
+      expect(decoded!.themeMode, ThemeMode.dark);
+      expect(decoded.pureBlack, isTrue);
+      expect(decoded.seedColor, 0xFFB3546E);
+      expect(decoded.customColors, [0xFF123456]);
+      expect(decoded.colorStyle, XushiColorStyle.soft);
+      expect(decoded.navStyle, XushiNavStyle.fixed);
+      expect(decoded.tabAnimation, XushiTabAnimation.fade);
+      expect(decoded.glassLevel, XushiGlassLevel.ultra);
+      expect(decoded.fontFamily, 'serif');
+      expect(decoded.textScaleEnabled, isTrue);
+      expect(decoded.textScale, 1.2);
+    });
+  });
+
+  group('SchemeFactory', () {
+    test('pure black dark scheme has true black surfaces', () {
+      final scheme = SchemeFactory.generate(
+        seedArgb: 0xFF4A6FA5,
+        brightness: Brightness.dark,
+        style: XushiColorStyle.tinted,
+        pureBlack: true,
+      );
+      expect(scheme.surface, Colors.black);
+      expect(scheme.surfaceContainerLowest, Colors.black);
+    });
+
+    test('four styles produce distinguishable schemes', () {
+      final seen = <int>{};
+      for (final style in XushiColorStyle.values) {
+        final scheme = SchemeFactory.generate(
+          seedArgb: 0xFF4A6FA5,
+          brightness: Brightness.light,
+          style: style,
+          pureBlack: false,
+        );
+        seen.add(scheme.primary.toARGB32());
+      }
+      expect(seen.length, greaterThan(1));
+    });
+  });
+
+  testWidgets('app boots to the shell with a dock', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    await tester.pumpWidget(const XushiLabApp());
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.text('序时'), findsWidgets);
+    expect(find.text('重要日'), findsWidgets);
+    expect(find.text('学习计划'), findsWidgets);
+  });
+}
