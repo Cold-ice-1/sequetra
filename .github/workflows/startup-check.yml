@@ -106,6 +106,14 @@ jobs:
           mkdir -p check_out
           EMU=$ANDROID_HOME/emulator/emulator
           ADB=$ANDROID_HOME/platform-tools/adb
+          # KVM access is not guaranteed on every runner image; apply
+          # the same udev fix the tour job uses or the emulator exits
+          # with "x86_64 emulation currently requires hardware
+          # acceleration" (run #6 died exactly there).
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          ls -la /dev/kvm
           $EMU -avd test -no-window -no-audio -no-boot-anim \
             -gpu swiftshader_indirect -no-snapshot -wipe-data \
             > check_out/emulator.log 2>&1 &
