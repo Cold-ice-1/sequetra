@@ -100,40 +100,41 @@ jobs:
           export ANDROID_AVD_HOME=/home/runner/.android/avd
           mkdir -p check_out
           EMU=$ANDROID_HOME/emulator/emulator
+          ADB=$ANDROID_HOME/platform-tools/adb
           $EMU -avd test -no-window -no-audio -no-boot-anim \
             -gpu swiftshader_indirect -no-snapshot -wipe-data \
             > check_out/emulator.log 2>&1 &
-          adb wait-for-device
+          $ADB wait-for-device
           for i in $(seq 1 90); do
-            B=$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')
+            B=$(${ADB} shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')
             [ "$B" = "1" ] && break
             sleep 10
           done
-          adb shell settings put global window_animation_scale 0
-          adb shell settings put global transition_animation_scale 0
-          adb shell settings put global animator_duration_scale 0
+          ${ADB} shell settings put global window_animation_scale 0
+          ${ADB} shell settings put global transition_animation_scale 0
+          ${ADB} shell settings put global animator_duration_scale 0
 
           boot_app () {
-            adb shell am start -n com.coldice.xushi/.MainActivity \
+            ${ADB} shell am start -n com.coldice.xushi/.MainActivity \
               > "check_out/$1.start.log" 2>&1 || true
             sleep 18
-            adb exec-out screencap -p > "check_out/$1.png" || true
-            adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1 || true
-            adb pull /sdcard/ui.xml "check_out/$1.ui.xml" > /dev/null 2>&1 || true
-            adb shell pidof com.coldice.xushi > "check_out/$1.pid" 2>&1 || true
+            ${ADB} exec-out screencap -p > "check_out/$1.png" || true
+            ${ADB} shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1 || true
+            $ADB pull /sdcard/ui.xml "check_out/$1.ui.xml" > /dev/null 2>&1 || true
+            ${ADB} shell pidof com.coldice.xushi > "check_out/$1.pid" 2>&1 || true
           }
 
-          adb logcat -c || true
-          adb install -r /tmp/old.apk
+          $ADB logcat -c || true
+          $ADB install -r /tmp/old.apk
           boot_app old
-          adb logcat -d > check_out/old.logcat.txt || true
+          $ADB logcat -d > check_out/old.logcat.txt || true
 
-          adb logcat -c || true
-          adb install -r /tmp/new.apk
+          $ADB logcat -c || true
+          $ADB install -r /tmp/new.apk
           boot_app new
-          adb logcat -d > check_out/new.logcat.txt || true
+          $ADB logcat -d > check_out/new.logcat.txt || true
 
-          adb shell run-as com.coldice.xushi ls shared_prefs \
+          ${ADB} shell run-as com.coldice.xushi ls shared_prefs \
             > check_out/new.prefs.txt 2>&1 || true
           ls -la check_out/
 
