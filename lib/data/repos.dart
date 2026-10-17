@@ -169,6 +169,7 @@ class FocusRepo extends ChangeNotifier {
     shortBreakMinutes = prefs.getInt('seq.focus.short') ?? 5;
     longBreakMinutes = prefs.getInt('seq.focus.long') ?? 15;
     cyclesBeforeLong = prefs.getInt('seq.focus.cycles') ?? 4;
+    loadSession();
     final raw = prefs.getString('seq.focus.days');
     if (raw != null) {
       try {
@@ -199,5 +200,37 @@ class FocusRepo extends ChangeNotifier {
     await prefs.setInt('seq.focus.long', longBreakMinutes);
     await prefs.setInt('seq.focus.cycles', cyclesBeforeLong);
     notifyListeners();
+  }
+
+  /// Effective cycle count, guarded against corrupt persisted data
+  /// (a stored 0 used to divide by zero when a session finished).
+  int get effectiveCycles => cyclesBeforeLong < 1 ? 1 : cyclesBeforeLong;
+
+  /// The in-progress pomodoro session, persisted so a killed app
+  /// resumes (or settles) it instead of silently dropping it.
+  /// Shape: {phase:int, running:bool, endAtMs:int?, remainingMs:int,
+  /// cycle:int}.
+  Map<String, dynamic>? session;
+
+  void loadSession() {
+    final raw = prefs.getString('seq.focus.session');
+    if (raw == null) {
+      session = null;
+      return;
+    }
+    try {
+      session = jsonDecode(raw) as Map<String, dynamic>;
+    } catch (_) {
+      session = null;
+    }
+  }
+
+  Future<void> saveSession(Map<String, dynamic>? next) async {
+    session = next;
+    if (next == null) {
+      await prefs.remove('seq.focus.session');
+    } else {
+      await prefs.setString('seq.focus.session', jsonEncode(next));
+    }
   }
 }
