@@ -140,8 +140,31 @@ jobs:
           boot_app new
           $ADB logcat -d > check_out/new.logcat.txt || true
 
-          ${ADB} shell run-as com.coldice.xushi ls shared_prefs \
-            > check_out/new.prefs.txt 2>&1 || true
+          # WRITE evidence: the fresh-installed fixed build must have
+          # persisted its seeded data through SharedPreferences.
+          ${ADB} shell run-as com.coldice.xushi cat shared_prefs/FlutterSharedPreferences.xml \
+            > check_out/installed.prefs.xml 2>&1 || true
+
+          # OVERLAY upgrade cycle: reinstall the fixed build over
+          # itself; the stored data must survive untouched.
+          $ADB install -r /tmp/new.apk
+          boot_app upgraded
+          ${ADB} shell run-as com.coldice.xushi cat shared_prefs/FlutterSharedPreferences.xml \
+            > check_out/upgraded.prefs.xml 2>&1 || true
+
+          # RESTART-READ cycle: force-stop and relaunch; the persisted
+          # state must load cleanly a second time.
+          ${ADB} shell am force-stop com.coldice.xushi
+          boot_app restarted
+          $ADB logcat -d > check_out/restarted.logcat.txt || true
+
+          # Launcher evidence: home screen and app drawer (new icon).
+          ${ADB} shell input keyevent KEYCODE_HOME
+          sleep 2
+          ${ADB} exec-out screencap -p > check_out/launcher-home.png || true
+          ${ADB} shell input swipe 540 1600 540 600 300
+          sleep 2
+          ${ADB} exec-out screencap -p > check_out/launcher-drawer.png || true
           ls -la check_out/
 
       - name: Upload startup evidence
@@ -164,6 +187,28 @@ jobs:
           fi
           if grep -q 'FATAL EXCEPTION' check_out/new.logcat.txt; then
             echo "new leg: FATAL EXCEPTION in logcat"
+            ok=0
+          fi
+          if grep -q '新年' check_out/installed.prefs.xml; then
+            echo "prefs write: seeded data persisted by the fixed build"
+          else
+            echo "prefs write: seeded data MISSING after fresh install"
+            ok=0
+          fi
+          if grep -q '新年' check_out/upgraded.prefs.xml; then
+            echo "overlay upgrade: seeded data retained"
+          else
+            echo "overlay upgrade: seeded data LOST"
+            ok=0
+          fi
+          if grep -q '重要日\|序时\|番茄钟' check_out/restarted.ui.xml && ! grep -q '启动时遇到问题' check_out/restarted.ui.xml; then
+            echo "restart-read: UI up after force-stop + relaunch, no error screen"
+          else
+            echo "restart-read: FAILED"
+            ok=0
+          fi
+          if grep -q 'NoSuchMethodError' check_out/upgraded.prefs.xml; then
+            echo "unexpected marker in prefs"
             ok=0
           fi
           if grep -q 'NoSuchMethodError' check_out/old.logcat.txt || grep -q '启动时遇到问题' check_out/old.ui.xml; then
