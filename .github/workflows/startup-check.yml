@@ -70,15 +70,15 @@ jobs:
         run: |
           set -x
           git clone --quiet . /tmp/oldsrc
-          cd /tmp/oldsrc && git checkout --quiet v0.3.0-beta.3
+          cd /tmp/oldsrc && git checkout --quiet v0.3.1-beta.3.1
           flutter create --project-name xushi --org com.coldice. \
             --platforms=android .
           rm -f test/widget_test.dart analysis_options.yaml
           grep -q 'applicationId = "com.coldice.xushi"' android/app/build.gradle.kts
           sed -i 's/android:label="xushi"/android:label="Sequetra"/' android/app/src/main/AndroidManifest.xml
           flutter pub get
-          flutter build apk --debug
-          cp build/app/outputs/flutter-apk/app-debug.apk /tmp/old.apk
+          flutter build apk --release
+          cp build/app/outputs/flutter-apk/app-release.apk /tmp/old.apk
 
       - name: Build NEW app (current ref)
         run: |
@@ -90,9 +90,14 @@ jobs:
           sed -i 's/android:label="xushi"/android:label="Sequetra"/' android/app/src/main/AndroidManifest.xml
           dart run tool/generate_icons.dart
           cp -r assets/icon/android-res/. android/app/src/main/res/
+          cp tool/proguard-rules.pro android/app/proguard-rules.pro
+          sed -i 's|signingConfig = signingConfigs.getByName("debug")|signingConfig = signingConfigs.getByName("debug")\n            isMinifyEnabled = true\n            proguardFiles(getDefaultProguardFile("proguard-android.txt"), "proguard-rules.pro")|' android/app/build.gradle.kts
+          grep -q 'proguard-rules.pro' android/app/build.gradle.kts
           flutter pub get
-          flutter build apk --debug
-          cp build/app/outputs/flutter-apk/app-debug.apk /tmp/new.apk
+          flutter build apk --release
+          cp build/app/outputs/flutter-apk/app-release.apk /tmp/new.apk
+          DEXDUMP=$(ls "$ANDROID_HOME"/build-tools/*/dexdump | sort -V | tail -1)
+          python3 tool/verify_dex.py /tmp/new.apk "$DEXDUMP"
 
       - name: Boot emulator, fresh-install OLD, upgrade to NEW
         run: |
@@ -104,12 +109,13 @@ jobs:
           $EMU -avd test -no-window -no-audio -no-boot-anim \
             -gpu swiftshader_indirect -no-snapshot -wipe-data \
             > check_out/emulator.log 2>&1 &
-          $ADB wait-for-device
-          for i in $(seq 1 90); do
+          timeout 240 $ADB wait-for-device || { echo 'DEVICE NEVER REGISTERED'; tail -60 check_out/emulator.log || true; $ADB devices || true; exit 1; }
+          for i in $(seq 1 60); do
             B=$(${ADB} shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')
             [ "$B" = "1" ] && break
             sleep 10
           done
+          [ "$B" = "1" ] || { echo 'BOOT NEVER COMPLETED'; tail -60 check_out/emulator.log || true; exit 1; }
           ${ADB} shell settings put global window_animation_scale 0
           ${ADB} shell settings put global transition_animation_scale 0
           ${ADB} shell settings put global animator_duration_scale 0
@@ -150,16 +156,20 @@ jobs:
         run: |
           set -x
           ok=1
-          for leg in old new; do
-            if grep -q '重要日\|序时\|番茄钟' check_out/$leg.ui.xml; then
-              echo "$leg leg: UI hierarchy contains app content"
-            else
-              echo "$leg leg: NO app content in UI hierarchy"
-              ok=0
-            fi
-            if grep -q 'FATAL EXCEPTION' check_out/$leg.logcat.txt; then
-              echo "$leg leg: FATAL EXCEPTION in logcat"
-              ok=0
-            fi
-          done
+          if grep -q '重要日\|序时\|番茄钟' check_out/new.ui.xml; then
+            echo "new leg: UI hierarchy contains app content"
+          else
+            echo "new leg: NO app content in UI hierarchy"
+            ok=0
+          fi
+          if grep -q 'FATAL EXCEPTION' check_out/new.logcat.txt; then
+            echo "new leg: FATAL EXCEPTION in logcat"
+            ok=0
+          fi
+          if grep -q 'NoSuchMethodError' check_out/old.logcat.txt || grep -q '启动时遇到问题' check_out/old.ui.xml; then
+            echo "old leg: shipped startup defect reproduced"
+          else
+            echo "old leg: defect NOT reproduced"
+            ok=0
+          fi
           [ "$ok" = "1" ]
