@@ -43,8 +43,8 @@ class PageStackController extends ChangeNotifier {
   PageStackController(TickerProvider vsync)
       : animation = AnimationController(
           vsync: vsync,
-          duration: const Duration(milliseconds: 450),
-          reverseDuration: const Duration(milliseconds: 350),
+          duration: MotionTokens.pagePush,
+          reverseDuration: MotionTokens.pagePop,
         );
 
   bool get isUp => _layer != null;
@@ -59,11 +59,8 @@ class PageStackController extends ChangeNotifier {
     notifyListeners();
     animation.animateTo(
       1,
-      duration: const Duration(milliseconds: 450),
-      curve: SpringTailCurve(
-        const SpringDescription(mass: 1, stiffness: 170, damping: 24),
-        seconds: 0.45,
-      ),
+      duration: MotionTokens.pagePush,
+      curve: SpringTailCurve(MotionSprings.pagePush, seconds: 0.45),
     );
   }
 
@@ -71,8 +68,8 @@ class PageStackController extends ChangeNotifier {
     if (_layer == null) return;
     await animation.animateTo(
       0,
-      duration: const Duration(milliseconds: 350),
-      curve: Curves.fastEaseInToSlowEaseOut,
+      duration: MotionTokens.pagePop,
+      curve: MotionTokens.settle,
     );
     _layer = null;
     notifyListeners();
@@ -87,19 +84,16 @@ class PageStackController extends ChangeNotifier {
     if (complete) {
       await animation.animateTo(
         0,
-        duration: const Duration(milliseconds: 300),
-        curve: Curves.fastEaseInToSlowEaseOut,
+        duration: MotionTokens.dragSettle,
+        curve: MotionTokens.settle,
       );
       _layer = null;
       notifyListeners();
     } else {
       animation.animateTo(
         1,
-        duration: const Duration(milliseconds: 350),
-        curve: SpringTailCurve(
-          const SpringDescription(mass: 1, stiffness: 260, damping: 26),
-          seconds: 0.35,
-        ),
+        duration: MotionTokens.pagePop,
+        curve: SpringTailCurve(MotionSprings.pageSpringBack, seconds: 0.35),
       );
     }
   }
@@ -174,44 +168,62 @@ class _PageStackState extends State<PageStack> {
   }
 }
 
-class _DragBackStrip extends StatelessWidget {
+class _DragBackStrip extends StatefulWidget {
   const _DragBackStrip({required this.controller});
 
   final PageStackController controller;
 
   @override
+  State<_DragBackStrip> createState() => _DragBackStripState();
+}
+
+class _DragBackStripState extends State<_DragBackStrip> {
+  // Gesture state lives in State — never in build() locals, which are
+  // recreated on every rebuild and silently reset the drag mid-flight.
+  int? _activePointer;
+  double _startX = 0;
+  double _lastX = 0;
+  Duration _lastStamp = Duration.zero;
+  double _velocityX = 0; // px per second, from event timestamps
+
+  @override
   Widget build(BuildContext context) {
-    double startX = 0;
-    double lastX = 0;
-    DateTime lastT = DateTime.fromMillisecondsSinceEpoch(0);
-    double velocityX = 0; // px per second
     return Listener(
       behavior: HitTestBehavior.translucent,
       onPointerDown: (e) {
-        startX = e.position.dx;
-        lastX = startX;
-        lastT = DateTime.now();
-        velocityX = 0;
+        if (_activePointer != null) return;
+        _activePointer = e.pointer;
+        _startX = e.position.dx;
+        _lastX = _startX;
+        _lastStamp = e.timeStamp;
+        _velocityX = 0;
       },
       onPointerMove: (e) {
-        final now = DateTime.now();
-        final dt = now.difference(lastT).inMicroseconds / 1e6;
+        if (e.pointer != _activePointer) return;
+        final dt = (e.timeStamp - _lastStamp).inMicroseconds / 1e6;
         if (dt > 0) {
-          velocityX = (e.position.dx - lastX) / dt;
-          lastX = e.position.dx;
-          lastT = now;
+          _velocityX = (e.position.dx - _lastX) / dt;
+          _lastX = e.position.dx;
+          _lastStamp = e.timeStamp;
         }
         final width = MediaQuery.sizeOf(context).width;
-        controller.dragTo(((e.position.dx - startX) / width).clamp(0, 1));
+        widget.controller
+            .dragTo(((e.position.dx - _startX) / width).clamp(0, 1));
       },
       onPointerUp: (e) {
+        if (e.pointer != _activePointer) return;
+        _activePointer = null;
         final width = MediaQuery.sizeOf(context).width;
-        final progress = (e.position.dx - startX) / width;
-        controller.settleDrag(
-          complete: progress > 0.5 || velocityX > width, // > 1 screen / s
+        final progress = (e.position.dx - _startX) / width;
+        widget.controller.settleDrag(
+          complete: progress > 0.5 || _velocityX > width, // > 1 screen / s
         );
       },
-      onPointerCancel: (_) => controller.settleDrag(complete: false),
+      onPointerCancel: (e) {
+        if (e.pointer != _activePointer) return;
+        _activePointer = null;
+        widget.controller.settleDrag(complete: false);
+      },
       child: const SizedBox.expand(),
     );
   }

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../motion/motion.dart';
 import '../perf/frame_stats.dart';
 import '../shell.dart' show xushiDockItems;
 import '../theme/scheme_factory.dart';
@@ -547,9 +548,11 @@ class ThemeCenterPage extends StatelessWidget {
               child: const Text('重置统计'),
             )),
         AnimatedBuilder(
-          animation: FrameStats.instance,
+          animation:
+              Listenable.merge([FrameStats.instance, GlassDiagnostics.instance]),
           builder: (context, _) {
             final f = FrameStats.instance;
+            final gd = GlassDiagnostics.instance;
             String ms(double v) => '${v.toStringAsFixed(2)} ms';
             return Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -558,6 +561,16 @@ class ThemeCenterPage extends StatelessWidget {
                 _PerfRow('构建耗时 平均 / P95', '${ms(f.avgBuildMs)} / ${ms(f.p95BuildMs)}'),
                 _PerfRow('光栅耗时 平均 / P95', '${ms(f.avgRasterMs)} / ${ms(f.p95RasterMs)}'),
                 _PerfRow('最差单帧总耗时', ms(f.worstTotalMs)),
+                _PerfRow('超 16.7ms 帧预算占比（60Hz）',
+                    '${f.overBudget60.toStringAsFixed(1)}%'),
+                _PerfRow('超 8.3ms 帧预算占比（120Hz）',
+                    '${f.overBudget120.toStringAsFixed(1)}%'),
+                const SizedBox(height: 6),
+                _PerfRow('玻璃 Shader 状态', gd.programState.name),
+                _PerfRow('玻璃降级中',
+                    gd.fallbackActive ? '是 — ${gd.fallbackReason ?? ''}' : '否'),
+                if (gd.failureReason != null)
+                  _PerfRow('Shader 失败原因', gd.failureReason!),
                 const SizedBox(height: 6),
                 Text(
                   '数据来自当前正在运行的这台设备/模拟器（FrameTiming 实测）。'
@@ -871,7 +884,7 @@ class _TabAnimThumbState extends State<_TabAnimThumb> {
         color: scheme.surface,
         alignment: Alignment.center,
         child: AnimatedSwitcher(
-          duration: const Duration(milliseconds: 260),
+          duration: MotionTokens.tabSlide,
           transitionBuilder: (child, animation) {
             if (widget.style == XushiTabAnimation.fade) {
               return FadeTransition(opacity: animation, child: child);

@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../motion/motion.dart';
+
 /// Demo content for the four destinations. Data is illustrative; the
 /// widgets are the real components the migrated app will reuse.
 
@@ -480,7 +482,7 @@ class _RoundCheck extends StatelessWidget {
         height: 48,
         alignment: Alignment.center,
         child: AnimatedContainer(
-          duration: const Duration(milliseconds: 160),
+          duration: MotionTokens.quickFade,
           width: 26,
           height: 26,
           decoration: BoxDecoration(

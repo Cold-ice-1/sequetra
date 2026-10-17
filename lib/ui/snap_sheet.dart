@@ -46,7 +46,8 @@ class SnapSheetState extends State<SnapSheet>
 
   double _pointerVelocity = 0; // px/s, smoothed
   double _lastY = 0;
-  DateTime _lastT = DateTime.fromMillisecondsSinceEpoch(0);
+  Duration _lastStamp = Duration.zero;
+  int? _activePointer;
   bool _settlingToClose = false;
 
   @override
@@ -90,18 +91,20 @@ class SnapSheetState extends State<SnapSheet>
   }
 
   void _onDown(PointerDownEvent e) {
+    if (_activePointer != null) return; // first pointer owns the sheet
+    _activePointer = e.pointer;
     _extent.stop();
     _lastY = e.position.dy;
-    _lastT = DateTime.now();
+    _lastStamp = e.timeStamp;
     _pointerVelocity = 0;
   }
 
   void _onMove(PointerMoveEvent e, double maxExtent) {
-    final now = DateTime.now();
-    final dt = now.difference(_lastT).inMicroseconds / 1e6;
+    if (e.pointer != _activePointer) return;
+    final dt = (e.timeStamp - _lastStamp).inMicroseconds / 1e6;
     final dy = e.position.dy - _lastY;
     _lastY = e.position.dy;
-    _lastT = now;
+    _lastStamp = e.timeStamp;
     if (dt > 0) {
       final v = dy / dt;
       _pointerVelocity = _pointerVelocity * 0.7 + v * 0.3;
@@ -133,10 +136,14 @@ class SnapSheetState extends State<SnapSheet>
   }
 
   void _onUp(PointerUpEvent e, double maxExtent) {
+    if (e.pointer != _activePointer) return;
+    _activePointer = null;
     _settle(maxExtent);
   }
 
   void _onCancel(PointerCancelEvent e, double maxExtent) {
+    if (e.pointer != _activePointer) return;
+    _activePointer = null;
     _settle(maxExtent);
   }
 
@@ -199,21 +206,28 @@ class SnapSheetState extends State<SnapSheet>
                 child: ClipRRect(
                   borderRadius:
                       const BorderRadius.vertical(top: Radius.circular(28)),
-                  child: Column(
+                  child: Stack(
                     children: [
-                      Padding(
-                        padding: const EdgeInsets.only(top: 10, bottom: 4),
-                        child: Container(
-                          width: 36,
-                          height: 4.5,
-                          decoration: BoxDecoration(
-                            color:
-                                scheme.onSurfaceVariant.withValues(alpha: 0.35),
-                            borderRadius: BorderRadius.circular(3),
+                      Positioned.fill(
+                        top: 18,
+                        child: widget.builder(context, _scroll),
+                      ),
+                      Positioned(
+                        top: 10,
+                        left: 0,
+                        right: 0,
+                        child: Center(
+                          child: Container(
+                            width: 36,
+                            height: 4.5,
+                            decoration: BoxDecoration(
+                              color: scheme.onSurfaceVariant
+                                  .withValues(alpha: 0.35),
+                              borderRadius: BorderRadius.circular(3),
+                            ),
                           ),
                         ),
                       ),
-                      Expanded(child: widget.builder(context, _scroll)),
                     ],
                   ),
                 ),
