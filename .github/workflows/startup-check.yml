@@ -1,0 +1,159 @@
+name: Sequetra Startup Check
+
+# Startup regression harness: boots the app on an emulator twice —
+# first a from-source rebuild of the v0.3.0-beta.3 tag (the reported
+# black-screen build), then the current ref installed OVER it as an
+# upgrade — asserting the real UI hierarchy appears both times and
+# capturing logcat + screenshots either way. Debug builds are used
+# for both legs so the upgrade leg shares one signing key (the store
+# APK's ephemeral CI debug key cannot be reproduced); code and data
+# formats are identical to the release builds.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  startup:
+    name: Emulator startup + upgrade regression
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: Free disk space
+        uses: jlumbroso/free-disk-space@v1.3.1
+        with:
+          tool-cache: false
+          android: false
+          dotnet: true
+          haskell: true
+          large-packages: true
+          docker-images: true
+
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.47.7
+          cache: true
+
+      - name: Install emulator + system image
+        run: |
+          set -x
+          SDKM=$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager
+          yes | $SDKM --licenses > /dev/null || true
+          $SDKM "platform-tools" "emulator" "platforms;android-35" \
+            "system-images;android-35;google_apis;x86_64"
+          echo no | $ANDROID_HOME/cmdline-tools/latest/bin/avdmanager \
+            create avd -n test -k "system-images;android-35;google_apis;x86_64" \
+            -d pixel_6 --force
+          CFG=$HOME/.android/avd/test.avd/config.ini
+          sed -i 's/^disk.dataPartition.size=.*/disk.dataPartition.size=2048M/' $CFG || true
+          grep -q '^disk.dataPartition.size=' $CFG || echo 'disk.dataPartition.size=2048M' >> $CFG
+          df -h / | tail -1
+
+      - name: Build OLD app (v0.3.0-beta.3 tag, from source)
+        run: |
+          set -x
+          git clone --quiet . /tmp/oldsrc
+          cd /tmp/oldsrc && git checkout --quiet v0.3.0-beta.3
+          flutter create --project-name xushi --org com.coldice. \
+            --platforms=android .
+          rm -f test/widget_test.dart analysis_options.yaml
+          grep -q 'applicationId = "com.coldice.xushi"' android/app/build.gradle.kts
+          sed -i 's/android:label="xushi"/android:label="Sequetra"/' android/app/src/main/AndroidManifest.xml
+          flutter pub get
+          flutter build apk --debug
+          cp build/app/outputs/flutter-apk/app-debug.apk /tmp/old.apk
+
+      - name: Build NEW app (current ref)
+        run: |
+          set -x
+          flutter create --project-name xushi --org com.coldice. \
+            --platforms=android .
+          rm -f test/widget_test.dart analysis_options.yaml
+          grep -q 'applicationId = "com.coldice.xushi"' android/app/build.gradle.kts
+          sed -i 's/android:label="xushi"/android:label="Sequetra"/' android/app/src/main/AndroidManifest.xml
+          dart run tool/generate_icons.dart
+          cp -r assets/icon/android-res/. android/app/src/main/res/
+          flutter pub get
+          flutter build apk --debug
+          cp build/app/outputs/flutter-apk/app-debug.apk /tmp/new.apk
+
+      - name: Boot emulator, fresh-install OLD, upgrade to NEW
+        run: |
+          set -x
+          mkdir -p check_out
+          EMU=$ANDROID_HOME/emulator/emulator
+          $EMU -avd test -no-window -no-audio -no-boot-anim \
+            -gpu swiftshader_indirect -no-snapshot -wipe-data \
+            > check_out/emulator.log 2>&1 &
+          adb wait-for-device
+          for i in $(seq 1 90); do
+            B=$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')
+            [ "$B" = "1" ] && break
+            sleep 10
+          done
+          adb shell settings put global window_animation_scale 0
+          adb shell settings put global transition_animation_scale 0
+          adb shell settings put global animator_duration_scale 0
+
+          boot_app () {
+            adb shell am start -n com.coldice.xushi/.MainActivity \
+              > "check_out/$1.start.log" 2>&1 || true
+            sleep 18
+            adb exec-out screencap -p > "check_out/$1.png" || true
+            adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1 || true
+            adb pull /sdcard/ui.xml "check_out/$1.ui.xml" > /dev/null 2>&1 || true
+            adb shell pidof com.coldice.xushi > "check_out/$1.pid" 2>&1 || true
+          }
+
+          adb logcat -c || true
+          adb install -r /tmp/old.apk
+          boot_app old
+          adb logcat -d > check_out/old.logcat.txt || true
+
+          adb logcat -c || true
+          adb install -r /tmp/new.apk
+          boot_app new
+          adb logcat -d > check_out/new.logcat.txt || true
+
+          adb shell run-as com.coldice.xushi ls shared_prefs \
+            > check_out/new.prefs.txt 2>&1 || true
+          ls -la check_out/
+
+      - name: Upload startup evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: startup-check
+          path: check_out/
+          if-no-files-found: warn
+
+      - name: Assert UI came up on both legs
+        run: |
+          set -x
+          ok=1
+          for leg in old new; do
+            if grep -q '重要日\|序时\|番茄钟' check_out/$leg.ui.xml; then
+              echo "$leg leg: UI hierarchy contains app content"
+            else
+              echo "$leg leg: NO app content in UI hierarchy"
+              ok=0
+            fi
+            if grep -q 'FATAL EXCEPTION' check_out/$leg.logcat.txt; then
+              echo "$leg leg: FATAL EXCEPTION in logcat"
+              ok=0
+            fi
+          done
+          [ "$ok" = "1" ]
