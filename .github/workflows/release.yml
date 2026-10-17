@@ -46,7 +46,9 @@ jobs:
           flutter-version: '3.47.7'
           cache: true
       - name: Scaffold platform folders
-        run: flutter create --project-name xushi --org com.coldice .
+        run: |
+          flutter create --project-name xushi --org com.coldice .
+          rm -f test/widget_test.dart analysis_options.yaml
       - name: Brand the Android scaffold
         run: |
           grep -q 'applicationId = "com.coldice.xushi"' android/app/build.gradle.kts
