@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../motion/motion.dart';
+
 import '../theme/theme_settings.dart';
 import 'springs.dart';
 
@@ -37,7 +39,7 @@ class _XushiTabViewState extends State<XushiTabView> {
     return AnimatedSwitcher(
       duration: style == XushiTabAnimation.fade
           ? xushiTabFadeDuration
-          : const Duration(milliseconds: 260),
+          : MotionTokens.tabSlide,
       switchInCurve: Curves.easeOutCubic,
       switchOutCurve: Curves.easeInCubic,
       layoutBuilder: (currentChild, previousChildren) => Stack(

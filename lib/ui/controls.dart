@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../motion/motion.dart';
+
 /// Small building blocks for the design center and demo pages — all custom,
 /// no stock Material list tiles / radio buttons.
 
@@ -56,7 +58,7 @@ class OptionCard extends StatelessWidget {
       child: GestureDetector(
         onTap: enabled ? onTap : null,
         child: AnimatedContainer(
-          duration: const Duration(milliseconds: 180),
+          duration: MotionTokens.controlFade,
           curve: Curves.easeOut,
           decoration: BoxDecoration(
             color: selected
@@ -114,7 +116,7 @@ class XushiToggle extends StatelessWidget {
       child: GestureDetector(
         onTap: enabled ? () => onChanged(!value) : null,
         child: AnimatedContainer(
-          duration: const Duration(milliseconds: 180),
+          duration: MotionTokens.controlFade,
           curve: Curves.easeOut,
           width: 50,
           height: 30,
@@ -124,7 +126,7 @@ class XushiToggle extends StatelessWidget {
             borderRadius: BorderRadius.circular(16),
           ),
           child: AnimatedAlign(
-            duration: const Duration(milliseconds: 180),
+            duration: MotionTokens.controlFade,
             curve: Curves.easeOut,
             alignment: value ? Alignment.centerRight : Alignment.centerLeft,
             child: Container(
