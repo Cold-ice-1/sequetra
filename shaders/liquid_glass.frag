@@ -26,6 +26,7 @@ uniform float uRefraction;
 uniform float uRim;
 uniform float uHighlightX;
 uniform float uHighlightStrength;
+uniform sampler2D uInput; // backdrop (bound by the engine for ImageFilter)
 
 out vec4 fragColor;
 
@@ -55,10 +56,11 @@ void main() {
   // and peaks inside the edge band.
   vec2 offset = -grad * edge * uRefraction;
   float split = edge * 2.2;
+  vec2 uv = fragCoord / uSize;
   vec3 color;
-  color.r = texture(FlutterSampler, (fragCoord + offset * (1.0 + split * 0.02)) / uSize).r;
-  color.g = texture(FlutterSampler, (fragCoord + offset) / uSize).g;
-  color.b = texture(FlutterSampler, (fragCoord + offset * (1.0 - split * 0.02)) / uSize).b;
+  color.r = texture(uInput, uv + offset * (1.0 + split * 0.02) / uSize).r;
+  color.g = texture(uInput, uv + offset / uSize).g;
+  color.b = texture(uInput, uv + offset * (1.0 - split * 0.02) / uSize).b;
 
   float lum = dot(color, vec3(0.299, 0.587, 0.114));
   color = mix(vec3(lum), color, 1.14);
