@@ -58,7 +58,7 @@ jobs:
           dart run tool/generate_icons.dart
           cp -r assets/icon/android-res/. android/app/src/main/res/
           cp tool/proguard-rules.pro android/app/proguard-rules.pro
-          sed -i 's|signingConfig = signingConfigs.getByName("debug")|signingConfig = signingConfigs.getByName("debug")\n            isMinifyEnabled = true\n            proguardFiles(getDefaultProguardFile("proguard-android.txt"), "proguard-rules.pro")|' android/app/build.gradle.kts
+          sed -i 's|signingConfig = signingConfigs.getByName("debug")|signingConfig = signingConfigs.getByName("debug")\n            isMinifyEnabled = true\n            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")|' android/app/build.gradle.kts
           grep -q 'proguard-rules.pro' android/app/build.gradle.kts
       - name: Install dependencies
         run: flutter pub get
