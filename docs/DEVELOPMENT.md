@@ -1,0 +1,35 @@
+# 开发说明
+
+## 技术栈
+
+Flutter 3.47.7 / Dart，Android applicationId 保持 `com.coldice.xushi`，
+以便旧版本用户覆盖升级。平台脚手架（android/ 等）不入库，由本地或 CI 用
+`flutter create` 生成。
+
+## 本地构建
+
+```bash
+flutter create --project-name xushi --org com.coldice .
+flutter pub get
+flutter analyze
+flutter test
+flutter build apk --debug
+```
+
+## CI 与发布
+
+- 普通提交只跑 CI（分析、测试、构建），不自动发版。
+- 发版由维护者在 Actions 中手动运行 Release 工作流并填写语义化版本号
+  （如 `v0.1.0-beta.1`）；测试版自动标记为 Pre-release。
+- 正式签名密钥只允许存放在 GitHub Secrets 等受保护环境，严禁进入仓库、
+  构建日志与 Release 附件。未配置正式签名时，Release 仅发布明确标注的
+  测试包（调试签名）。
+
+## 提交身份（贡献归属）
+
+- 开发提交必须使用与仓库所有者 GitHub 账号关联的 noreply 隐私身份；
+  该身份只在各开发工具（Muse / Codex 等）各自的私有环境中配置，
+  不写入任何仓库文件。
+- 提交前检查作者身份，合并后核对提交页面的作者归属。
+- 不得使用私人邮箱创建开发提交，不得伪造他人或机器人署名，
+  不得以空提交刷贡献统计。

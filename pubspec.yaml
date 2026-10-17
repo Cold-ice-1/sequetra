@@ -1,0 +1,25 @@
+name: xushi
+description: 序时 Sequetra · Time, Beautifully Ordered. — Flutter 正式工程（主题系统 / 动态 Dock / 页面转场 / 物理 Sheet / Liquid Glass）
+publish_to: 'none'
+version: 0.1.0+1
+
+environment:
+  sdk: '>=3.5.0 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  shared_preferences: ^2.5.0
+  dynamic_color: ^1.7.0
+  material_color_utilities: ^0.13.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  integration_test:
+    sdk: flutter
+
+flutter:
+  uses-material-design: true
+  shaders:
+    - shaders/liquid_glass.frag
