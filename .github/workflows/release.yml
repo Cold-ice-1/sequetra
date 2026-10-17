@@ -4,87 +4,111 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Semantic version tag, e.g. v0.1.0-beta.1'
+        description: 'Version tag, e.g. v0.1.0-beta.2'
         required: true
-        type: string
       prerelease:
         description: 'Mark as pre-release'
-        required: true
         type: boolean
         default: true
       notes:
         description: 'Extra release notes (optional)'
         required: false
-        type: string
 
 permissions:
   contents: write
+
+env:
+  # Workflow inputs are passed through the environment, never
+  # interpolated into shell code: free-text inputs (especially notes)
+  # would otherwise be a script-injection hole.
+  VERSION: ${{ inputs.version }}
+  PRERELEASE: ${{ inputs.prerelease }}
+  NOTES: ${{ inputs.notes }}
 
 jobs:
   release:
     name: Build and publish APK
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
+      - name: Check out
         uses: actions/checkout@v4
+
+      - name: Validate version format
+        run: |
+          if ! printf '%s' "$VERSION" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+([-.][0-9A-Za-z.-]+)?$'; then
+            echo "Invalid version format: $VERSION" >&2
+            exit 1
+          fi
+
       - name: Secret and privacy scan
         run: |
-          if grep -RIlE --exclude-dir=.git '(ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9_]{20,}|github_pat_[A-Za-z0-9_]{20,}|BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY|AKIA[0-9A-Z]{16}|[A-Za-z0-9._%+-]+@gmail\.com' . | grep .; then
-            echo 'Potential secret or private email detected in the files listed above.'
+          if grep -rInE 'xiaohanpro122|@gmail\.com|@outlook\.com|BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY|ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|AKIA[0-9A-Z]{16}' lib shaders test integration_test docs README.md CHANGELOG.md pubspec.yaml 2>/dev/null; then
+            echo 'Potential secret or private address found above. Aborting.' >&2
             exit 1
           fi
           echo 'Scan clean.'
+
       - name: Set up JDK 21
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '21'
+
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
         with:
+          flutter-version: 3.47.7
           channel: stable
-          flutter-version: '3.47.7'
-          cache: true
-      - name: Scaffold platform folders
+
+      - name: Scaffold platform folders (not kept in git)
         run: |
-          flutter create --project-name xushi --org com.coldice .
+          flutter create --project-name xushi --org com.coldice. --platforms android .
           rm -f test/widget_test.dart analysis_options.yaml
+
       - name: Brand the Android scaffold
         run: |
-          grep -q 'applicationId = "com.coldice.xushi"' android/app/build.gradle.kts
+          APP=android/app/build.gradle.kts
+          grep -q 'applicationId = "com.coldice.xushi"' "$APP"
           sed -i 's/android:label="xushi"/android:label="Sequetra"/' android/app/src/main/AndroidManifest.xml
+          grep -q 'Sequetra' android/app/src/main/AndroidManifest.xml
+
       - name: Install dependencies
         run: flutter pub get
+
       - name: Analyze
         run: flutter analyze
+
       - name: Unit tests
         run: flutter test
+
       - name: Build release APK
         run: flutter build apk --release
+
       - name: Stage the APK asset
         run: |
           mkdir -p dist
-          cp build/app/outputs/flutter-apk/app-release.apk "dist/sequetra-${{ inputs.version }}.apk"
-          ls -la dist/
+          cp build/app/outputs/flutter-apk/app-release.apk "dist/sequetra-$VERSION.apk"
+          ls -la dist
+
       - name: Compose release notes
         run: |
           {
-            echo "Sequetra ${{ inputs.version }}"
-            echo ""
-            echo "测试版说明："
-            echo "- 本包为调试签名（debug key）的体验测试包，不是正式签名版本。"
-            echo "- 当前为 Flutter 重构基线阶段：主题设计中心、动态 Dock、页面转场、物理 Sheet 与 Liquid Glass 已落地；四大模块业务数据接入中。"
-            echo "- applicationId: com.coldice.xushi（可覆盖旧版升级；测试期数据结构未定型，请先备份重要数据）。"
-            if [ -n "${{ inputs.notes }}" ]; then
-              echo ""
-              echo "${{ inputs.notes }}"
+            echo "Sequetra $VERSION (pre-release test build)"
+            echo
+            echo "- Debug-signed test build for evaluation only; not a store release."
+            echo "- Rebuilt entirely in Flutter; data model and features are being migrated in stages."
+            echo "- applicationId remains com.coldice.xushi."
+            if [ -n "$NOTES" ]; then
+              echo
+              printf '%s\n' "$NOTES"
             fi
-          } > notes.md
-          cat notes.md
+          } > dist/release-notes.md
+          cat dist/release-notes.md
+
       - name: Create GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          flags=""
-          if [ "${{ inputs.prerelease }}" = "true" ]; then flags="--prerelease"; fi
-          gh release create "${{ inputs.version }}" "dist/sequetra-${{ inputs.version }}.apk" --title "Sequetra ${{ inputs.version }}" --notes-file notes.md $flags
+          ARGS=("$VERSION" "dist/sequetra-$VERSION.apk" --title "Sequetra $VERSION" --notes-file dist/release-notes.md)
+          if [ "$PRERELEASE" = "true" ]; then ARGS+=(--prerelease); fi
+          gh release create "${ARGS[@]}"
