@@ -1,13 +1,13 @@
 name: Sequetra Startup Check
 
-# Startup regression harness: boots the app on an emulator twice —
-# first a from-source rebuild of the v0.3.0-beta.3 tag (the reported
-# black-screen build), then the current ref installed OVER it as an
-# upgrade — asserting the real UI hierarchy appears both times and
-# capturing logcat + screenshots either way. Debug builds are used
-# for both legs so the upgrade leg shares one signing key (the store
-# APK's ephemeral CI debug key cannot be reproduced); code and data
-# formats are identical to the release builds.
+# Startup regression harness: builds the withdrawn v0.3.1-beta.3.1
+# tag and the current ref as RELEASE APKs in one run (same ephemeral
+# debug key, so overlay installs are signature-compatible), boots
+# them on an emulator via android-emulator-runner, and asserts: the
+# old build reproduces the shipped startup defect, the fixed build
+# boots into the real UI, writes SharedPreferences data, keeps it
+# across an overlay reinstall and a force-stop relaunch. Screenshots,
+# UI hierarchies, logcats and the prefs XML are uploaded as evidence.
 on:
   workflow_dispatch:
 
@@ -47,26 +47,7 @@ jobs:
           flutter-version: 3.47.7
           cache: true
 
-      - name: Install emulator + system image
-        run: |
-          set -x
-          export ANDROID_AVD_HOME=/home/runner/.android/avd
-          mkdir -p $ANDROID_AVD_HOME
-          SDKM=$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager
-          yes | $SDKM --licenses > /dev/null || true
-          $SDKM "platform-tools" "emulator" "platforms;android-35" \
-            "system-images;android-35;google_apis;x86_64"
-          echo no | $ANDROID_HOME/cmdline-tools/latest/bin/avdmanager \
-            create avd -n test -k "system-images;android-35;google_apis;x86_64" \
-            -d pixel_6 --force
-          ls -la $ANDROID_AVD_HOME
-          CFG=$ANDROID_AVD_HOME/test.avd/config.ini
-          test -f $CFG
-          sed -i 's/^disk.dataPartition.size=.*/disk.dataPartition.size=2048M/' $CFG || true
-          grep -q '^disk.dataPartition.size=' $CFG || echo 'disk.dataPartition.size=2048M' >> $CFG
-          df -h / | tail -1
-
-      - name: Build OLD app (v0.3.0-beta.3 tag, from source)
+      - name: Build OLD app (v0.3.1-beta.3.1 tag, from source)
         run: |
           set -x
           git clone --quiet . /tmp/oldsrc
@@ -99,81 +80,53 @@ jobs:
           DEXDUMP=$(ls "$ANDROID_HOME"/build-tools/*/dexdump | sort -V | tail -1)
           python3 tool/verify_dex.py /tmp/new.apk "$DEXDUMP"
 
-      - name: Boot emulator, fresh-install OLD, upgrade to NEW
-        run: |
-          set -x
-          export ANDROID_AVD_HOME=/home/runner/.android/avd
-          mkdir -p check_out
-          EMU=$ANDROID_HOME/emulator/emulator
-          ADB=$ANDROID_HOME/platform-tools/adb
-          # KVM access is not guaranteed on every runner image; apply
-          # the same udev fix the tour job uses or the emulator exits
-          # with "x86_64 emulation currently requires hardware
-          # acceleration" (run #6 died exactly there).
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
-          ls -la /dev/kvm
-          $EMU -avd test -no-window -no-audio -no-boot-anim \
-            -gpu swiftshader_indirect -no-snapshot -wipe-data \
-            > check_out/emulator.log 2>&1 &
-          timeout 240 $ADB wait-for-device || { echo 'DEVICE NEVER REGISTERED'; tail -60 check_out/emulator.log || true; $ADB devices || true; exit 1; }
-          for i in $(seq 1 60); do
-            B=$(${ADB} shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')
-            [ "$B" = "1" ] && break
-            sleep 10
-          done
-          [ "$B" = "1" ] || { echo 'BOOT NEVER COMPLETED'; tail -60 check_out/emulator.log || true; exit 1; }
-          ${ADB} shell settings put global window_animation_scale 0
-          ${ADB} shell settings put global transition_animation_scale 0
-          ${ADB} shell settings put global animator_duration_scale 0
-
-          boot_app () {
-            ${ADB} shell am start -n com.coldice.xushi/.MainActivity \
-              > "check_out/$1.start.log" 2>&1 || true
-            sleep 18
-            ${ADB} exec-out screencap -p > "check_out/$1.png" || true
-            ${ADB} shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1 || true
-            $ADB pull /sdcard/ui.xml "check_out/$1.ui.xml" > /dev/null 2>&1 || true
-            ${ADB} shell pidof com.coldice.xushi > "check_out/$1.pid" 2>&1 || true
-          }
-
-          $ADB logcat -c || true
-          $ADB install -r /tmp/old.apk
-          boot_app old
-          $ADB logcat -d > check_out/old.logcat.txt || true
-
-          $ADB logcat -c || true
-          $ADB install -r /tmp/new.apk
-          boot_app new
-          $ADB logcat -d > check_out/new.logcat.txt || true
-
-          # WRITE evidence: the fresh-installed fixed build must have
-          # persisted its seeded data through SharedPreferences.
-          ${ADB} shell run-as com.coldice.xushi cat shared_prefs/FlutterSharedPreferences.xml \
-            > check_out/installed.prefs.xml 2>&1 || true
-
-          # OVERLAY upgrade cycle: reinstall the fixed build over
-          # itself; the stored data must survive untouched.
-          $ADB install -r /tmp/new.apk
-          boot_app upgraded
-          ${ADB} shell run-as com.coldice.xushi cat shared_prefs/FlutterSharedPreferences.xml \
-            > check_out/upgraded.prefs.xml 2>&1 || true
-
-          # RESTART-READ cycle: force-stop and relaunch; the persisted
-          # state must load cleanly a second time.
-          ${ADB} shell am force-stop com.coldice.xushi
-          boot_app restarted
-          $ADB logcat -d > check_out/restarted.logcat.txt || true
-
-          # Launcher evidence: home screen and app drawer (new icon).
-          ${ADB} shell input keyevent KEYCODE_HOME
-          sleep 2
-          ${ADB} exec-out screencap -p > check_out/launcher-home.png || true
-          ${ADB} shell input swipe 540 1600 540 600 300
-          sleep 2
-          ${ADB} exec-out screencap -p > check_out/launcher-drawer.png || true
-          ls -la check_out/
+      - name: Boot legs on emulator (android-emulator-runner)
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disk-size: 2048M
+          force-avd-creation: false
+          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          disable-animations: true
+          script: |
+            set -x
+            mkdir -p check_out
+            boot_app () {
+              adb shell am start -n com.coldice.xushi/.MainActivity \
+                > "check_out/$1.start.log" 2>&1 || true
+              sleep 18
+              adb exec-out screencap -p > "check_out/$1.png" || true
+              adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1 || true
+              adb pull /sdcard/ui.xml "check_out/$1.ui.xml" > /dev/null 2>&1 || true
+              adb shell pidof com.coldice.xushi > "check_out/$1.pid" 2>&1 || true
+            }
+            adb logcat -c || true
+            adb install -r /tmp/old.apk
+            boot_app old
+            adb logcat -d > check_out/old.logcat.txt || true
+            adb logcat -c || true
+            adb install -r /tmp/new.apk
+            boot_app new
+            adb logcat -d > check_out/new.logcat.txt || true
+            adb shell run-as com.coldice.xushi cat shared_prefs/FlutterSharedPreferences.xml \
+              > check_out/installed.prefs.xml 2>&1 || true
+            adb install -r /tmp/new.apk
+            boot_app upgraded
+            adb shell run-as com.coldice.xushi cat shared_prefs/FlutterSharedPreferences.xml \
+              > check_out/upgraded.prefs.xml 2>&1 || true
+            adb shell am force-stop com.coldice.xushi
+            boot_app restarted
+            adb logcat -d > check_out/restarted.logcat.txt || true
+            adb shell input keyevent KEYCODE_HOME
+            sleep 2
+            adb exec-out screencap -p > check_out/launcher-home.png || true
+            adb shell input swipe 540 1600 540 600 300
+            sleep 2
+            adb exec-out screencap -p > check_out/launcher-drawer.png || true
+            ls -la check_out/
 
       - name: Upload startup evidence
         if: always()
