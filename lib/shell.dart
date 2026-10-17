@@ -1,9 +1,16 @@
 import 'package:flutter/material.dart';
 
+import 'data/models.dart';
+import 'data/services.dart';
 import 'theme/theme_settings.dart';
 import 'theme/theme_store.dart';
-import 'pages/demo_pages.dart';
+import 'pages/days_page.dart';
+import 'pages/page_widgets.dart' show fmtDate;
+import 'pages/focus_page.dart';
+import 'pages/schedule_page.dart';
+import 'pages/study_page.dart';
 import 'pages/theme_center.dart';
+import 'ui/brand_mark.dart';
 import 'ui/navigation_dock.dart';
 import 'ui/page_stack.dart';
 import 'ui/snap_sheet.dart';
@@ -18,7 +25,7 @@ const List<DockItem> xushiDockItems = [
 
 /// The lab shell: brand bar + tab content + dock as the base layer, the
 /// theme center as a pushed page layer (shared-motion transition with edge
-/// drag-back), and the demo sheet above everything.
+/// drag-back), and the quick-add sheet above everything.
 class ShellPage extends StatefulWidget {
   const ShellPage({super.key, required this.store});
 
@@ -71,22 +78,31 @@ class _ShellPageState extends State<ShellPage> with TickerProviderStateMixin {
           child: Stack(
             children: [
               Positioned.fill(
-                child: XushiTabView(
-                  index: _tab,
-                  animation: settings.tabAnimation,
-                  children: [
-                    const DaysPage(),
-                    const FocusPage(),
-                    StudyPage(onNewTask: _openSheet),
-                    const SchedulePage(),
-                  ],
+                child: Padding(
+                  // The floating dock overlays the content area; give
+                  // pages a bottom inset so nothing hides beneath it.
+                  padding: EdgeInsets.only(
+                    bottom: floating
+                        ? 64 + 28 + MediaQuery.paddingOf(context).bottom
+                        : 0,
+                  ),
+                  child: XushiTabView(
+                    index: _tab,
+                    animation: settings.tabAnimation,
+                    children: [
+                      const DaysPage(),
+                      const FocusPage(),
+                      StudyPage(onNewTask: _openSheet),
+                      const SchedulePage(),
+                    ],
+                  ),
                 ),
               ),
               if (floating)
                 Positioned(
                   left: 20,
                   right: 20,
-                  bottom: MediaQuery.paddingOf(context).bottom + 12,
+                  bottom: MediaQuery.paddingOf(context).bottom + 20,
                   child: NavigationDock(
                     items: xushiDockItems,
                     selectedIndex: _tab,
@@ -114,7 +130,9 @@ class _ShellPageState extends State<ShellPage> with TickerProviderStateMixin {
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) _handleBack();
       },
-      child: ColoredBox(
+      // Pages use Material widgets (ListTile, chips, checkboxes) but
+      // the shell has no Scaffold — provide the Material context here.
+      child: Material(
         color: Theme.of(context).colorScheme.surface,
         child: Stack(
           children: [
@@ -132,7 +150,7 @@ class _ShellPageState extends State<ShellPage> with TickerProviderStateMixin {
                 key: _sheetKey,
                 detents: const [0.55, 0.92],
                 onClosed: () => setState(() => _sheetOpen = false),
-                builder: (context, scroll) => _SheetDemoContent(scroll: scroll),
+                builder: (context, scroll) => _SheetQuickAdd(scroll: scroll, onSaved: () => _sheetKey.currentState?.close()),
               ),
             ],
           ],
@@ -156,14 +174,7 @@ class _BrandBar extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(20, 10, 12, 6),
         child: Row(
           children: [
-            Container(
-              width: 7,
-              height: 7,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: scheme.primaryContainer,
-              ),
-            ),
+            const BrandMark(size: 26),
             const SizedBox(width: 9),
             Text('序时',
                 style: theme.textTheme.titleMedium
@@ -173,9 +184,6 @@ class _BrandBar extends StatelessWidget {
                 style: theme.textTheme.labelSmall
                     ?.copyWith(color: scheme.onSurfaceVariant)),
             const Spacer(),
-            Text('演示数据',
-                style: theme.textTheme.bodySmall
-                    ?.copyWith(color: scheme.onSurfaceVariant)),
             IconButton(
               onPressed: onSettings,
               icon: const Icon(Icons.tune_outlined),
@@ -188,60 +196,108 @@ class _BrandBar extends StatelessWidget {
   }
 }
 
-/// Demo sheet content: a small new-task form (illustrative data) inside a
-/// scrollable list the sheet arbitrates.
-class _SheetDemoContent extends StatelessWidget {
-  const _SheetDemoContent({required this.scroll});
+/// Quick-add sheet content: a real new-task form writing into the
+/// study repository (the physical sheet arbitrates its scrolling).
+class _SheetQuickAdd extends StatefulWidget {
+  const _SheetQuickAdd({required this.scroll, required this.onSaved});
   final ScrollController scroll;
+  final VoidCallback onSaved;
+
+  @override
+  State<_SheetQuickAdd> createState() => _SheetQuickAddState();
+}
+
+class _SheetQuickAddState extends State<_SheetQuickAdd> {
+  final TextEditingController _title = TextEditingController();
+  final TextEditingController _sub = TextEditingController();
+  DateTime? _due;
+
+  @override
+  void dispose() {
+    _title.dispose();
+    _sub.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    final title = _title.text.trim();
+    if (title.isEmpty) return;
+    final study = Services.of(context).study;
+    await study.add(StudyTask(
+      title: title,
+      due: _due,
+      subtasks: [
+        if (_sub.text.trim().isNotEmpty) SubTask(title: _sub.text.trim()),
+      ],
+    ));
+    widget.onSaved();
+  }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     return ListView(
-      controller: scroll,
+      controller: widget.scroll,
       physics: const NeverScrollableScrollPhysics(),
       padding: const EdgeInsets.fromLTRB(24, 6, 24, 32),
       children: [
         Text('新建学习任务', style: theme.textTheme.titleLarge),
         const SizedBox(height: 6),
-        Text('演示表单 · 在此 Sheet 内滚动，拖动时先长高、再滚动（物理弹窗演示）',
+        Text('保存后立即写入学习计划，重启应用也不会丢失。',
             style: theme.textTheme.bodySmall
                 ?.copyWith(color: scheme.onSurfaceVariant)),
         const SizedBox(height: 20),
-        for (final (label, hint) in [
-          ('任务名称', '例如：完成每日练习'),
-          ('备注', '选填'),
-          ('计划日期', '2026年10月18日'),
-          ('截止时间', '18:00'),
-        ]) ...[
-          Text(label, style: theme.textTheme.labelLarge),
-          const SizedBox(height: 8),
-          Container(
-            decoration: BoxDecoration(
-              color: scheme.surfaceContainer,
-              borderRadius: BorderRadius.circular(14),
-            ),
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-            child: Text(hint,
-                style: theme.textTheme.bodyMedium
-                    ?.copyWith(color: scheme.onSurfaceVariant)),
-          ),
-          const SizedBox(height: 16),
-        ],
+        Text('任务名称', style: theme.textTheme.labelLarge),
         const SizedBox(height: 8),
+        TextField(
+          controller: _title,
+          autofocus: true,
+          decoration: const InputDecoration(
+            hintText: '例如：完成每日练习',
+            border: OutlineInputBorder(),
+          ),
+        ),
+        const SizedBox(height: 16),
+        Text('第一个子任务（选填）', style: theme.textTheme.labelLarge),
+        const SizedBox(height: 8),
+        TextField(
+          controller: _sub,
+          decoration: const InputDecoration(
+            hintText: '例如：先复习昨天的错题',
+            border: OutlineInputBorder(),
+          ),
+        ),
+        const SizedBox(height: 8),
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          leading: const Icon(Icons.event_outlined),
+          title: const Text('截止日期'),
+          subtitle: Text(_due == null ? '未设置' : fmtDate(_due!)),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () async {
+            final picked = await showDatePicker(
+              context: context,
+              initialDate: _due ?? DateTime.now(),
+              firstDate: DateTime(2020),
+              lastDate: DateTime(2100),
+            );
+            if (picked != null) setState(() => _due = picked);
+          },
+        ),
+        const SizedBox(height: 16),
         FilledButton(
-          onPressed: () {},
+          onPressed: _save,
           style: FilledButton.styleFrom(
             minimumSize: const Size.fromHeight(50),
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(16),
             ),
           ),
-          child: const Text('保存（演示）'),
+          child: const Text('保存任务'),
         ),
         const SizedBox(height: 24),
-        Text('继续上滑：Sheet 会先长到最高停靠点，再把剩余位移交给这份列表滚动；下滑时先收回滚动，再缩短 Sheet。',
+        Text('继续上滑：Sheet 会先长到最高停靠点，再把剩余位移交给这份表单滚动；下滑时先收回滚动，再缩短 Sheet。',
             style: theme.textTheme.bodySmall
                 ?.copyWith(color: scheme.onSurfaceVariant)),
       ],

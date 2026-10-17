@@ -1,35 +1,61 @@
 # Changelog
 
-## 0.1.0-beta.2 (rebuild after real-device rejection of beta.1)
+## v0.3.0-beta.3 (unreleased)
 
-- Navigation dock rebuilt for input correctness: one shared geometry
-  source for layout, hit testing and the lens; opaque hit area across
-  the whole dock; explicit pointer state machine (one owner pointer);
-  immediate press feedback on the touched cell; while dragging the lens
-  center is written directly from the finger (no chase spring); release
-  commits by the release position / nearest cell and settles with a
-  single velocity-seeded spring; cancel never commits.
-- Project-wide motion system (lib/motion): all durations, curves and
-  springs are tokens; page edge-drag state moved into a StatefulWidget
-  (it previously lived in build() locals and reset mid-drag); sheet and
-  dock track a single owner pointer and use event-timestamp velocity.
-- Liquid glass: shared shader-program state across surfaces (no more
-  per-widget desync); shader uniforms are now scaled by the device
-  pixel ratio (physical pixels), fixing the effect collapsing on
-  high-density screens; ImageFilter.shader failures on non-Impeller
-  engines degrade to the standard material with a recorded reason;
-  glass diagnostics (program state, fallback + reason, DPR) are shown
-  in the theme center performance section and the tour log. Fallbacks
-  are never silent anymore.
-- Frame stats: jank share over the 16.7 ms / 8.3 ms frame budgets is
-  reported alongside averages (raw measurements, no FPS claims).
-- Sheet surface rebuilt on a Stack (no flex overflow at small extents).
-- Tests: dock hit/drag/cancel/multi-pointer/press/shell-sync, sheet
-  detents and scroll arbitration, glass diagnostics — 18 widget tests.
+A ground-up quality pass driven by real-device feedback on beta.2.
 
-## 0.1.0-beta.1 (first public-baseline build in this repository)
+- **Liquid Glass, rebuilt around the moving lens.** The dock's lens is
+  now the glass element: it refracts the dock's own glyph row beneath
+  it (clipped refraction source), so the bend is visible while it
+  travels. The fragment shader gains a wider refraction band, a
+  velocity/press-driven specular streak and stronger rim light; all
+  uniforms remain physical-pixel correct. The wide dock surface stays
+  a cheap blur so the GPU budget is spent where motion is. Glass
+  diagnostics now also report the rendering-backend verdict.
+- **Page switching.** AnimatedSwitcher (dual-page crossfade, state
+  loss, animation queueing) replaced by a PageView with a single
+  animation owner for slide mode and an IndexedStack for fade mode;
+  page state (scroll positions) survives switches; rapid switching
+  retargets instead of queueing.
+- **Dock.** Floating dock raised off the bottom edge; tab content
+  receives a matching bottom inset so nothing hides beneath it.
+  Beta.2's pointer model (single-pointer state machine, direct lens
+  tracking) is unchanged.
+- **Theme design center, relaid out** after the reference settings
+  design: one grouped card per section with compact thumbnail rows
+  (mode / pure black / dock / tab animation / glass), dropdown tiles
+  for color style and font, swatch card for theme colors, and the
+  frame/glass diagnostics moved to a developer section at the end.
+  A glass proof card (textured backdrop + draggable ultra pill) makes
+  refraction — or a recorded fallback — directly checkable.
+- **New launcher icon** (timeline + bars mark) drawn from the approved
+  artwork: adaptive icon with monochrome layer, generated
+  reproducibly by `tool/generate_icons.dart` in the build; the same
+  geometry is drawn in-app as the brand mark.
+- **Four real modules.** Important days (solar + lunar yearly
+  recurrence, verified lunar conversion), pomodoro (wall-clock
+  engine, per-day records, editable durations), study plan (goal,
+  tasks, subtasks, due dates, overdue), schedule (day strip, timed
+  events) — all with add/edit/delete and SharedPreferences
+  persistence. Demo data and demo pages removed.
+- Motion tokens remain the single source for durations, curves and
+  springs across dock, pages, sheets, menus and controls.
 
-- Flutter rebuild baseline of Sequetra （序时）: theme design center with
-  live preview, dynamic floating dock, page stack with edge back-drag,
-  physical snap sheet, three-level Liquid Glass, demo data pages.
-- Debug-signed test build; applicationId com.coldice.xushi.
+## v0.1.0-beta.2
+
+Systematic rebuild after beta.1 failed real-device acceptance:
+dock input rebuilt (single-source geometry, opaque hit region,
+single-pointer state machine, lens tracks the finger directly,
+commit on release position), unified Motion System, Liquid Glass
+with DPR-correct uniforms and recorded (never silent) fallbacks,
+frame-budget overrun shares in the diagnostics panel, 18 widget
+tests covering dock hit-testing/drag/cancel/multi-touch, sheet
+detents and scroll arbitration, glass diagnostics. Release workflow
+inputs hardened against script injection.
+
+## v0.1.0-beta.1
+
+First public test build of the Flutter rebuild: theme design center
+with live preview, dynamic dock, page transitions with edge
+drag-back, draggable sheet, three-level liquid glass, demo data in
+all four modules.

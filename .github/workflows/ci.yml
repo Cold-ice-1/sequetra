@@ -55,6 +55,8 @@ jobs:
         run: |
           grep -q 'applicationId = "com.coldice.xushi"' android/app/build.gradle.kts
           sed -i 's/android:label="xushi"/android:label="Sequetra"/' android/app/src/main/AndroidManifest.xml
+          dart run tool/generate_icons.dart
+          cp -r assets/icon/android-res/. android/app/src/main/res/
       - name: Install dependencies
         run: flutter pub get
       - name: Analyze
@@ -96,6 +98,8 @@ jobs:
         run: |
           grep -q 'applicationId = "com.coldice.xushi"' android/app/build.gradle.kts
           sed -i 's/android:label="xushi"/android:label="Sequetra"/' android/app/src/main/AndroidManifest.xml
+          dart run tool/generate_icons.dart
+          cp -r assets/icon/android-res/. android/app/src/main/res/
       - name: Install dependencies
         run: flutter pub get
       - name: Enable KVM group perms

@@ -71,6 +71,8 @@ jobs:
           grep -q 'applicationId = "com.coldice.xushi"' "$APP"
           sed -i 's/android:label="xushi"/android:label="Sequetra"/' android/app/src/main/AndroidManifest.xml
           grep -q 'Sequetra' android/app/src/main/AndroidManifest.xml
+          dart run tool/generate_icons.dart
+          cp -r assets/icon/android-res/. android/app/src/main/res/
 
       - name: Install dependencies
         run: flutter pub get

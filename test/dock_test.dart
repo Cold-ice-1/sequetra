@@ -196,19 +196,55 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     await tester.pumpWidget(const XushiLabApp());
     await tester.pump(const Duration(milliseconds: 300));
-    expect(find.text('我的重要日'), findsOneWidget);
+    expect(find.text('距离「新年」'), findsOneWidget);
     // Tap the schedule dock item by its icon.
     await tester.tap(find.byIcon(Icons.event_note_outlined));
     for (var i = 0; i < 12; i++) {
       await tester.pump(const Duration(milliseconds: 100));
     }
-    expect(find.text('今天'), findsOneWidget);
-    expect(find.text('我的重要日'), findsNothing);
+    expect(find.text('这一天没有日程'), findsOneWidget);
+    expect(find.text('距离「新年」'), findsNothing);
     // And back to days via the dock.
     await tester.tap(find.byIcon(Icons.calendar_month_outlined));
     for (var i = 0; i < 12; i++) {
       await tester.pump(const Duration(milliseconds: 100));
     }
-    expect(find.text('我的重要日'), findsOneWidget);
+    expect(find.text('距离「新年」'), findsOneWidget);
+  });
+
+  _statePreservationTests();
+}
+
+void _statePreservationTests() {
+  testWidgets('tab switch preserves the focus page scroll position',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    await tester.pumpWidget(const XushiLabApp());
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tap(find.byIcon(Icons.timer_outlined));
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(const Duration(milliseconds: 60));
+    }
+    final scrollable = find.byWidgetPredicate(
+      (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
+    );
+    expect(scrollable, findsWidgets);
+    await tester.drag(scrollable.first, const Offset(0, -240));
+    await tester.pump(const Duration(milliseconds: 300));
+    final offsetBefore =
+        tester.state<ScrollableState>(scrollable.first).position.pixels;
+    expect(offsetBefore, greaterThan(0));
+    await tester.tap(find.byIcon(Icons.event_note_outlined));
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(const Duration(milliseconds: 60));
+    }
+    await tester.tap(find.byIcon(Icons.timer_outlined));
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(const Duration(milliseconds: 60));
+    }
+    final offsetAfter =
+        tester.state<ScrollableState>(scrollable.first).position.pixels;
+    expect(offsetAfter, closeTo(offsetBefore, 1),
+        reason: 'page state must survive tab switches');
   });
 }

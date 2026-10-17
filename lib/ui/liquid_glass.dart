@@ -22,6 +22,10 @@ class GlassDiagnostics extends ChangeNotifier {
   String? fallbackReason;
   double devicePixelRatio = 1;
 
+  /// Human-readable rendering-backend verdict, derived from whether the
+  /// shader filter could actually be constructed and used.
+  String backendLabel = 'unknown';
+
   void _changed() => notifyListeners();
 }
 
@@ -29,7 +33,7 @@ class GlassDiagnostics extends ChangeNotifier {
 /// program and one state notifier, so every surface switches material in
 /// the same frame when the program resolves — the old per-widget static
 /// flags left already-mounted surfaces stuck on the fallback forever.
-class _GlassProgram {
+class GlassProgram {
   static ui.FragmentProgram? program;
   static final ValueNotifier<GlassProgramState> state =
       ValueNotifier(GlassProgramState.idle);
@@ -74,7 +78,7 @@ class _GlassProgram {
     });
   }
 
-  static void registerUltra({required bool mounted}) {
+  static void registerUltraSurface({required bool mounted}) {
     ultraSurfaces += mounted ? 1 : -1;
     if (mounted) ensure();
     _syncFallback();
@@ -83,6 +87,11 @@ class _GlassProgram {
 
   static void _syncFallback() {
     final d = GlassDiagnostics.instance;
+    d.backendLabel = state.value == GlassProgramState.ready && !usageFailed
+        ? 'Impeller · Shader filter available'
+        : usageFailed
+            ? 'Shader filter unavailable on this engine'
+            : 'Shader program ${state.value.name}';
     final active = ultraSurfaces > 0 &&
         (state.value != GlassProgramState.ready || usageFailed);
     d.fallbackActive = active;
@@ -145,7 +154,7 @@ class _LiquidGlassSurfaceState extends State<LiquidGlassSurface> {
     try {
       _shaderFilter = ui.ImageFilter.shader(_shader!);
     } catch (e) {
-      _GlassProgram.recordUsageFailure(e);
+      GlassProgram.recordUsageFailure(e);
     }
     return _shaderFilter;
   }
@@ -165,7 +174,7 @@ class _LiquidGlassSurfaceState extends State<LiquidGlassSurface> {
   @override
   void dispose() {
     if (_registered) {
-      _GlassProgram.registerUltra(mounted: false);
+      GlassProgram.registerUltraSurface(mounted: false);
       _registered = false;
     }
     _shader?.dispose();
@@ -176,10 +185,10 @@ class _LiquidGlassSurfaceState extends State<LiquidGlassSurface> {
     final want = widget.level == XushiGlassLevel.ultra;
     if (want && !_registered) {
       _registered = true;
-      _GlassProgram.registerUltra(mounted: true);
+      GlassProgram.registerUltraSurface(mounted: true);
     } else if (!want && _registered) {
       _registered = false;
-      _GlassProgram.registerUltra(mounted: false);
+      GlassProgram.registerUltraSurface(mounted: false);
     }
     GlassDiagnostics.instance.requestedLevel = widget.level;
   }
@@ -205,14 +214,14 @@ class _LiquidGlassSurfaceState extends State<LiquidGlassSurface> {
     }
 
     return ValueListenableBuilder<GlassProgramState>(
-      valueListenable: _GlassProgram.state,
+      valueListenable: GlassProgram.state,
       builder: (context, programState, _) {
         var useShader = widget.level == XushiGlassLevel.ultra &&
             programState == GlassProgramState.ready &&
-            _GlassProgram.program != null &&
-            !_GlassProgram.usageFailed;
+            GlassProgram.program != null &&
+            !GlassProgram.usageFailed;
         if (useShader) {
-          _shader ??= _GlassProgram.program!.fragmentShader();
+          _shader ??= GlassProgram.program!.fragmentShader();
           useShader = _tryShaderFilter() != null;
         }
         return ClipRRect(
@@ -235,8 +244,10 @@ class _LiquidGlassSurfaceState extends State<LiquidGlassSurface> {
                           ..setFloat(4, tint.g)
                           ..setFloat(5, tint.b)
                           ..setFloat(6, 0.28) // tint strength
-                          ..setFloat(7, 14 * dpr) // refraction, physical px
-                          ..setFloat(8, 0.35); // rim strength
+                          ..setFloat(7, 22 * dpr) // refraction, physical px
+                          ..setFloat(8, 0.35) // rim strength
+                          ..setFloat(9, 0.5) // highlight center
+                          ..setFloat(10, 0.6); // highlight strength
                         return BackdropFilter(
                           filter: _shaderFilter!,
                           child: const SizedBox.expand(),
@@ -272,6 +283,121 @@ class _LiquidGlassSurfaceState extends State<LiquidGlassSurface> {
               widget.child,
             ],
           ),
+        );
+      },
+    );
+  }
+}
+
+/// A compact liquid-glass pill (the dock's lens). Unlike the large
+/// [LiquidGlassSurface], this element exists to refract *nearby UI*
+/// (the dock's own glyph row beneath it) while it moves, which is where
+/// the liquid effect is actually perceptible. Falls back to a blur pill
+/// when the shader is unavailable; the fallback is recorded in
+/// [GlassDiagnostics] like every other glass degradation.
+class LiquidGlassLens extends StatefulWidget {
+  const LiquidGlassLens({
+    super.key,
+    required this.level,
+    required this.borderRadius,
+    required this.tint,
+    required this.highlightX,
+    required this.highlightStrength,
+  });
+
+  final XushiGlassLevel level;
+  final BorderRadius borderRadius;
+  final Color tint;
+  final double highlightX;
+  final double highlightStrength;
+
+  @override
+  State<LiquidGlassLens> createState() => _LiquidGlassLensState();
+}
+
+class _LiquidGlassLensState extends State<LiquidGlassLens> {
+  ui.FragmentShader? _shader;
+  ui.ImageFilter? _filter;
+  bool _filterTried = false;
+  bool _registered = false;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.level == XushiGlassLevel.ultra) {
+      _registered = true;
+      GlassProgram.registerUltraSurface(mounted: true);
+    }
+  }
+
+  @override
+  void dispose() {
+    if (_registered) GlassProgram.registerUltraSurface(mounted: false);
+    _shader?.dispose();
+    super.dispose();
+  }
+
+  ui.ImageFilter? _tryFilter() {
+    if (_filterTried) return _filter;
+    _filterTried = true;
+    try {
+      _filter = ui.ImageFilter.shader(_shader!);
+    } catch (e) {
+      GlassProgram.recordUsageFailure(e);
+    }
+    return _filter;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (widget.level == XushiGlassLevel.none) {
+      return DecoratedBox(
+        decoration: BoxDecoration(
+          color: widget.tint,
+          borderRadius: widget.borderRadius,
+        ),
+      );
+    }
+    return ValueListenableBuilder<GlassProgramState>(
+      valueListenable: GlassProgram.state,
+      builder: (context, programState, _) {
+        var useShader = widget.level == XushiGlassLevel.ultra &&
+            programState == GlassProgramState.ready &&
+            GlassProgram.program != null &&
+            !GlassProgram.usageFailed;
+        if (useShader) {
+          _shader ??= GlassProgram.program!.fragmentShader();
+          useShader = _tryFilter() != null;
+        }
+        return ClipRRect(
+          borderRadius: widget.borderRadius,
+          child: useShader
+              ? LayoutBuilder(builder: (context, constraints) {
+                  final dpr = MediaQuery.devicePixelRatioOf(context);
+                  final shader = _shader!;
+                  shader
+                    ..setFloat(0, constraints.maxWidth * dpr)
+                    ..setFloat(1, constraints.maxHeight * dpr)
+                    ..setFloat(2, widget.borderRadius.topLeft.x * dpr)
+                    ..setFloat(3, widget.tint.r)
+                    ..setFloat(4, widget.tint.g)
+                    ..setFloat(5, widget.tint.b)
+                    ..setFloat(6, 0.16)
+                    ..setFloat(7, 26 * dpr)
+                    ..setFloat(8, 0.5)
+                    ..setFloat(9, widget.highlightX.clamp(0.0, 1.0))
+                    ..setFloat(10, widget.highlightStrength);
+                  return BackdropFilter(
+                    filter: _filter!,
+                    child: const SizedBox.expand(),
+                  );
+                })
+              : BackdropFilter(
+                  filter: ui.ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+                  child: ColoredBox(
+                    color: widget.tint.withValues(alpha: 0.45),
+                  ),
+                ),
         );
       },
     );

@@ -1,5 +1,6 @@
 import 'package:dynamic_color/dynamic_color.dart';import 'package:flutter/material.dart';
 
+import 'data/services.dart';
 import 'shell.dart';
 import 'theme/scheme_factory.dart';
 import 'theme/theme_store.dart';
@@ -9,10 +10,8 @@ void main() {
   runApp(const XushiLabApp());
 }
 
-/// Xushi, rebuilt in Flutter as an independent
-/// implementation informed by a source study of FlClash v0.9.1 (GPL-3.0).
-/// The native Kotlin app and its data are untouched; this is a standalone
-/// demo build (applicationId com.coldice.xushi.lab) with sample data.
+/// Sequetra （序时） — a Flutter application for important days, focus
+/// timing, study plans and schedules, with a full theme design center.
 class XushiLabApp extends StatefulWidget {
   const XushiLabApp({super.key});
 
@@ -22,6 +21,15 @@ class XushiLabApp extends StatefulWidget {
 
 class _XushiLabAppState extends State<XushiLabApp> {
   final ThemeStore _store = ThemeStore();
+  Services? _services;
+
+  @override
+  void initState() {
+    super.initState();
+    Services.load().then((services) {
+      if (mounted) setState(() => _services = services);
+    });
+  }
 
   @override
   void dispose() {
@@ -78,7 +86,12 @@ class _XushiLabAppState extends State<XushiLabApp> {
                 }
                 return MediaQuery(data: data, child: child!);
               },
-              home: ShellPage(store: _store),
+              home: _services == null
+                  ? const ColoredBox(color: Color(0xFF0E0F12))
+                  : ServicesScope(
+                      services: _services!,
+                      child: ShellPage(store: _store),
+                    ),
             );
           },
         );

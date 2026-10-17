@@ -9,7 +9,10 @@ import '../theme/theme_store.dart';
 import '../ui/controls.dart';
 import '../ui/liquid_glass.dart';
 import '../ui/navigation_dock.dart';
-import 'demo_pages.dart';
+import 'days_page.dart';
+import 'focus_page.dart';
+import 'schedule_page.dart';
+import 'study_page.dart';
 
 /// The complete theme design center. Every control is live: changes apply
 /// to the whole app instantly (including this page's real-component
@@ -39,7 +42,7 @@ class ThemeCenterPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    return ColoredBox(
+    return Material(
       color: scheme.surface,
       child: SafeArea(
         child: AnimatedBuilder(
@@ -85,13 +88,6 @@ class ThemeCenterPage extends StatelessWidget {
                 _fontSection(context),
                 _textScaleSection(context),
                 _perfSection(context),
-                const SizedBox(height: 28),
-                Text(
-                  '本应用为独立实现：交互原理与参数取自对 FlClash v0.9.1（GPL-3.0）的源码研究，'
-                  '代码与 Shader 均为原创，未复制其代码、Shader 源码与品牌资产。',
-                  style: theme.textTheme.bodySmall
-                      ?.copyWith(color: scheme.onSurfaceVariant),
-                ),
               ],
             );
           },
@@ -111,20 +107,16 @@ class ThemeCenterPage extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const SectionTitle('主题模式'),
-        Row(
+        _GroupCard(
           children: [
-            for (var i = 0; i < 3; i++) ...[
-              Expanded(
-                child: OptionCard(
-                  selected: s.themeMode == modes[i],
-                  onTap: () =>
-                      store.update(s.copyWith(themeMode: modes[i])),
-                  label: labels[i],
-                  thumb: _ModeThumb(mode: modes[i]),
-                ),
+            for (var i = 0; i < 3; i++)
+              _OptionRow(
+                label: labels[i],
+                thumb: _ModeThumb(mode: modes[i]),
+                selected: s.themeMode == modes[i],
+                onTap: () => store.update(s.copyWith(themeMode: modes[i])),
+                last: i == 2,
               ),
-              if (i < 2) const SizedBox(width: 10),
-            ],
           ],
         ),
       ],
@@ -137,34 +129,30 @@ class ThemeCenterPage extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const SectionTitle('纯黑模式'),
-        Row(
+        _GroupCard(
           children: [
-            Expanded(
-              child: OptionCard(
-                selected: !s.pureBlack,
-                enabled: darkActive,
-                onTap: () => store.update(s.copyWith(pureBlack: false)),
-                label: '标准深色',
-                thumb: const _ScreenThumb(
-                  bg: Color(0xFF17181C),
-                  block: Color(0xFF26272C),
-                  line: Color(0xFF3A3B42),
-                ),
+            _OptionRow(
+              label: '标准',
+              thumb: const _ScreenThumb(
+                bg: Color(0xFF17181C),
+                block: Color(0xFF26272C),
+                line: Color(0xFF3A3B42),
               ),
+              selected: !s.pureBlack,
+              enabled: darkActive,
+              onTap: () => store.update(s.copyWith(pureBlack: false)),
             ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: OptionCard(
-                selected: s.pureBlack,
-                enabled: darkActive,
-                onTap: () => store.update(s.copyWith(pureBlack: true)),
-                label: 'OLED 纯黑',
-                thumb: const _ScreenThumb(
-                  bg: Colors.black,
-                  block: Color(0xFF121214),
-                  line: Color(0xFF26262A),
-                ),
+            _OptionRow(
+              label: '纯黑',
+              thumb: const _ScreenThumb(
+                bg: Colors.black,
+                block: Color(0xFF121214),
+                line: Color(0xFF26262A),
               ),
+              selected: s.pureBlack,
+              enabled: darkActive,
+              onTap: () => store.update(s.copyWith(pureBlack: true)),
+              last: true,
             ),
           ],
         ),
@@ -200,63 +188,78 @@ class ThemeCenterPage extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        SectionTitle('主题配色',
+        SectionTitle('主题色彩',
             trailing: TextButton.icon(
               onPressed: () => _addCustomColor(context),
               icon: const Icon(Icons.add, size: 17),
               label: const Text('自定义'),
             )),
-        Wrap(
-          spacing: 12,
-          runSpacing: 12,
+        _GroupCard(
           children: [
-            _ColorDot(
-              color: null,
-              label: '跟随系统',
-              selected: s.seedColor == null,
-              onTap: () => store.update(s.copyWith(clearSeed: true)),
-            ),
-            for (final argb in allColors)
-              _ColorDot(
-                color: Color(argb),
-                label: '#${argb.toRadixString(16).padLeft(8, '0').substring(2).toUpperCase()}',
-                selected: s.seedColor == argb,
-                onTap: () => store.update(s.copyWith(seedColor: argb)),
-                onLongPress: s.customColors.contains(argb)
-                    ? () {
-                        final next = [...s.customColors]..remove(argb);
-                        store.update(s.copyWith(
-                          customColors: next,
-                          clearSeed: s.seedColor == argb,
-                        ));
-                      }
-                    : null,
+            Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Wrap(
+                    spacing: 12,
+                    runSpacing: 12,
+                    children: [
+                      _ColorDot(
+                        color: null,
+                        label: '跟随系统',
+                        selected: s.seedColor == null,
+                        onTap: () => store.update(s.copyWith(clearSeed: true)),
+                      ),
+                      for (final argb in allColors)
+                        _ColorDot(
+                          color: Color(argb),
+                          label:
+                              '#${argb.toRadixString(16).padLeft(8, '0').substring(2).toUpperCase()}',
+                          selected: s.seedColor == argb,
+                          onTap: () =>
+                              store.update(s.copyWith(seedColor: argb)),
+                          onLongPress: s.customColors.contains(argb)
+                              ? () {
+                                  final next = [...s.customColors]
+                                    ..remove(argb);
+                                  store.update(s.copyWith(
+                                    customColors: next,
+                                    clearSeed: s.seedColor == argb,
+                                  ));
+                                }
+                              : null,
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      _SchemeChip(label: '浅色主色', color: lightScheme.primary),
+                      const SizedBox(width: 10),
+                      _SchemeChip(label: '深色主色', color: darkScheme.primary),
+                      const Spacer(),
+                      Text(
+                        s.seedColor == null
+                            ? '当前：跟随系统'
+                            : '当前：#${seed.toRadixString(16).padLeft(8, '0').substring(2).toUpperCase()}',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant),
+                      ),
+                    ],
+                  ),
+                  if (s.customColors.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 6, left: 4),
+                      child: Text('长按自定义颜色可删除',
+                          style: theme.textTheme.bodySmall?.copyWith(
+                              color: theme.colorScheme.onSurfaceVariant)),
+                    ),
+                ],
               ),
-          ],
-        ),
-        const SizedBox(height: 12),
-        Row(
-          children: [
-            _SchemeChip(label: '浅色主色', color: lightScheme.primary),
-            const SizedBox(width: 10),
-            _SchemeChip(label: '深色主色', color: darkScheme.primary),
-            const Spacer(),
-            Text(
-              s.seedColor == null
-                  ? '当前：跟随系统'
-                  : '当前：#${seed.toRadixString(16).padLeft(8, '0').substring(2).toUpperCase()}',
-              style: theme.textTheme.bodySmall
-                  ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
             ),
           ],
         ),
-        if (s.customColors.isNotEmpty)
-          Padding(
-            padding: const EdgeInsets.only(top: 6, left: 4),
-            child: Text('长按自定义颜色可删除',
-                style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant)),
-          ),
       ],
     );
   }
@@ -303,33 +306,48 @@ class ThemeCenterPage extends StatelessWidget {
   // ------------------------------------------------------------ style
 
   Widget _styleSection(BuildContext context, Brightness brightness) {
-    final seed = store.seedFor(brightness);
+    final theme = Theme.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const SectionTitle('颜色风格'),
-        GridView.count(
-          crossAxisCount: 2,
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          mainAxisSpacing: 10,
-          crossAxisSpacing: 10,
-          childAspectRatio: 1.55,
+        const SectionTitle('配色风格'),
+        _GroupCard(
           children: [
-            for (final style in XushiColorStyle.values)
-              OptionCard(
-                selected: s.colorStyle == style,
-                onTap: () => store.update(s.copyWith(colorStyle: style)),
-                label: style.label,
-                thumb: _SwatchStrip(
-                  scheme: SchemeFactory.generate(
-                    seedArgb: seed,
-                    brightness: brightness,
-                    style: style,
-                    pureBlack: false,
+            PopupMenuButton<XushiColorStyle>(
+              onSelected: (style) =>
+                  store.update(s.copyWith(colorStyle: style)),
+              itemBuilder: (context) => [
+                for (final style in XushiColorStyle.values)
+                  PopupMenuItem(
+                    value: style,
+                    child: Row(
+                      children: [
+                        Expanded(child: Text(style.label)),
+                        if (s.colorStyle == style)
+                          Icon(Icons.check,
+                              size: 18, color: theme.colorScheme.primary),
+                      ],
+                    ),
                   ),
+              ],
+              child: Padding(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text('配色风格', style: theme.textTheme.bodyLarge),
+                    ),
+                    Text(s.colorStyle.label,
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant)),
+                    const SizedBox(width: 4),
+                    Icon(Icons.unfold_more,
+                        size: 18, color: theme.colorScheme.onSurfaceVariant),
+                  ],
                 ),
               ),
+            ),
           ],
         ),
       ],
@@ -342,27 +360,23 @@ class ThemeCenterPage extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const SectionTitle('底栏样式'),
-        Row(
+        const SectionTitle('底栏'),
+        _GroupCard(
           children: [
-            Expanded(
-              child: OptionCard(
-                selected: s.navStyle == XushiNavStyle.floating,
-                onTap: () =>
-                    store.update(s.copyWith(navStyle: XushiNavStyle.floating)),
-                label: '悬浮',
-                thumb: _DockThumb(floating: true, glass: s.glassLevel),
-              ),
+            _OptionRow(
+              label: '悬浮',
+              thumb: _DockThumb(floating: true, glass: s.glassLevel),
+              selected: s.navStyle == XushiNavStyle.floating,
+              onTap: () =>
+                  store.update(s.copyWith(navStyle: XushiNavStyle.floating)),
             ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: OptionCard(
-                selected: s.navStyle == XushiNavStyle.fixed,
-                onTap: () =>
-                    store.update(s.copyWith(navStyle: XushiNavStyle.fixed)),
-                label: '固定',
-                thumb: _DockThumb(floating: false, glass: s.glassLevel),
-              ),
+            _OptionRow(
+              label: '固定',
+              thumb: _DockThumb(floating: false, glass: s.glassLevel),
+              selected: s.navStyle == XushiNavStyle.fixed,
+              onTap: () =>
+                  store.update(s.copyWith(navStyle: XushiNavStyle.fixed)),
+              last: true,
             ),
           ],
         ),
@@ -375,26 +389,22 @@ class ThemeCenterPage extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const SectionTitle('选项卡动画'),
-        Row(
+        _GroupCard(
           children: [
-            Expanded(
-              child: OptionCard(
-                selected: s.tabAnimation == XushiTabAnimation.slide,
-                onTap: () => store
-                    .update(s.copyWith(tabAnimation: XushiTabAnimation.slide)),
-                label: '自然滑动',
-                thumb: const _TabAnimThumb(style: XushiTabAnimation.slide),
-              ),
+            _OptionRow(
+              label: '滑动',
+              thumb: const _TabAnimThumb(style: XushiTabAnimation.slide),
+              selected: s.tabAnimation == XushiTabAnimation.slide,
+              onTap: () => store
+                  .update(s.copyWith(tabAnimation: XushiTabAnimation.slide)),
             ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: OptionCard(
-                selected: s.tabAnimation == XushiTabAnimation.fade,
-                onTap: () => store
-                    .update(s.copyWith(tabAnimation: XushiTabAnimation.fade)),
-                label: '柔和淡入',
-                thumb: const _TabAnimThumb(style: XushiTabAnimation.fade),
-              ),
+            _OptionRow(
+              label: '淡入',
+              thumb: const _TabAnimThumb(style: XushiTabAnimation.fade),
+              selected: s.tabAnimation == XushiTabAnimation.fade,
+              onTap: () => store
+                  .update(s.copyWith(tabAnimation: XushiTabAnimation.fade)),
+              last: true,
             ),
           ],
         ),
@@ -408,28 +418,22 @@ class ThemeCenterPage extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const SectionTitle('Liquid Glass'),
-        Row(
+        const SectionTitle('液态玻璃'),
+        _GroupCard(
           children: [
-            for (final level in XushiGlassLevel.values) ...[
-              Expanded(
-                child: OptionCard(
-                  selected: s.glassLevel == level,
-                  onTap: () => store.update(s.copyWith(glassLevel: level)),
-                  label: level.label,
-                  thumb: _GlassThumb(level: level),
-                ),
+            for (var i = 0; i < XushiGlassLevel.values.length; i++)
+              _OptionRow(
+                label: XushiGlassLevel.values[i].label,
+                thumb: _GlassThumb(level: XushiGlassLevel.values[i]),
+                selected: s.glassLevel == XushiGlassLevel.values[i],
+                onTap: () => store
+                    .update(s.copyWith(glassLevel: XushiGlassLevel.values[i])),
+                last: i == XushiGlassLevel.values.length - 1,
               ),
-              if (level != XushiGlassLevel.ultra) const SizedBox(width: 10),
-            ],
           ],
         ),
-        Padding(
-          padding: const EdgeInsets.only(top: 8, left: 4),
-          child: Text('应用于悬浮底栏等玻璃表面；Ultra 使用原创折射 Shader，加载失败自动降级为标准。',
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: Theme.of(context).colorScheme.onSurfaceVariant)),
-        ),
+        const SizedBox(height: 12),
+        const _GlassProofCard(),
       ],
     );
   }
@@ -438,38 +442,59 @@ class ThemeCenterPage extends StatelessWidget {
 
   Widget _fontSection(BuildContext context) {
     final theme = Theme.of(context);
+    final current = xushiFontOptions.entries
+        .firstWhere((e) => e.value == s.fontFamily,
+            orElse: () => xushiFontOptions.entries.first)
+        .key;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const SectionTitle('字体'),
-        for (final entry in xushiFontOptions.entries)
-          InkWell(
-            borderRadius: BorderRadius.circular(14),
-            onTap: () => store.update(entry.value == null
-                ? s.copyWith(clearFont: true)
-                : s.copyWith(fontFamily: entry.value)),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
-              child: Row(
-                children: [
-                  Icon(
-                    s.fontFamily == entry.value
-                        ? Icons.radio_button_checked
-                        : Icons.radio_button_unchecked,
-                    size: 20,
-                    color: s.fontFamily == entry.value
-                        ? theme.colorScheme.primary
-                        : theme.colorScheme.onSurfaceVariant,
+        _GroupCard(
+          children: [
+            PopupMenuButton<String>(
+              onSelected: (key) {
+                final value = xushiFontOptions[key];
+                store.update(value == null
+                    ? s.copyWith(clearFont: true)
+                    : s.copyWith(fontFamily: value));
+              },
+              itemBuilder: (context) => [
+                for (final entry in xushiFontOptions.entries)
+                  PopupMenuItem(
+                    value: entry.key,
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(entry.key,
+                              style: TextStyle(fontFamily: entry.value)),
+                        ),
+                        if (s.fontFamily == entry.value)
+                          Icon(Icons.check,
+                              size: 18, color: theme.colorScheme.primary),
+                      ],
+                    ),
                   ),
-                  const SizedBox(width: 12),
-                  Expanded(child: Text(entry.key, style: theme.textTheme.bodyLarge)),
-                  Text('序时 Xushi 09:30',
-                      style: theme.textTheme.bodyMedium
-                          ?.copyWith(fontFamily: entry.value)),
-                ],
+              ],
+              child: Padding(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                child: Row(
+                  children: [
+                    Text('Aa',
+                        style: theme.textTheme.titleMedium
+                            ?.copyWith(fontFamily: s.fontFamily)),
+                    const SizedBox(width: 12),
+                    Expanded(
+                        child: Text(current, style: theme.textTheme.bodyLarge)),
+                    Icon(Icons.chevron_right,
+                        size: 20, color: theme.colorScheme.onSurfaceVariant),
+                  ],
+                ),
               ),
             ),
-          ),
+          ],
+        ),
       ],
     );
   }
@@ -521,9 +546,8 @@ class ThemeCenterPage extends StatelessWidget {
                   child: Text(
                     '序时，让每一天都有秩序。',
                     style: theme.textTheme.bodyLarge?.copyWith(
-                      fontSize:
-                          (theme.textTheme.bodyLarge?.fontSize ?? 16) *
-                              (s.textScaleEnabled ? s.textScale : 1.0),
+                      fontSize: (theme.textTheme.bodyLarge?.fontSize ?? 16) *
+                          (s.textScaleEnabled ? s.textScale : 1.0),
                     ),
                   ),
                 ),
@@ -542,14 +566,14 @@ class ThemeCenterPage extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        SectionTitle('帧耗时（实测）',
+        SectionTitle('开发者 · 帧耗时与玻璃诊断',
             trailing: TextButton(
               onPressed: FrameStats.instance.reset,
               child: const Text('重置统计'),
             )),
         AnimatedBuilder(
-          animation:
-              Listenable.merge([FrameStats.instance, GlassDiagnostics.instance]),
+          animation: Listenable.merge(
+              [FrameStats.instance, GlassDiagnostics.instance]),
           builder: (context, _) {
             final f = FrameStats.instance;
             final gd = GlassDiagnostics.instance;
@@ -557,15 +581,20 @@ class ThemeCenterPage extends StatelessWidget {
             return Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                _PerfRow('采样帧（最近 ${f.sampleCount} 帧 / 累计 ${f.totalFrames}）', ''),
-                _PerfRow('构建耗时 平均 / P95', '${ms(f.avgBuildMs)} / ${ms(f.p95BuildMs)}'),
-                _PerfRow('光栅耗时 平均 / P95', '${ms(f.avgRasterMs)} / ${ms(f.p95RasterMs)}'),
+                _PerfRow(
+                    '采样帧（最近 ${f.sampleCount} 帧 / 累计 ${f.totalFrames}）', ''),
+                _PerfRow('构建耗时 平均 / P95',
+                    '${ms(f.avgBuildMs)} / ${ms(f.p95BuildMs)}'),
+                _PerfRow('光栅耗时 平均 / P95',
+                    '${ms(f.avgRasterMs)} / ${ms(f.p95RasterMs)}'),
+                _PerfRow('单帧总耗时 P95 / P99', '${ms(f.p95TotalMs)} / ${ms(f.p99TotalMs)}'),
                 _PerfRow('最差单帧总耗时', ms(f.worstTotalMs)),
                 _PerfRow('超 16.7ms 帧预算占比（60Hz）',
                     '${f.overBudget60.toStringAsFixed(1)}%'),
                 _PerfRow('超 8.3ms 帧预算占比（120Hz）',
                     '${f.overBudget120.toStringAsFixed(1)}%'),
                 const SizedBox(height: 6),
+                _PerfRow('玻璃渲染后端', gd.backendLabel),
                 _PerfRow('玻璃 Shader 状态', gd.programState.name),
                 _PerfRow('玻璃降级中',
                     gd.fallbackActive ? '是 — ${gd.fallbackReason ?? ''}' : '否'),
@@ -575,8 +604,8 @@ class ThemeCenterPage extends StatelessWidget {
                 Text(
                   '数据来自当前正在运行的这台设备/模拟器（FrameTiming 实测）。'
                   '模拟器软件渲染的数值不代表真机，本应用不作刷新率宣称。',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant),
+                  style: theme.textTheme.bodySmall
+                      ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
                 ),
               ],
             );
@@ -803,35 +832,6 @@ class _ScreenThumb extends StatelessWidget {
   }
 }
 
-class _SwatchStrip extends StatelessWidget {
-  const _SwatchStrip({required this.scheme});
-  final ColorScheme scheme;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = [
-      scheme.primary,
-      scheme.primaryContainer,
-      scheme.secondary,
-      scheme.tertiary,
-    ];
-    return SizedBox(
-      height: 46,
-      child: Row(
-        children: [
-          for (final c in colors)
-            Expanded(
-              child: Container(
-                color: c,
-                margin: const EdgeInsets.symmetric(horizontal: 1.5),
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-}
-
 class _DockThumb extends StatelessWidget {
   const _DockThumb({required this.floating, required this.glass});
   final bool floating;
@@ -932,7 +932,11 @@ class _GlassThumb extends StatelessWidget {
           const DecoratedBox(
             decoration: BoxDecoration(
               gradient: LinearGradient(
-                colors: [Color(0xFF7FA8D9), Color(0xFFE3B7A0), Color(0xFF9CC5A5)],
+                colors: [
+                  Color(0xFF7FA8D9),
+                  Color(0xFFE3B7A0),
+                  Color(0xFF9CC5A5)
+                ],
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
               ),
@@ -1018,6 +1022,202 @@ class _SchemeChip extends StatelessWidget {
         ),
         const SizedBox(width: 6),
         Text(label, style: theme.textTheme.bodySmall),
+      ],
+    );
+  }
+}
+
+/// One grouped settings card (beta.3 layout system): a single rounded
+/// surface per section, compact rows inside — the information density
+/// of the reference settings design, without a card per option.
+class _GroupCard extends StatelessWidget {
+  const _GroupCard({required this.children});
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(24),
+      ),
+      child: Column(mainAxisSize: MainAxisSize.min, children: children),
+    );
+  }
+}
+
+/// A compact option row: schematic thumbnail, label, check when
+/// selected. Shared by mode / pure-black / dock / tab-animation /
+/// glass sections.
+class _OptionRow extends StatelessWidget {
+  const _OptionRow({
+    required this.label,
+    required this.thumb,
+    required this.selected,
+    required this.onTap,
+    this.enabled = true,
+    this.last = false,
+  });
+
+  final String label;
+  final Widget thumb;
+  final bool selected;
+  final VoidCallback onTap;
+  final bool enabled;
+  final bool last;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return Opacity(
+      opacity: enabled ? 1 : 0.45,
+      child: InkWell(
+        onTap: enabled ? onTap : null,
+        borderRadius: BorderRadius.circular(24),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(14, 9, 16, 9),
+          child: Column(
+            children: [
+              Row(
+                children: [
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(9),
+                    child: SizedBox(
+                      width: 56,
+                      height: 40,
+                      child: FittedBox(
+                        fit: BoxFit.cover,
+                        child: SizedBox(width: 84, height: 64, child: thumb),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                      child: Text(label, style: theme.textTheme.bodyLarge)),
+                  if (selected)
+                    Icon(Icons.check, size: 21, color: scheme.primary),
+                ],
+              ),
+              if (!last)
+                Padding(
+                  padding: const EdgeInsets.only(left: 70, top: 9),
+                  child: Hairline(),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Glass proof surface: a vivid, textured backdrop with a standard and
+/// an ultra glass pill over it — the ultra pill is draggable, so the
+/// refraction (or a recorded fallback) is directly visible instead of
+/// a matter of faith. Static pages with flat backgrounds are exactly
+/// where glass goes invisible; this card exists to make it checkable.
+class _GlassProofCard extends StatefulWidget {
+  const _GlassProofCard();
+
+  @override
+  State<_GlassProofCard> createState() => _GlassProofCardState();
+}
+
+class _GlassProofCardState extends State<_GlassProofCard> {
+  double _dx = 0;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        ClipRRect(
+          borderRadius: BorderRadius.circular(24),
+          child: SizedBox(
+            height: 148,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                const DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: [
+                        Color(0xFF2B6CDE),
+                        Color(0xFF18B7B0),
+                        Color(0xFFF2A93B),
+                        Color(0xFFE5484D),
+                      ],
+                    ),
+                  ),
+                ),
+                Positioned(
+                  left: 16,
+                  top: 12,
+                  child: Text('序时 SEQUETRA · 折射对比',
+                      style: theme.textTheme.titleSmall
+                          ?.copyWith(color: Colors.white)),
+                ),
+                Positioned(
+                  left: 16,
+                  bottom: 12,
+                  child: Text('纹理背景上的玻璃才看得出折射',
+                      style: theme.textTheme.bodySmall
+                          ?.copyWith(color: Colors.white70)),
+                ),
+                Positioned(
+                  left: 16 + _dx,
+                  top: 52,
+                  child: GestureDetector(
+                    onPanUpdate: (d) => setState(() {
+                      _dx = (_dx + d.delta.dx).clamp(0, 190);
+                    }),
+                    child: const LiquidGlassSurface(
+                      level: XushiGlassLevel.ultra,
+                      borderRadius: BorderRadius.all(Radius.circular(20)),
+                      child: SizedBox(
+                        width: 118,
+                        height: 46,
+                        child: Center(
+                          child: Text('极致 · 可拖动',
+                              style: TextStyle(
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.w600)),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                const Positioned(
+                  right: 16,
+                  top: 52,
+                  child: LiquidGlassSurface(
+                    level: XushiGlassLevel.standard,
+                    borderRadius: BorderRadius.all(Radius.circular(20)),
+                    child: SizedBox(
+                      width: 118,
+                      height: 46,
+                      child: Center(
+                        child: Text('标准',
+                            style: TextStyle(
+                                color: Colors.white,
+                                fontWeight: FontWeight.w600)),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 6),
+        Text('把「极致」切换到上方选项后，拖动左侧药丸对比边缘折射；无效果时请看下方开发者区的降级原因。',
+            style: theme.textTheme.bodySmall
+                ?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
       ],
     );
   }

@@ -23,6 +23,8 @@ class FrameStats extends ChangeNotifier {
   double p95BuildMs = 0;
   double p95RasterMs = 0;
   double worstTotalMs = 0;
+  double p95TotalMs = 0;
+  double p99TotalMs = 0;
 
   /// Share of sampled frames whose total span exceeded the 60 Hz frame
   /// budget (16.7 ms) and the 120 Hz budget (8.3 ms). Reported as raw
@@ -61,7 +63,11 @@ class FrameStats extends ChangeNotifier {
         .map((t) => t.totalSpan.inMicroseconds / 1000)
         .reduce((a, b) => a > b ? a : b);
     final totals =
-        _samples.map((t) => t.totalSpan.inMicroseconds / 1000).toList();
+        _samples.map((t) => t.totalSpan.inMicroseconds / 1000).toList()
+          ..sort();
+    double pct(List<double> v, double q) => v[((v.length - 1) * q).round()];
+    p95TotalMs = pct(totals, 0.95);
+    p99TotalMs = pct(totals, 0.99);
     overBudget60 =
         totals.where((v) => v > 16.7).length / totals.length * 100;
     overBudget120 =
@@ -74,6 +80,7 @@ class FrameStats extends ChangeNotifier {
     _samples.clear();
     totalFrames = 0;
     avgBuildMs = avgRasterMs = p95BuildMs = p95RasterMs = worstTotalMs = 0;
+    p95TotalMs = p99TotalMs = 0;
     overBudget60 = overBudget120 = 0;
     notifyListeners();
   }
