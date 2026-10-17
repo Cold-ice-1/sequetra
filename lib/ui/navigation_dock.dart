@@ -217,6 +217,30 @@ class _NavigationDockState extends State<NavigationDock>
               final lensRect = g.lensRectFor(pos, widget.height);
               return Stack(
                 children: [
+                  // Refraction source: the segment of the glyph row
+                  // that sits under the lens, clipped to the lens rect.
+                  // The lens's backdrop filter samples this (plus the
+                  // dock surface), so the glyphs visibly bend as the
+                  // lens travels — the perceptible part of the effect.
+                  if (widget.glassLevel != XushiGlassLevel.none)
+                    Positioned.fromRect(
+                      rect: lensRect,
+                      child: ClipRect(
+                        child: OverflowBox(
+                          alignment: Alignment.topLeft,
+                          maxWidth: g.width,
+                          maxHeight: widget.height,
+                          child: Transform.translate(
+                            offset: Offset(-lensRect.left, -lensRect.top),
+                            child: SizedBox(
+                              width: g.width,
+                              height: widget.height,
+                              child: _glyphRow(pos, press, scheme),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
                   Positioned.fromRect(
                     rect: lensRect,
                     child: RepaintBoundary(
@@ -224,39 +248,18 @@ class _NavigationDockState extends State<NavigationDock>
                         key: const ValueKey('dock-lens'),
                         scaleX: (1 + stretch) * (1 + 0.05 * press),
                         scaleY: (1 - stretch * 0.35) * (1 + 0.08 * press),
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            color: scheme.primaryContainer,
-                            borderRadius: BorderRadius.circular(26),
-                          ),
+                        child: LiquidGlassLens(
+                          level: widget.glassLevel,
+                          borderRadius: BorderRadius.circular(26),
+                          tint: scheme.primaryContainer,
+                          highlightX:
+                              (0.5 + _position.velocity * 0.05).clamp(0.15, 0.85),
+                          highlightStrength: 0.55 + 0.45 * press,
                         ),
                       ),
                     ),
                   ),
-                  Row(
-                    children: [
-                      for (var i = 0; i < widget.items.length; i++)
-                        Expanded(
-                          child: Semantics(
-                            button: true,
-                            selected: i == widget.selectedIndex,
-                            label: widget.items[i].label,
-                            onTap: () => widget.onSelect(i),
-                            child: Container(
-                              key: ValueKey('dock-item-$i'),
-                              child: _DockGlyph(
-                                item: widget.items[i],
-                                proximity: _proximityFor(i, pos, press),
-                                pressed: _activePointer != null &&
-                                    i == _hitIndex,
-                                pressValue: press,
-                                scheme: scheme,
-                              ),
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
+                  _glyphRow(pos, press, scheme, interactive: true),
                 ],
               );
             },
@@ -287,7 +290,11 @@ class _NavigationDockState extends State<NavigationDock>
         ),
         child: RepaintBoundary(
           child: LiquidGlassSurface(
-            level: widget.glassLevel,
+            // The wide surface stays a cheap blur even at Ultra: the
+            // shader budget is spent on the moving lens instead.
+            level: widget.glassLevel == XushiGlassLevel.ultra
+                ? XushiGlassLevel.standard
+                : widget.glassLevel,
             borderRadius: radius,
             fallbackColor: scheme.surfaceContainer,
             child: content,
@@ -295,6 +302,33 @@ class _NavigationDockState extends State<NavigationDock>
         ),
       );
     });
+  }
+
+  Widget _glyphRow(double pos, double press, ColorScheme scheme,
+      {bool interactive = false}) {
+    return Row(
+      children: [
+        for (var i = 0; i < widget.items.length; i++)
+          Expanded(
+            child: Semantics(
+              button: true,
+              selected: i == widget.selectedIndex,
+              label: widget.items[i].label,
+              onTap: interactive ? () => widget.onSelect(i) : null,
+              child: Container(
+                key: interactive ? ValueKey('dock-item-$i') : null,
+                child: _DockGlyph(
+                  item: widget.items[i],
+                  proximity: _proximityFor(i, pos, press),
+                  pressed: _activePointer != null && i == _hitIndex,
+                  pressValue: press,
+                  scheme: scheme,
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
   }
 
   double _proximityFor(int i, double pos, double press) {
