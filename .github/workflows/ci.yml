@@ -74,6 +74,15 @@ jobs:
         run: |
           DEXDUMP=$(ls "$ANDROID_HOME"/build-tools/*/dexdump | sort -V | tail -1)
           python3 tool/verify_dex.py build/app/outputs/flutter-apk/app-release.apk "$DEXDUMP"
+      - name: Upload release APK + R8 configuration (diagnostics)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sequetra-release-diagnostics
+          path: |
+            build/app/outputs/flutter-apk/app-release.apk
+            build/app/outputs/mapping/release/configuration.txt
+          if-no-files-found: warn
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
@@ -109,6 +118,7 @@ jobs:
           sed -i 's/android:label="xushi"/android:label="Sequetra"/' android/app/src/main/AndroidManifest.xml
           dart run tool/generate_icons.dart
           cp -r assets/icon/android-res/. android/app/src/main/res/
+          cp tool/proguard-rules.pro android/app/proguard-rules.pro
       - name: Install dependencies
         run: flutter pub get
       - name: Enable KVM group perms
