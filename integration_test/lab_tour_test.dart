@@ -4,6 +4,7 @@ import 'package:integration_test/integration_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:xushi/main.dart';
 import 'package:xushi/perf/frame_stats.dart';
+import 'package:xushi/ui/liquid_glass.dart';
 
 /// Scripted tour of the phase-1 lab on a real device/emulator: exercises
 /// the dock (tap + drag), the pushed theme center, the physical sheet and
@@ -90,7 +91,15 @@ void main() {
     await shot('07-back-to-days');
 
     final f = FrameStats.instance;
+    final gd = GlassDiagnostics.instance;
+    debugPrint('GLASSDIAG state=${gd.programState.name} '
+        'requested=${gd.requestedLevel.name} '
+        'fallback=${gd.fallbackActive} '
+        'reason=${gd.fallbackReason ?? gd.failureReason ?? 'none'} '
+        'dpr=${gd.devicePixelRatio}');
     debugPrint('FRAMESTATS samples=${f.sampleCount} total=${f.totalFrames} '
+        'over16.7=${f.overBudget60.toStringAsFixed(1)}% '
+        'over8.3=${f.overBudget120.toStringAsFixed(1)}% '
         'avgBuildMs=${f.avgBuildMs.toStringAsFixed(2)} '
         'p95BuildMs=${f.p95BuildMs.toStringAsFixed(2)} '
         'avgRasterMs=${f.avgRasterMs.toStringAsFixed(2)} '
