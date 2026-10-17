@@ -1,9 +1,13 @@
-import 'package:dynamic_color/dynamic_color.dart';import 'package:flutter/material.dart';
+import 'dart:async';
+
+import 'package:dynamic_color/dynamic_color.dart';
+import 'package:flutter/material.dart';
 
 import 'data/services.dart';
 import 'shell.dart';
 import 'theme/scheme_factory.dart';
 import 'theme/theme_store.dart';
+import 'ui/brand_mark.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -12,6 +16,11 @@ void main() {
 
 /// Sequetra （序时） — a Flutter application for important days, focus
 /// timing, study plans and schedules, with a full theme design center.
+///
+/// Startup is deliberately defensive: services load with a timeout
+/// and, on failure, the app shows a branded error screen with retry
+/// instead of blocking on a blank surface (beta.3.0 shipped a bare
+/// dark placeholder that could sit forever if the load future failed).
 class XushiLabApp extends StatefulWidget {
   const XushiLabApp({super.key});
 
@@ -22,13 +31,35 @@ class XushiLabApp extends StatefulWidget {
 class _XushiLabAppState extends State<XushiLabApp> {
   final ThemeStore _store = ThemeStore();
   Services? _services;
+  Object? _loadError;
+  bool _loading = true;
 
   @override
   void initState() {
     super.initState();
-    Services.load().then((services) {
-      if (mounted) setState(() => _services = services);
+    _loadServices();
+  }
+
+  Future<void> _loadServices() async {
+    setState(() {
+      _loading = true;
+      _loadError = null;
     });
+    try {
+      final services = await Services.load()
+          .timeout(const Duration(seconds: 12));
+      if (!mounted) return;
+      setState(() {
+        _services = services;
+        _loading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _loadError = e;
+        _loading = false;
+      });
+    }
   }
 
   @override
@@ -86,16 +117,106 @@ class _XushiLabAppState extends State<XushiLabApp> {
                 }
                 return MediaQuery(data: data, child: child!);
               },
-              home: _services == null
-                  ? const ColoredBox(color: Color(0xFF0E0F12))
-                  : ServicesScope(
-                      services: _services!,
-                      child: ShellPage(store: _store),
-                    ),
+              home: _home(),
             );
           },
         );
       },
+    );
+  }
+
+  Widget _home() {
+    if (_services != null) {
+      return ServicesScope(
+        services: _services!,
+        child: ShellPage(store: _store),
+      );
+    }
+    if (_loading) return const _Splash();
+    return _StartupError(
+      error: _loadError,
+      onRetry: _loadServices,
+    );
+  }
+}
+
+/// Branded loading screen (never a bare dark box).
+class _Splash extends StatelessWidget {
+  const _Splash();
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Material(
+      color: theme.colorScheme.surface,
+      child: Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const BrandMark(size: 72),
+            const SizedBox(height: 16),
+            Text('序时', style: theme.textTheme.headlineSmall),
+            const SizedBox(height: 6),
+            Text('SEQUETRA',
+                style: theme.textTheme.labelMedium
+                    ?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
+            const SizedBox(height: 24),
+            const CircularProgressIndicator(),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Shown when service initialization fails: the error is visible and
+/// retryable instead of an eternal blank screen.
+class _StartupError extends StatelessWidget {
+  const _StartupError({required this.error, required this.onRetry});
+
+  final Object? error;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return Material(
+      color: scheme.surface,
+      child: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(28),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.error_outline, size: 44, color: scheme.error),
+              const SizedBox(height: 14),
+              Text('启动时遇到问题', style: theme.textTheme.titleLarge),
+              const SizedBox(height: 8),
+              Text(
+                '本地数据加载失败，你的数据不会因此被删除。可以重试，'
+                '或重启应用。若反复出现，请把下方错误信息反馈给我们。',
+                textAlign: TextAlign.center,
+                style: theme.textTheme.bodyMedium
+                    ?.copyWith(color: scheme.onSurfaceVariant),
+              ),
+              if (error != null) ...[
+                const SizedBox(height: 12),
+                Text('$error',
+                    textAlign: TextAlign.center,
+                    style: theme.textTheme.bodySmall
+                        ?.copyWith(color: scheme.error)),
+              ],
+              const SizedBox(height: 20),
+              FilledButton.icon(
+                onPressed: onRetry,
+                icon: const Icon(Icons.refresh),
+                label: const Text('重试'),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
