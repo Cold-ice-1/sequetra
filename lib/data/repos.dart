@@ -5,6 +5,28 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'models.dart';
 
+// SharedPreferences updates its cache before a platform write completes. Keep
+// writes (including seed data + marker pairs) ordered for each preferences instance.
+final _writeQueues = Expando<_WriteQueue>();
+
+class _WriteQueue {
+  Future<void> _tail = Future<void>.value();
+
+  Future<void> run(Future<void> Function() action) {
+    final result = _tail.then((_) => action());
+    // A failure belongs to its caller; it must not poison subsequent writes.
+    _tail = result.then<void>((_) {}, onError: (Object _, StackTrace __) {});
+    return result;
+  }
+}
+
+_WriteQueue _queueFor(SharedPreferences prefs) =>
+    _writeQueues[prefs] ??= _WriteQueue();
+
+Future<void> _checkWrite(String key, Future<bool> write) async {
+  if (!await write) throw StateError('Failed to save preferences: $key');
+}
+
 /// A JSON-list collection persisted in SharedPreferences. Loads once,
 /// saves on every mutation, notifies listeners — deliberately boring
 /// storage for the app's four modules.
@@ -13,29 +35,94 @@ abstract class JsonRepo<T> extends ChangeNotifier {
   final SharedPreferences prefs;
   final String key;
   final List<T> items = [];
+  bool _loaded = false;
+  bool _loadFailed = false;
+  bool _seedMarkerFailed = false;
 
   Map<String, dynamic> encode(T item);
   T decode(Map<String, dynamic> json);
 
   void load() {
-    final raw = prefs.getString(key);
-    if (raw == null) return;
+    final decoded = _readItems();
+    items
+      ..clear()
+      ..addAll(decoded);
+    _loaded = true;
+    _loadFailed = false;
+  }
+
+  List<T> _readItems() {
     try {
-      final list = jsonDecode(raw) as List;
-      items
-        ..clear()
-        ..addAll(list.map((e) => decode(e as Map<String, dynamic>)));
-    } catch (_) {
-      // Corrupt payload: start empty rather than crash the module.
-      items.clear();
+      final raw = prefs.getString(key);
+      if (raw == null) return [];
+      return (jsonDecode(raw) as List)
+          .map((e) => decode(e as Map<String, dynamic>))
+          .toList();
+    } catch (error) {
+      _loadFailed = true;
+      // Do not include the JSON payload in diagnostics.
+      throw StateError(
+          'Cannot decode $key (${error.runtimeType}); data retained');
     }
   }
 
-  Future<void> save() async {
-    await prefs.setString(
-        key, jsonEncode(items.map(encode).toList()));
-    notifyListeners();
+  void _ensureLoaded() {
+    if (_loadFailed)
+      throw StateError('Saving $key blocked after a failed load');
+    if (!_loaded) load();
   }
+
+  Future<void> _writeItems(List<T> next) => _checkWrite(
+      key, prefs.setString(key, jsonEncode(next.map(encode).toList())));
+
+  Future<void> save() async {
+    await _queueFor(prefs).run(() async {
+      _ensureLoaded();
+      // Include earlier queued mutations, then freeze before the storage await.
+      final encoded = jsonEncode(items.map(encode).toList());
+      await _checkWrite(key, prefs.setString(key, encoded));
+      notifyListeners();
+    });
+  }
+
+  Future<void> _changeItems(void Function(List<T>) change) =>
+      _queueFor(prefs).run(() async {
+        _ensureLoaded();
+        final next = List<T>.of(items);
+        change(next);
+        await _writeItems(next);
+        items
+          ..clear()
+          ..addAll(next);
+        notifyListeners();
+      });
+
+  Future<void> _seedIfFirstRun(String marker, T Function() sample) =>
+      _queueFor(prefs).run(() async {
+        _ensureLoaded();
+        // A failed marker write may still be visible in the plugin's cache.
+        if (!_seedMarkerFailed && prefs.getBool(marker) == true) {
+          final stored = _readItems();
+          items
+            ..clear()
+            ..addAll(stored);
+          return;
+        }
+        // Another repository may have saved data while this call was queued.
+        final stored = _readItems();
+        final next = stored.isNotEmpty ? stored : List<T>.of(items);
+        // An existing empty collection can be an intentional user deletion.
+        if (next.isEmpty && prefs.getString(key) == null) next.add(sample());
+        // Also re-save a cached seed from an earlier failed platform write.
+        await _writeItems(next);
+        items
+          ..clear()
+          ..addAll(next);
+        _seedMarkerFailed = true;
+        await _checkWrite(marker, prefs.setBool(marker, true));
+        _seedMarkerFailed = false;
+        notifyListeners();
+      });
 }
 
 class DaysRepo extends JsonRepo<ImportantDay> {
@@ -51,28 +138,18 @@ class DaysRepo extends JsonRepo<ImportantDay> {
     return list;
   }
 
-  Future<void> add(ImportantDay day) async {
-    items.add(day);
-    await save();
-  }
+  Future<void> add(ImportantDay day) => _changeItems((next) => next.add(day));
 
-  Future<void> remove(String id) async {
-    items.removeWhere((e) => e.id == id);
-    await save();
-  }
+  Future<void> remove(String id) =>
+      _changeItems((next) => next.removeWhere((e) => e.id == id));
 
-  Future<void> seedIfFirstRun() async {
-    if (prefs.getBool('seq.days.seeded') == true) return;
-    await prefs.setBool('seq.days.seeded', true);
-    if (items.isEmpty) {
-      items.add(ImportantDay(
-        title: '新年',
-        date: DateTime(DateTime.now().year + 1, 1, 1),
-        yearlyRepeat: true,
-      ));
-      await save();
-    }
-  }
+  Future<void> seedIfFirstRun() => _seedIfFirstRun(
+      'seq.days.seeded',
+      () => ImportantDay(
+            title: '新年',
+            date: DateTime(DateTime.now().year + 1, 1, 1),
+            yearlyRepeat: true,
+          ));
 }
 
 class StudyRepo extends JsonRepo<StudyTask> {
@@ -87,36 +164,33 @@ class StudyRepo extends JsonRepo<StudyTask> {
 
   @override
   void load() {
-    super.load();
-    goalTitle = prefs.getString('seq.study.goal') ?? goalTitle;
+    try {
+      final goal = prefs.getString('seq.study.goal') ?? goalTitle;
+      super.load();
+      goalTitle = goal;
+    } catch (_) {
+      _loadFailed = true;
+      throw StateError('Cannot load study preferences; data retained');
+    }
   }
 
-  Future<void> setGoal(String title) async {
-    goalTitle = title;
-    await prefs.setString('seq.study.goal', title);
-    notifyListeners();
-  }
+  Future<void> setGoal(String title) => _queueFor(prefs).run(() async {
+        _ensureLoaded();
+        await _checkWrite(
+            'seq.study.goal', prefs.setString('seq.study.goal', title));
+        goalTitle = title;
+        notifyListeners();
+      });
 
   int get doneCount => items.where((e) => e.done).length;
 
-  Future<void> add(StudyTask task) async {
-    items.add(task);
-    await save();
-  }
+  Future<void> add(StudyTask task) => _changeItems((next) => next.add(task));
 
-  Future<void> remove(String id) async {
-    items.removeWhere((e) => e.id == id);
-    await save();
-  }
+  Future<void> remove(String id) =>
+      _changeItems((next) => next.removeWhere((e) => e.id == id));
 
-  Future<void> seedIfFirstRun() async {
-    if (prefs.getBool('seq.study.seeded') == true) return;
-    await prefs.setBool('seq.study.seeded', true);
-    if (items.isEmpty) {
-      items.add(StudyTask(title: '示例任务：点右上角完成它，再长按删除'));
-      await save();
-    }
-  }
+  Future<void> seedIfFirstRun() => _seedIfFirstRun(
+      'seq.study.seeded', () => StudyTask(title: '示例任务：点右上角完成它，再长按删除'));
 }
 
 class ScheduleRepo extends JsonRepo<ScheduleEvent> {
@@ -137,21 +211,19 @@ class ScheduleRepo extends JsonRepo<ScheduleEvent> {
     return list;
   }
 
-  Future<void> add(ScheduleEvent event) async {
-    items.add(event);
-    await save();
-  }
+  Future<void> add(ScheduleEvent event) =>
+      _changeItems((next) => next.add(event));
 
-  Future<void> remove(String id) async {
-    items.removeWhere((e) => e.id == id);
-    await save();
-  }
+  Future<void> remove(String id) =>
+      _changeItems((next) => next.removeWhere((e) => e.id == id));
 }
 
 /// Focus history + settings, keyed by day.
 class FocusRepo extends ChangeNotifier {
   FocusRepo(this.prefs);
   final SharedPreferences prefs;
+  bool _loaded = false;
+  bool _loadFailed = false;
 
   final Map<String, FocusDay> days = {};
   int focusMinutes = 25;
@@ -165,39 +237,76 @@ class FocusRepo extends ChangeNotifier {
   FocusDay get today => days[keyOf(DateTime.now())] ?? FocusDay();
 
   void load() {
-    focusMinutes = prefs.getInt('seq.focus.len') ?? 25;
-    shortBreakMinutes = prefs.getInt('seq.focus.short') ?? 5;
-    longBreakMinutes = prefs.getInt('seq.focus.long') ?? 15;
-    cyclesBeforeLong = prefs.getInt('seq.focus.cycles') ?? 4;
-    final raw = prefs.getString('seq.focus.days');
-    if (raw != null) {
-      try {
-        final map = jsonDecode(raw) as Map<String, dynamic>;
-        days
-          ..clear()
-          ..addAll(map.map((k, v) =>
-              MapEntry(k, FocusDay.fromJson(v as Map<String, dynamic>))));
-      } catch (_) {
-        days.clear();
-      }
+    try {
+      final focus = prefs.getInt('seq.focus.len') ?? 25;
+      final short = prefs.getInt('seq.focus.short') ?? 5;
+      final long = prefs.getInt('seq.focus.long') ?? 15;
+      final cycles = prefs.getInt('seq.focus.cycles') ?? 4;
+      final raw = prefs.getString('seq.focus.days');
+      final map = raw == null
+          ? <String, dynamic>{}
+          : jsonDecode(raw) as Map<String, dynamic>;
+      final decoded = map.map(
+          (k, v) => MapEntry(k, FocusDay.fromJson(v as Map<String, dynamic>)));
+      // Commit memory only after every field and record has decoded successfully.
+      days
+        ..clear()
+        ..addAll(decoded);
+      focusMinutes = focus;
+      shortBreakMinutes = short;
+      longBreakMinutes = long;
+      cyclesBeforeLong = cycles;
+      _loaded = true;
+      _loadFailed = false;
+    } catch (error) {
+      _loadFailed = true;
+      throw StateError(
+          'Cannot decode focus preferences (${error.runtimeType}); data retained');
     }
   }
 
-  Future<void> recordSession(int minutes) async {
-    final k = keyOf(DateTime.now());
-    final day = days.putIfAbsent(k, FocusDay.new);
-    day.sessions++;
-    day.minutes += minutes;
-    await prefs.setString(
-        'seq.focus.days', jsonEncode(days.map((k, v) => MapEntry(k, v.toJson()))));
-    notifyListeners();
+  void _ensureLoaded() {
+    if (_loadFailed)
+      throw StateError('Saving focus preferences blocked after a failed load');
+    if (!_loaded) load();
+  }
+
+  Future<void> recordSession(int minutes) {
+    final key = keyOf(DateTime.now());
+    return _queueFor(prefs).run(() async {
+      _ensureLoaded();
+      final next = days.map((k, v) =>
+          MapEntry(k, FocusDay(sessions: v.sessions, minutes: v.minutes)));
+      final day = next.putIfAbsent(key, FocusDay.new);
+      day.sessions++;
+      day.minutes += minutes;
+      await _checkWrite(
+          'seq.focus.days',
+          prefs.setString('seq.focus.days',
+              jsonEncode(next.map((k, v) => MapEntry(k, v.toJson())))));
+      days
+        ..clear()
+        ..addAll(next);
+      notifyListeners();
+    });
   }
 
   Future<void> saveSettings() async {
-    await prefs.setInt('seq.focus.len', focusMinutes);
-    await prefs.setInt('seq.focus.short', shortBreakMinutes);
-    await prefs.setInt('seq.focus.long', longBreakMinutes);
-    await prefs.setInt('seq.focus.cycles', cyclesBeforeLong);
-    notifyListeners();
+    _ensureLoaded();
+    final snapshot = {
+      'seq.focus.len': focusMinutes,
+      'seq.focus.short': shortBreakMinutes,
+      'seq.focus.long': longBreakMinutes,
+      'seq.focus.cycles': cyclesBeforeLong,
+    };
+    await _queueFor(prefs).run(() async {
+      _ensureLoaded();
+      // SharedPreferences has no multi-key transaction. On partial failure the
+      // caller receives an error and can retry the complete settings snapshot.
+      for (final entry in snapshot.entries) {
+        await _checkWrite(entry.key, prefs.setInt(entry.key, entry.value));
+      }
+      notifyListeners();
+    });
   }
 }
