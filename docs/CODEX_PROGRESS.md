@@ -1,6 +1,6 @@
 # Codex 开发进度
 
-更新时间：2026-10-18（会话写入续轮）。当前阶段：P0 专注会话可靠性；本轮仅修复 saveSession 的写入失败反馈及并发顺序。
+更新时间：2026-10-18（会话读取续轮）。当前阶段：P0 专注会话可靠性；本轮仅修复损坏会话的读取保护及排队写入失效处理。
 本文件是断点记录，不代表批准合并或实际 Android 验收通过。等待用户下一次启动后继续。
 
 ## 分支与已完成工作
@@ -8,29 +8,30 @@
 | 工作 | 已核对的提交 | 状态 |
 | --- | --- | --- |
 | main | `bac8a5883acac65852b35dc58c3c38f8890c842c` | 包含安全修复；本轮未修改 |
-| PR #6 / `muse/r8-release-integrity` | `5418404216ea61c9cc849c01928a8afc8dd70a6c` | 包含 JNI/R8、专注恢复和启动检查修改；本轮未修改该分支 |
+| PR #6 / `muse/r8-release-integrity` | `9fff4f9792cbb0bae3e66b27930cf20d6a6c7568` | 本轮发现两项新 CI 提交：旧版本固定 commit、Release 示例更新；相关应用代码和测试未变，未修改该分支 |
+| `muse/tag-dependency-cleanup` | `dc524ab405494a16edcb6ef1844ee53c1a13a641` | 新远程分支，仅 CI/.gitignore 差异，本轮未修改 |
 | PR #10 / `codex/theme-store-persistence` | `ce5b0c04811a04136c4bd4a1c549a270f2835c78` | 已有主题加载竞态、写入队列及 dispose 保存修复，避免重复实现 |
 | `codex/repo-persistence-safety` | `ebc0e3fdcf9c49a7cf0aec98c3cee8694ad00687` | 已有损坏 JSON 保护、初始化顺序、写入失败和并发保存修复；前轮已推送，PR 创建受阻 |
 | `codex/dex-gate-failure-handling` | `a75b93d165a1fc4ac4c1a0ac7e5c5d118872cf95` | 已推送；含 DEX 修复 `9ae0bf78f6eac961e48f090897174e3f0a1df56a` 及进度文档，本轮未重复实现 |
 | `codex/startup-release-prefs-check` | `3282ee274f04096f5981af5c879c6452abf8ac0a` | 已推送；含取证修复 `132af95c657774f0348669fb22da32798917d87d` 及进度文档，本轮未修改 |
-| 上一轮 `codex/focus-completion-persistence` | `98d3ffe8af00fdf995018f11c5d2909c2f74052d` | 已推送；含正常完成清理及新会话归属修复 `c84917e500c8f3d3544521b61a610b49c89a98d2`，本轮保留 |
-| 本轮 `codex/focus-session-write-safety` | `d0a31a317f440ea97fdf659c8d6b4f2acaac0964` | 基于上一轮专注修复；代码提交，后续文档提交只保存进度 |
+| `codex/focus-completion-persistence` | `98d3ffe8af00fdf995018f11c5d2909c2f74052d` | 已推送；含正常完成清理及新会话归属修复 `c84917e500c8f3d3544521b61a610b49c89a98d2`，本轮保留 |
+| 上一轮 `codex/focus-session-write-safety` | `7e2fa84b3747561ce74b3d4c03b946156d9d94e4` | 已推送；含写入失败反馈及队列修复 `d0a31a317f440ea97fdf659c8d6b4f2acaac0964`，本轮保留 |
+| 本轮 `codex/focus-session-load-safety` | `5ffc620e7e06487784ca9989511e147d8ceea330` | 基于上一轮写入修复；代码提交，后续文档提交只保存进度 |
 
 本轮修改：
 
-- `lib/data/repos.dart`：saveSession 在调用时冻结 JSON 和会话快照，即时发布最新操作意图；按同一 SharedPreferences 实例串行写入/清除会话键，false 或异常均拒绝 Future，队列失败后仍可继续。诊断不包含平台错误原文或用户数据。
-- `lib/pages/focus_page.dart`：开始/暂停/重置等保存入口、计时完成、启动恢复的异步失败均被捕获，记录脱敏诊断并显示保存失败提示；不改布局或动画，不自动重试结算。
-- `test/focus_session_persistence_test.dart`：新增 9 项回归测试，未添加依赖。
+- `lib/data/repos.dart`：读取、解码及字段校验全部成功后才替换 session；失败保留旧对象和存储，抛脱敏错误。共享失败门禁阻止同一 prefs 下其他实例或排队请求覆盖损坏值；首次 save/clear 也先检查读取。仅成功显式重载解锁，失败前排队的请求即使在重载后仍失效。
+- `test/focus_session_load_test.dart`：新增 6 项回归测试，覆盖损坏输入矩阵、旧版可选字段、跨实例保护及重载时序；未添加依赖。
 - `docs/CODEX_PROGRESS.md`：本记录。
 
-本轮 PR 目标为 `codex/focus-completion-persistence`，只包含本轮增量。前序专注完成修复及 DEX 修复均以 Muse 为目标，启动取证修复以 DEX 分支为目标；这些 PR 因 API 阻塞仍待创建。没有复制已有提交或修改原分支；不要将整条 Muse 分支作为本轮修复直接合入 main。未合并、未发布。
+本轮 PR 目标为 `codex/focus-session-write-safety`，只包含本轮增量。前序写入修复以专注完成分支为目标，专注完成及 DEX 修复以 Muse 为目标，启动取证修复以 DEX 分支为目标；这些 PR 因 API 阻塞仍待创建。没有复制提交或修改原分支；不要将整条 Muse 分支作为本轮修复直接合入 main。当前分支未引入 Muse 新增的两项 CI 提交，后续集成应保留这些上游更新。未合并、未发布。
 
 ## 验证证据
 
-- 本轮 `flutter test --no-pub test/focus_session_persistence_test.dart test/focus_completion_test.dart test/focus_recovery_test.dart test/repos_test.dart --reporter expanded`：18 项通过（9 项新增、9 项既有）。覆盖保存/清除的 false 和异常、失败后重试、跨实例排队、快照不被调用方修改、最新意图立即可见，以及三个页面异步入口的错误反馈。
-- 独立复查无阻塞问题；按建议调整两个并发用例，让同一 repo 同时承载旧请求和最新请求，并让另一个 repo 排入清除。调整后用 `--plain-name 'ordered save/clear/save'` 单独复验，两项通过。
-- 初始基线的 6 项仓库用例复现原有失败；测试错误处理器清理问题已修正，最终完整测试通过。上一轮完成/重开及销毁、异步新会话保护测试仍通过。
-- `flutter analyze --no-pub lib/data/repos.dart lib/pages/focus_page.dart test/focus_session_persistence_test.dart` 无问题；执行时使用 `ANALYZER_STATE_LOCATION_OVERRIDE=/workspace/toolchains/analyzer-state`。`git diff --check` 通过。
+- 本轮 `flutter test --no-pub test/focus_session_load_test.dart test/focus_session_persistence_test.dart test/focus_completion_test.dart test/focus_recovery_test.dart test/repos_test.dart test/app_test.dart --reporter expanded`：28 项通过（6 项新增、22 项既有）。读取失败不改变存储或旧对象；写入、页面身份检查、恢复及正常启动测试均继续通过。
+- 新增测试在修复前 5 项失败、1 项旧版兼容性测试通过；修复后全部通过。测试专门验证跨实例失败门禁，以及早于/晚于排队执行的成功重载都不会恢复旧请求。
+- 独立只读复查无阻塞问题。缺省、null、未知字段、整数 phase 的 clamp 行为均保留；仅在运行状态下检查时间戳可被 DateTime 构造。
+- `flutter analyze --no-pub lib/data/repos.dart test/focus_session_load_test.dart` 无问题；执行时使用 `ANALYZER_STATE_LOCATION_OVERRIDE=/workspace/toolchains/analyzer-state`。`git diff --check` 通过。
 - 前两轮已记录：DEX 检测 4 项 Python 测试通过；启动取证脚本 4 项测试及语法检查通过。工具位于各自分支，本分支不包含这些工具变更，本轮未重跑。
 - 本轮未运行 APK 构建、模拟器或真机测试；Widget 测试不能证明真实 APK 可启动或强杀恢复的原子性。
 - 前轮已记录：主题分支 13 项测试通过；数据安全分支 21 项测试通过；对应 Dart 静态检查通过。本轮未重复运行，也未验证这些分支的组合结果。
@@ -46,16 +47,17 @@
 - 数据安全分支与 PR #6 同时修改 `lib/data/repos.dart`，尤其 `FocusRepo.load()`；将来集成需同时保留读取失败保护和专注会话恢复，禁止强行覆盖。
 - 本轮会话队列仅覆盖 `seq.focus.session`，已有数据安全分支的队列处理其他键，当前没有同键竞争；未复制该分支整体修复。集成时仍须解决既有 `FocusRepo.load()` 重叠，并同时保留两组保护。
 - `session` 保留最新操作意图，不能视为磁盘已保存；确认结果必须等待返回的 Future。失败后不回滚旧快照覆盖新操作，也不把 SharedPreferences 的缓存当成磁盘。队列覆盖同一 prefs 实例内的请求，不承诺跨 isolate/多进程顺序。
-- `recordSession` 与 `saveSession(null)` 仍非原子操作：历史写入后、会话清除前进程被终止或清除失败，仍可能重复结算；本轮只报告失败，不重跑整个结算。会话 JSON 读取失败仍会被 `loadSession` 静默转为空，写入保护尚不覆盖这个读取失败风险。
+- 损坏会话读取保护已完成；未新增自动修复、清除或迁移。启动读取失败会沿用既有启动错误页，损坏数据的用户恢复流程仍待设计。已进入底层存储的写入无法撤回，本轮只阻止尚未执行的排队请求。
+- `recordSession` 与 `saveSession(null)` 仍非原子操作：历史写入后、会话清除前进程被终止或清除失败，仍可能重复结算；未自动重跑整个结算。`_settleAfterRestore` 仍缺少正常 `_finish` 已具备的归属检查，等待历史保存期间可能覆盖用户新会话，留待独立修复。
 - 本轮不与主题或 CI 工具代码重叠；Muse 后续修改页面时需保留会话归属和错误处理。多分支进度文件集成时需合并记录，不能覆盖其他分支的完成状态。
 - 主题、数据和 Muse 分支尚未完成组合验收。异步 dispose 保存不能保证系统强杀时完成；Focus 多键设置也不是原子事务。
 - 全新安装、覆盖升级、重启数据恢复、模拟器启动及真机启动均仍需实际验证。
 
 ## 下一轮直接继续
 
-1. 先 fetch 最新 main、上述分支和 PR refs，读取本文件及最新 CI；API 若仍被同一代理拒绝则停止重试。核对远程 `codex/focus-session-write-safety`，本轮最终推送结果见任务报告。
+1. 先 fetch 最新 main、上述分支和 PR refs，读取本文件及最新 CI；API 若仍被同一代理拒绝则停止重试。核对远程 `codex/focus-session-load-safety`，本轮最终推送结果见任务报告。
 2. 访问恢复后补齐小修复的 Draft PR（目标分支见上文），取得最新 Startup Check 日志及匹配提交的 Release Artifact；在临时模拟器验证取证脚本，先复用产物，不为测试脚本重编译 APK。
-3. 若远程验收仍阻塞，下一个可本地验证的 P0 是 `FocusRepo.loadSession` 的损坏 JSON 保护：先检查现有分支，成功解码后才替换状态，读取失败后不得默默覆盖原始会话。不要重复本轮写入修复。跨键崩溃窗口尚需独立方案，不能宣称本轮已实现完全防重。保留存储键及格式，每轮独立测试、提交和 PR，未经审核不合并。
+3. 若远程验收仍阻塞，下一个可本地验证的 P0 是 `_settleAfterRestore` 异步结算的会话归属保护：对照已有 `_finish` 修复，测试恢复等待期间用户重置/开始新会话，避免旧恢复删除新状态。不要重复本轮读取保护。跨键崩溃窗口和损坏数据恢复流程仍需独立方案，不能宣称本轮已完全防重。保留存储键及格式，每轮独立测试、提交和 PR，未经审核不合并。
 4. P0 稳定后才推进四大业务功能、Liquid Glass/主题与图标，再考虑通知、备份和性能。视觉与性能必须在支持的 Android 环境实测，不能以编译成功代替验收。
 
 既有环境可使用 `/workspace/setup-sequetra/activate.sh`（仅在该文件仍存在时）；本轮复用现有 Flutter 和依赖，未修改依赖锁文件。旧失败 Release 清理已完成，不重复删除或发布。
