@@ -219,6 +219,33 @@ class FocusRepo extends ChangeNotifier {
   _FocusSessionState get _sessionState =>
       _sessionStates[prefs] ??= _FocusSessionState();
   bool _sessionLoaded = false;
+  final _settlements = Expando<Future<bool>>();
+
+  /// Share one in-flight record/clear attempt across pages using this repository.
+  /// False means the session was superseded; errors propagate to every waiter.
+  /// This is not a transaction across history and session storage, nor a retry.
+  Future<bool> settleSession(Map<String, dynamic>? completedSession,
+      {int? minutes}) {
+    if (completedSession == null) return Future<bool>.value(false);
+    final pending = _settlements[completedSession];
+    if (pending != null) return pending;
+    final attempt = _settleSession(completedSession, minutes).whenComplete(() {
+      _settlements[completedSession] = null;
+    });
+    _settlements[completedSession] = attempt;
+    return attempt;
+  }
+
+  Future<bool> _settleSession(
+      Map<String, dynamic> completedSession, int? minutes) async {
+    _ensureSessionLoaded();
+    if (!identical(session, completedSession)) return false;
+    if (minutes != null) await recordSession(minutes);
+    if (!identical(session, completedSession)) return false;
+    // Persist even after disposal, but do not clear a replacement session.
+    await saveSession(null);
+    return true;
+  }
 
   void loadSession() {
     final state = _sessionState;

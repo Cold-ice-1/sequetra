@@ -88,20 +88,18 @@ class _FocusPageState extends State<FocusPage> {
     final restoringRevision = _sessionRevision;
     final completedFocus = _phase == _Phase.focus;
     final nextCycle = _cycle + (completedFocus ? 1 : 0);
+    final settled = await repo.settleSession(restoringSession,
+        minutes: completedFocus ? repo.focusMinutes : null);
+    if (!settled ||
+        !mounted ||
+        _sessionRevision != restoringRevision ||
+        repo.session != null) return;
     var next = _Phase.focus;
     if (completedFocus) {
-      await repo.recordSession(repo.focusMinutes);
       next = nextCycle % (repo.effectiveCycles as int) == 0
           ? _Phase.longBreak
           : _Phase.shortBreak;
     }
-    if (_sessionRevision != restoringRevision ||
-        !identical(repo.session, restoringSession)) return;
-    // Finish persistence after disposal, but never clear a replacement session.
-    await repo.saveSession(null);
-    if (!mounted ||
-        _sessionRevision != restoringRevision ||
-        repo.session != null) return;
     setState(() {
       _cycle = nextCycle;
       _phase = next;
@@ -192,24 +190,22 @@ class _FocusPageState extends State<FocusPage> {
     final completingSession = repo.session;
     final completingEndAt = _endAt;
     final completedFocus = _phase == _Phase.focus;
-    if (completedFocus) await repo.recordSession(repo.focusMinutes);
-    // A reset or restart during the write belongs to a newer session.
-    if (!identical(repo.session, completingSession)) return;
-    var next = _Phase.focus;
-    if (completedFocus) {
-      _cycle++;
-      next = _cycle % repo.effectiveCycles == 0
-          ? _Phase.longBreak
-          : _Phase.shortBreak;
-    }
-    // Finalize persistence even if the page was disposed while saving history.
-    // Otherwise a restored, expired session would record this focus block again.
-    await repo.saveSession(null);
-    if (!mounted ||
+    final nextCycle = _cycle + (completedFocus ? 1 : 0);
+    final settled = await repo.settleSession(completingSession,
+        minutes: completedFocus ? repo.focusMinutes : null);
+    if (!settled ||
+        !mounted ||
         !identical(_endAt, completingEndAt) ||
         _run != _Run.running ||
         repo.session != null) return;
+    var next = _Phase.focus;
+    if (completedFocus) {
+      next = nextCycle % repo.effectiveCycles == 0
+          ? _Phase.longBreak
+          : _Phase.shortBreak;
+    }
     setState(() {
+      _cycle = nextCycle;
       _phase = next;
       _run = _Run.idle;
       _endAt = null;
