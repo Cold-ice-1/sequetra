@@ -165,15 +165,26 @@ class _FocusPageState extends State<FocusPage> {
   Future<void> _finish() async {
     _ticker?.cancel();
     final repo = Services.of(context).focus;
+    final completingSession = repo.session;
+    final completingEndAt = _endAt;
+    final completedFocus = _phase == _Phase.focus;
+    if (completedFocus) await repo.recordSession(repo.focusMinutes);
+    // A reset or restart during the write belongs to a newer session.
+    if (!identical(repo.session, completingSession)) return;
     var next = _Phase.focus;
-    if (_phase == _Phase.focus) {
-      await repo.recordSession(repo.focusMinutes);
+    if (completedFocus) {
       _cycle++;
       next = _cycle % repo.effectiveCycles == 0
           ? _Phase.longBreak
           : _Phase.shortBreak;
     }
-    if (!mounted) return;
+    // Finalize persistence even if the page was disposed while saving history.
+    // Otherwise a restored, expired session would record this focus block again.
+    await repo.saveSession(null);
+    if (!mounted ||
+        !identical(_endAt, completingEndAt) ||
+        _run != _Run.running ||
+        repo.session != null) return;
     setState(() {
       _phase = next;
       _run = _Run.idle;
