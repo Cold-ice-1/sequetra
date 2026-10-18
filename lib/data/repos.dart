@@ -215,36 +215,75 @@ class FocusRepo extends ChangeNotifier {
 
   // Only seq.focus.session is written here. Share ordering across repositories
   // backed by the same preferences instance, independently of other data keys.
-  static final _sessionWrites = Expando<Future<void>>();
+  static final _sessionStates = Expando<_FocusSessionState>();
+  _FocusSessionState get _sessionState =>
+      _sessionStates[prefs] ??= _FocusSessionState();
+  bool _sessionLoaded = false;
 
   void loadSession() {
-    final raw = prefs.getString('seq.focus.session');
-    if (raw == null) {
-      session = null;
-      return;
-    }
+    final state = _sessionState;
     try {
-      session = jsonDecode(raw) as Map<String, dynamic>;
-    } catch (_) {
-      session = null;
+      final raw = prefs.getString('seq.focus.session');
+      final decoded = raw == null
+          ? null
+          : jsonDecode(raw) as Map<String, dynamic>;
+      if (decoded != null) {
+        // Preserve the page's legacy defaults, nullable fields and phase clamp.
+        for (final key in ['phase', 'cycle', 'remainingMs', 'endAtMs']) {
+          final value = decoded[key];
+          if (value != null && value is! int) {
+            throw const FormatException('Invalid session integer field');
+          }
+        }
+        final running = decoded['running'];
+        if (running != null && running is! bool) {
+          throw const FormatException('Invalid session running field');
+        }
+        if (running == true && decoded['endAtMs'] != null) {
+          DateTime.fromMillisecondsSinceEpoch(decoded['endAtMs'] as int);
+        }
+      }
+      // No memory or storage changes until the entire record is validated.
+      session = decoded;
+      _sessionLoaded = true;
+      state.loadFailed = false;
+    } catch (error) {
+      state.loadFailed = true;
+      state.failureRevision++;
+      throw StateError(
+          'Cannot decode seq.focus.session (${error.runtimeType}); data retained');
     }
+  }
+
+  void _ensureSessionLoaded() {
+    if (_sessionState.loadFailed) {
+      throw StateError('Saving seq.focus.session blocked after a failed load');
+    }
+    if (!_sessionLoaded) loadSession();
   }
 
   Future<void> saveSession(Map<String, dynamic>? next) async {
     try {
+      _ensureSessionLoaded();
+      final state = _sessionState;
+      final revision = state.failureRevision;
       final encoded = next == null ? null : jsonEncode(next);
       // Publish intent immediately for the page's completion ownership checks.
       // Never replace it with an older request when that request finishes.
       session = next == null ? null : Map<String, dynamic>.of(next);
-      final previous = _sessionWrites[prefs] ?? Future<void>.value();
-      final write = previous.then<void>((_) async {
+      final write = state.tail.then<void>((_) async {
+        // A later explicit reload may unlock new requests, but must not revive
+        // requests queued before corruption was detected by any repository.
+        if (state.loadFailed || state.failureRevision != revision) {
+          throw StateError('Session write invalidated by a failed load');
+        }
         final saved = encoded == null
             ? await prefs.remove('seq.focus.session')
             : await prefs.setString('seq.focus.session', encoded);
         if (!saved) throw StateError('Preference write rejected');
       });
       // Recover only the queue; the original failure still belongs to its caller.
-      _sessionWrites[prefs] = write.then<void>((_) {},
+      state.tail = write.then<void>((_) {},
           onError: (Object _, StackTrace __) {});
       await write;
     } catch (error) {
@@ -253,4 +292,10 @@ class FocusRepo extends ChangeNotifier {
           'Cannot save seq.focus.session (${error.runtimeType})');
     }
   }
+}
+
+class _FocusSessionState {
+  Future<void> tail = Future<void>.value();
+  bool loadFailed = false;
+  int failureRevision = 0;
 }
