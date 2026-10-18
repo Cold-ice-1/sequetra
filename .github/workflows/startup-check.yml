@@ -1,7 +1,7 @@
 name: Sequetra Startup Check
 
 # Startup regression harness: boots the app on an emulator twice —
-# first a from-source rebuild of the v0.3.0-beta.3 tag (the reported
+# first a from-source rebuild of commit e505484b70df5c7fa6ac86c5c57cb5ff9d5fe46d (the reported
 # black-screen build), then the current ref installed OVER it as an
 # upgrade — asserting the real UI hierarchy appears both times and
 # capturing logcat + screenshots either way. Debug builds are used
@@ -66,11 +66,11 @@ jobs:
           grep -q '^disk.dataPartition.size=' $CFG || echo 'disk.dataPartition.size=2048M' >> $CFG
           df -h / | tail -1
 
-      - name: Build OLD app (v0.3.0-beta.3 tag, from source)
+      - name: Build OLD app (commit e505484, from source)
         run: |
           set -x
           git clone --quiet . /tmp/oldsrc
-          cd /tmp/oldsrc && git checkout --quiet v0.3.0-beta.3
+          cd /tmp/oldsrc && git checkout --quiet e505484b70df5c7fa6ac86c5c57cb5ff9d5fe46d
           flutter create --project-name xushi --org com.coldice. \
             --platforms=android .
           rm -f test/widget_test.dart analysis_options.yaml
