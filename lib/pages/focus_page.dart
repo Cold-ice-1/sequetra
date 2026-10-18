@@ -73,7 +73,7 @@ class _FocusPageState extends State<FocusPage> {
         _armTicker();
         return;
       }
-      _settleAfterRestore(repo);
+      unawaited(_settleAfterRestore(repo).catchError(_reportPersistenceError));
       return;
     }
     _run = _Run.paused;
@@ -103,17 +103,30 @@ class _FocusPageState extends State<FocusPage> {
   }
 
   void _persist(dynamic repo) {
-    if (_run == _Run.idle) {
-      repo.saveSession(null);
-      return;
-    }
-    repo.saveSession({
-      'phase': _phase.index,
-      'running': _run == _Run.running,
-      'endAtMs': _endAt?.millisecondsSinceEpoch,
-      'remainingMs': _remaining.inMilliseconds,
-      'cycle': _cycle,
-    });
+    final Future<void> write = repo.saveSession(
+      _run == _Run.idle
+          ? null
+          : {
+              'phase': _phase.index,
+              'running': _run == _Run.running,
+              'endAtMs': _endAt?.millisecondsSinceEpoch,
+              'remainingMs': _remaining.inMilliseconds,
+              'cycle': _cycle,
+            },
+    );
+    unawaited(write.catchError(_reportPersistenceError));
+  }
+
+  void _reportPersistenceError(Object error, StackTrace stack) {
+    FlutterError.reportError(FlutterErrorDetails(
+      exception: StateError('Focus persistence failed (${error.runtimeType})'),
+      stack: stack,
+      library: 'sequetra.focus',
+    ));
+    if (!mounted) return;
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(const SnackBar(
+      content: Text('专注状态未能保存，退出后可能无法恢复。'),
+    ));
   }
 
   void _armTicker() {
@@ -121,7 +134,7 @@ class _FocusPageState extends State<FocusPage> {
     _ticker = Timer.periodic(const Duration(milliseconds: 250), (_) {
       final left = _endAt!.difference(DateTime.now());
       if (left <= Duration.zero) {
-        _finish();
+        unawaited(_finish().catchError(_reportPersistenceError));
       } else {
         setState(() => _remaining = left);
       }

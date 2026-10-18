@@ -210,7 +210,12 @@ class FocusRepo extends ChangeNotifier {
   /// resumes (or settles) it instead of silently dropping it.
   /// Shape: {phase:int, running:bool, endAtMs:int?, remainingMs:int,
   /// cycle:int}.
+  /// This is the latest requested state; await saveSession to confirm storage.
   Map<String, dynamic>? session;
+
+  // Only seq.focus.session is written here. Share ordering across repositories
+  // backed by the same preferences instance, independently of other data keys.
+  static final _sessionWrites = Expando<Future<void>>();
 
   void loadSession() {
     final raw = prefs.getString('seq.focus.session');
@@ -226,11 +231,26 @@ class FocusRepo extends ChangeNotifier {
   }
 
   Future<void> saveSession(Map<String, dynamic>? next) async {
-    session = next;
-    if (next == null) {
-      await prefs.remove('seq.focus.session');
-    } else {
-      await prefs.setString('seq.focus.session', jsonEncode(next));
+    try {
+      final encoded = next == null ? null : jsonEncode(next);
+      // Publish intent immediately for the page's completion ownership checks.
+      // Never replace it with an older request when that request finishes.
+      session = next == null ? null : Map<String, dynamic>.of(next);
+      final previous = _sessionWrites[prefs] ?? Future<void>.value();
+      final write = previous.then<void>((_) async {
+        final saved = encoded == null
+            ? await prefs.remove('seq.focus.session')
+            : await prefs.setString('seq.focus.session', encoded);
+        if (!saved) throw StateError('Preference write rejected');
+      });
+      // Recover only the queue; the original failure still belongs to its caller.
+      _sessionWrites[prefs] = write.then<void>((_) {},
+          onError: (Object _, StackTrace __) {});
+      await write;
+    } catch (error) {
+      // Platform errors can contain payloads; expose only the key and error type.
+      throw StateError(
+          'Cannot save seq.focus.session (${error.runtimeType})');
     }
   }
 }
