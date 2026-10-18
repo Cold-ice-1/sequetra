@@ -27,6 +27,7 @@ class _FocusPageState extends State<FocusPage> {
   int _cycle = 0; // completed focus blocks in the current round
   Timer? _ticker;
   bool _bound = false;
+  int _sessionRevision = 0;
 
   int _phaseMinutes(dynamic repo) => switch (_phase) {
         _Phase.focus => repo.focusMinutes as int,
@@ -83,26 +84,36 @@ class _FocusPageState extends State<FocusPage> {
   }
 
   Future<void> _settleAfterRestore(dynamic repo) async {
+    final restoringSession = repo.session;
+    final restoringRevision = _sessionRevision;
+    final completedFocus = _phase == _Phase.focus;
+    final nextCycle = _cycle + (completedFocus ? 1 : 0);
     var next = _Phase.focus;
-    if (_phase == _Phase.focus) {
+    if (completedFocus) {
       await repo.recordSession(repo.focusMinutes);
-      _cycle++;
-      next = _cycle % (repo.effectiveCycles as int) == 0
+      next = nextCycle % (repo.effectiveCycles as int) == 0
           ? _Phase.longBreak
           : _Phase.shortBreak;
     }
+    if (_sessionRevision != restoringRevision ||
+        !identical(repo.session, restoringSession)) return;
+    // Finish persistence after disposal, but never clear a replacement session.
     await repo.saveSession(null);
-    if (!mounted) return;
+    if (!mounted ||
+        _sessionRevision != restoringRevision ||
+        repo.session != null) return;
     setState(() {
+      _cycle = nextCycle;
       _phase = next;
       _run = _Run.idle;
       _endAt = null;
       _remaining = Duration(minutes: _phaseMinutes(repo));
     });
-    _persist(repo);
   }
 
   void _persist(dynamic repo) {
+    // Even an idle reset/phase selection (null -> null) supersedes restoration.
+    _sessionRevision++;
     final Future<void> write = repo.saveSession(
       _run == _Run.idle
           ? null
