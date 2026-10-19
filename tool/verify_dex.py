@@ -78,9 +78,13 @@ def main():
             path = f"/tmp/_gate_{name}"
             with open(path, "wb") as f:
                 f.write(z.read(name))
-            out = subprocess.run([dexdump, path], capture_output=True,
-                                 text=True).stdout
-            lines = out.splitlines()
+            result = subprocess.run([dexdump, path], capture_output=True,
+                                    text=True)
+            if result.returncode != 0:
+                problems.append(
+                    f"{name}: dexdump failed (exit {result.returncode})")
+                continue
+            lines = result.stdout.splitlines()
             if any("Class descriptor" in l and
                    "Lkotlin/coroutines/Continuation;" in l for l in lines):
                 continuation_found = True

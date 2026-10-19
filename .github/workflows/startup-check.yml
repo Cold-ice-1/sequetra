@@ -99,7 +99,7 @@ jobs:
           emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           disable-animations: true
           script: |
-            set -x
+            set -ex
             mkdir -p check_out
             boot_app () {
               adb shell am start -n com.coldice.xushi/.MainActivity \
@@ -118,12 +118,12 @@ jobs:
             adb install -r /tmp/new.apk
             boot_app new
             adb logcat -d > check_out/new.logcat.txt || true
-            adb shell run-as com.coldice.xushi cat shared_prefs/FlutterSharedPreferences.xml \
-              > check_out/installed.prefs.xml 2>&1 || true
+            bash tool/capture_startup_prefs.sh check_out/installed.prefs.xml \
+              2> check_out/installed.prefs.stderr
             adb install -r /tmp/new.apk
             boot_app upgraded
-            adb shell run-as com.coldice.xushi cat shared_prefs/FlutterSharedPreferences.xml \
-              > check_out/upgraded.prefs.xml 2>&1 || true
+            bash tool/capture_startup_prefs.sh check_out/upgraded.prefs.xml \
+              2> check_out/upgraded.prefs.stderr
             adb shell am force-stop com.coldice.xushi
             boot_app restarted
             adb logcat -d > check_out/restarted.logcat.txt || true
