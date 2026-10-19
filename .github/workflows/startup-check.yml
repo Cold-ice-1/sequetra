@@ -1,7 +1,7 @@
 name: Sequetra Startup Check
 
-# Startup regression harness: builds the withdrawn v0.3.1-beta.3.1
-# tag and the current ref as RELEASE APKs in one run (same ephemeral
+# Startup regression harness: builds the withdrawn beta.3.1 build
+# (commit 0123eff77eb8c98aee2839a355060c29a3124795) and the current ref as RELEASE APKs in one run (same ephemeral
 # debug key, so overlay installs are signature-compatible), boots
 # them on an emulator via android-emulator-runner, and asserts: the
 # old build reproduces the shipped startup defect, the fixed build
@@ -47,11 +47,11 @@ jobs:
           flutter-version: 3.47.7
           cache: true
 
-      - name: Build OLD app (v0.3.1-beta.3.1 tag, from source)
+      - name: Build OLD app (commit 0123eff, from source)
         run: |
           set -x
           git clone --quiet . /tmp/oldsrc
-          cd /tmp/oldsrc && git checkout --quiet v0.3.1-beta.3.1
+          cd /tmp/oldsrc && git checkout --quiet 0123eff77eb8c98aee2839a355060c29a3124795
           flutter create --project-name xushi --org com.coldice. \
             --platforms=android .
           rm -f test/widget_test.dart analysis_options.yaml
