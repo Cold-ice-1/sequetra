@@ -55,7 +55,8 @@ class _FocusPageState extends State<FocusPage> {
   /// it (recording a finished focus block and advancing the cycle)
   /// if it ended while the app was away, or re-shows it paused.
   void _restore(dynamic repo) {
-    final s = repo.session as Map<String, dynamic>?;
+    final s = (repo.session ?? repo.pendingSettlementSession)
+        as Map<String, dynamic>?;
     if (s == null) {
       _remaining = Duration(minutes: repo.focusMinutes);
       return;
@@ -74,7 +75,7 @@ class _FocusPageState extends State<FocusPage> {
         _armTicker();
         return;
       }
-      unawaited(_settleAfterRestore(repo).catchError(_reportPersistenceError));
+      unawaited(_settleAfterRestore(repo, s).catchError(_reportPersistenceError));
       return;
     }
     _run = _Run.paused;
@@ -83,8 +84,8 @@ class _FocusPageState extends State<FocusPage> {
             s['remainingMs'] as int? ?? _phaseMinutes(repo) * 60000);
   }
 
-  Future<void> _settleAfterRestore(dynamic repo) async {
-    final restoringSession = repo.session;
+  Future<void> _settleAfterRestore(
+      dynamic repo, Map<String, dynamic> restoringSession) async {
     final restoringRevision = _sessionRevision;
     final completedFocus = _phase == _Phase.focus;
     final nextCycle = _cycle + (completedFocus ? 1 : 0);

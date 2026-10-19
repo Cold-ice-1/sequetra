@@ -332,32 +332,65 @@ class FocusRepo extends ChangeNotifier {
   _FocusSessionState get _sessionState =>
       _sessionStates[prefs] ??= _FocusSessionState();
   bool _sessionLoaded = false;
-  final _settlements = Expando<Future<bool>>();
+  final _settlements = Expando<_FocusSettlement>();
+  Map<String, dynamic>? _pendingClearSession;
 
-  /// Share one in-flight record/clear attempt across pages using this repository.
+  /// A session whose history step finished but clear is pending or failed.
+  /// Restore the page without rolling back the latest session intent.
+  Map<String, dynamic>? get pendingSettlementSession {
+    final pending = _pendingClearSession;
+    return pending != null && _ownsPendingClear(_settlements[pending]!)
+        ? pending
+        : null;
+  }
+
+  bool _ownsPendingClear(_FocusSettlement settlement) =>
+      session == null &&
+      settlement.clearRevision == _sessionState.intentRevision;
+
+  /// Share an in-flight settlement across pages using this repository. After
+  /// history succeeds, an explicit retry only clears the same session intent.
   /// False means the session was superseded; errors propagate to every waiter.
-  /// This is not a transaction across history and session storage, nor a retry.
+  /// This is not a transaction or a checkpoint that survives a new repository.
   Future<bool> settleSession(Map<String, dynamic>? completedSession,
       {int? minutes}) {
     if (completedSession == null) return Future<bool>.value(false);
-    final pending = _settlements[completedSession];
+    final settlement = _settlements[completedSession] ??= _FocusSettlement();
+    final pending = settlement.pending;
     if (pending != null) return pending;
-    final attempt = _settleSession(completedSession, minutes).whenComplete(() {
-      _settlements[completedSession] = null;
+    final attempt = _settleSession(completedSession, minutes, settlement)
+        .whenComplete(() {
+      settlement.pending = null;
     });
-    _settlements[completedSession] = attempt;
+    settlement.pending = attempt;
     return attempt;
   }
 
   Future<bool> _settleSession(
-      Map<String, dynamic> completedSession, int? minutes) async {
+      Map<String, dynamic> completedSession,
+      int? minutes,
+      _FocusSettlement settlement) async {
     _ensureSessionLoaded();
-    if (!identical(session, completedSession)) return false;
-    if (minutes != null) await recordSession(minutes);
-    if (!identical(session, completedSession)) return false;
+    bool ownsSession() =>
+        identical(session, completedSession) || _ownsPendingClear(settlement);
+    if (!ownsSession()) return false;
+    if (!settlement.historyComplete) {
+      if (minutes != null) await recordSession(minutes);
+      settlement.historyComplete = true;
+    }
+    if (!ownsSession()) return false;
+    // saveSession publishes this revision synchronously. A later intent,
+    // including null -> null or a reload, must invalidate this clear's retry.
+    settlement.clearRevision = _sessionState.intentRevision + 1;
+    _pendingClearSession = completedSession;
     // Persist even after disposal, but do not clear a replacement session.
     await saveSession(null);
-    return true;
+    final stillOwned = _ownsPendingClear(settlement);
+    settlement.clearRevision = null;
+    if (identical(_pendingClearSession, completedSession)) {
+      _pendingClearSession = null;
+    }
+    return stillOwned;
   }
 
   void loadSession() {
@@ -384,6 +417,7 @@ class FocusRepo extends ChangeNotifier {
         }
       }
       // No memory or storage changes until the entire record is validated.
+      state.intentRevision++;
       session = decoded;
       _sessionLoaded = true;
       state.loadFailed = false;
@@ -410,6 +444,7 @@ class FocusRepo extends ChangeNotifier {
       final encoded = next == null ? null : jsonEncode(next);
       // Publish intent immediately for the page's completion ownership checks.
       // Never replace it with an older request when that request finishes.
+      state.intentRevision++;
       session = next == null ? null : Map<String, dynamic>.of(next);
       final write = state.tail.then<void>((_) async {
         // A later explicit reload may unlock new requests, but must not revive
@@ -438,4 +473,11 @@ class _FocusSessionState {
   Future<void> tail = Future<void>.value();
   bool loadFailed = false;
   int failureRevision = 0;
+  int intentRevision = 0;
+}
+
+class _FocusSettlement {
+  Future<bool>? pending;
+  bool historyComplete = false;
+  int? clearRevision;
 }
