@@ -1,5 +1,8 @@
 name: Sequetra CI
 
+permissions:
+  contents: read
+
 on:
   workflow_dispatch:
   push:
