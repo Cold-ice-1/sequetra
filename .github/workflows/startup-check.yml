@@ -106,27 +106,31 @@ jobs:
                 > "check_out/$1.start.log" 2>&1 || true
               sleep 18
               adb exec-out screencap -p > "check_out/$1.png" || true
-              adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1 || true
-              adb pull /sdcard/ui.xml "check_out/$1.ui.xml" > /dev/null 2>&1 || true
+              adb shell rm -f "/sdcard/startup-$1.ui.xml"
+              adb shell uiautomator dump "/sdcard/startup-$1.ui.xml" > /dev/null
+              adb pull "/sdcard/startup-$1.ui.xml" "check_out/$1.ui.xml" > /dev/null
               adb shell pidof com.coldice.xushi > "check_out/$1.pid" 2>&1 || true
             }
-            adb logcat -c || true
+            adb logcat -c
             adb install -r /tmp/old.apk
             boot_app old
-            adb logcat -d > check_out/old.logcat.txt || true
-            adb logcat -c || true
+            adb logcat -d > check_out/old.logcat.txt
+            adb logcat -c
             adb install -r /tmp/new.apk
             boot_app new
-            adb logcat -d > check_out/new.logcat.txt || true
+            adb logcat -d > check_out/new.logcat.txt
             bash tool/capture_startup_prefs.sh check_out/installed.prefs.xml \
               2> check_out/installed.prefs.stderr
+            adb logcat -c
             adb install -r /tmp/new.apk
             boot_app upgraded
+            adb logcat -d > check_out/upgraded.logcat.txt
             bash tool/capture_startup_prefs.sh check_out/upgraded.prefs.xml \
               2> check_out/upgraded.prefs.stderr
             adb shell am force-stop com.coldice.xushi
+            adb logcat -c
             boot_app restarted
-            adb logcat -d > check_out/restarted.logcat.txt || true
+            adb logcat -d > check_out/restarted.logcat.txt
             adb shell input keyevent KEYCODE_HOME
             sleep 2
             adb exec-out screencap -p > check_out/launcher-home.png || true
@@ -143,46 +147,5 @@ jobs:
           path: check_out/
           if-no-files-found: warn
 
-      - name: Assert UI came up on both legs
-        run: |
-          set -x
-          ok=1
-          if grep -q '重要日\|序时\|番茄钟' check_out/new.ui.xml; then
-            echo "new leg: UI hierarchy contains app content"
-          else
-            echo "new leg: NO app content in UI hierarchy"
-            ok=0
-          fi
-          if grep -q 'FATAL EXCEPTION' check_out/new.logcat.txt; then
-            echo "new leg: FATAL EXCEPTION in logcat"
-            ok=0
-          fi
-          if grep -q '新年' check_out/installed.prefs.xml; then
-            echo "prefs write: seeded data persisted by the fixed build"
-          else
-            echo "prefs write: seeded data MISSING after fresh install"
-            ok=0
-          fi
-          if grep -q '新年' check_out/upgraded.prefs.xml; then
-            echo "overlay upgrade: seeded data retained"
-          else
-            echo "overlay upgrade: seeded data LOST"
-            ok=0
-          fi
-          if grep -q '重要日\|序时\|番茄钟' check_out/restarted.ui.xml && ! grep -q '启动时遇到问题' check_out/restarted.ui.xml; then
-            echo "restart-read: UI up after force-stop + relaunch, no error screen"
-          else
-            echo "restart-read: FAILED"
-            ok=0
-          fi
-          if grep -q 'NoSuchMethodError' check_out/upgraded.prefs.xml; then
-            echo "unexpected marker in prefs"
-            ok=0
-          fi
-          if grep -q 'NoSuchMethodError' check_out/old.logcat.txt || grep -q '启动时遇到问题' check_out/old.ui.xml; then
-            echo "old leg: shipped startup defect reproduced"
-          else
-            echo "old leg: defect NOT reproduced"
-            ok=0
-          fi
-          [ "$ok" = "1" ]
+      - name: Verify startup evidence
+        run: python3 tool/verify_startup.py check_out
