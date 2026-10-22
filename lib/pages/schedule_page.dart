@@ -252,9 +252,21 @@ class _EventEditorState extends State<_EventEditor> {
                 ),
           onTap: () => _pickTime(false),
         ),
+        if (_end != null &&
+            _end!.hour * 60 + _end!.minute <=
+                _start.hour * 60 + _start.minute)
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Text('结束时间需晚于开始时间',
+                style: TextStyle(color: theme.colorScheme.error)),
+          ),
         const SizedBox(height: 14),
         FilledButton(
-          onPressed: () {
+          onPressed: (_end != null &&
+                  _end!.hour * 60 + _end!.minute <=
+                      _start.hour * 60 + _start.minute)
+              ? null
+              : () {
             final title = _title.text.trim();
             if (title.isEmpty) return;
             Navigator.pop(

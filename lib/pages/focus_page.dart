@@ -27,6 +27,7 @@ class _FocusPageState extends State<FocusPage> {
   int _cycle = 0; // completed focus blocks in the current round
   Timer? _ticker;
   bool _bound = false;
+  int _sessionRevision = 0;
 
   int _phaseMinutes(dynamic repo) => switch (_phase) {
         _Phase.focus => repo.focusMinutes as int,
@@ -45,9 +46,109 @@ class _FocusPageState extends State<FocusPage> {
     super.didChangeDependencies();
     if (!_bound) {
       _bound = true;
-      final repo = Services.of(context).focus;
-      _remaining = Duration(minutes: repo.focusMinutes);
+      _restore(Services.of(context).focus);
     }
+  }
+
+  /// Restores a persisted in-progress session (see
+  /// [FocusRepo.saveSession]): resumes it if time remains, settles
+  /// it (recording a finished focus block and advancing the cycle)
+  /// if it ended while the app was away, or re-shows it paused.
+  void _restore(dynamic repo) {
+    final s = (repo.session ?? repo.pendingSettlementSession)
+        as Map<String, dynamic>?;
+    if (s == null) {
+      _remaining = Duration(minutes: repo.focusMinutes);
+      return;
+    }
+    _phase = _Phase.values[(s['phase'] as int? ?? 0).clamp(0, 2)];
+    _cycle = s['cycle'] as int? ?? 0;
+    final running = s['running'] as bool? ?? false;
+    final endAtMs = s['endAtMs'] as int?;
+    if (running && endAtMs != null) {
+      final endAt = DateTime.fromMillisecondsSinceEpoch(endAtMs);
+      final left = endAt.difference(DateTime.now());
+      if (left > Duration.zero) {
+        _run = _Run.running;
+        _endAt = endAt;
+        _remaining = left;
+        _armTicker();
+        return;
+      }
+      unawaited(_settleAfterRestore(repo, s).catchError(_reportPersistenceError));
+      return;
+    }
+    _run = _Run.paused;
+    _remaining = Duration(
+        milliseconds:
+            s['remainingMs'] as int? ?? _phaseMinutes(repo) * 60000);
+  }
+
+  Future<void> _settleAfterRestore(
+      dynamic repo, Map<String, dynamic> restoringSession) async {
+    final restoringRevision = _sessionRevision;
+    final completedFocus = _phase == _Phase.focus;
+    final nextCycle = _cycle + (completedFocus ? 1 : 0);
+    final settled = await repo.settleSession(restoringSession,
+        minutes: completedFocus ? repo.focusMinutes : null);
+    if (!settled ||
+        !mounted ||
+        _sessionRevision != restoringRevision ||
+        repo.session != null) return;
+    var next = _Phase.focus;
+    if (completedFocus) {
+      next = nextCycle % (repo.effectiveCycles as int) == 0
+          ? _Phase.longBreak
+          : _Phase.shortBreak;
+    }
+    setState(() {
+      _cycle = nextCycle;
+      _phase = next;
+      _run = _Run.idle;
+      _endAt = null;
+      _remaining = Duration(minutes: _phaseMinutes(repo));
+    });
+  }
+
+  void _persist(dynamic repo) {
+    // Even an idle reset/phase selection (null -> null) supersedes restoration.
+    _sessionRevision++;
+    final Future<void> write = repo.saveSession(
+      _run == _Run.idle
+          ? null
+          : {
+              'phase': _phase.index,
+              'running': _run == _Run.running,
+              'endAtMs': _endAt?.millisecondsSinceEpoch,
+              'remainingMs': _remaining.inMilliseconds,
+              'cycle': _cycle,
+            },
+    );
+    unawaited(write.catchError(_reportPersistenceError));
+  }
+
+  void _reportPersistenceError(Object error, StackTrace stack) {
+    FlutterError.reportError(FlutterErrorDetails(
+      exception: StateError('Focus persistence failed (${error.runtimeType})'),
+      stack: stack,
+      library: 'sequetra.focus',
+    ));
+    if (!mounted) return;
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(const SnackBar(
+      content: Text('专注状态未能保存，退出后可能无法恢复。'),
+    ));
+  }
+
+  void _armTicker() {
+    _ticker?.cancel();
+    _ticker = Timer.periodic(const Duration(milliseconds: 250), (_) {
+      final left = _endAt!.difference(DateTime.now());
+      if (left <= Duration.zero) {
+        unawaited(_finish().catchError(_reportPersistenceError));
+      } else {
+        setState(() => _remaining = left);
+      }
+    });
   }
 
   @override
@@ -61,15 +162,8 @@ class _FocusPageState extends State<FocusPage> {
       _run = _Run.running;
       _endAt = DateTime.now().add(_remaining);
     });
-    _ticker?.cancel();
-    _ticker = Timer.periodic(const Duration(milliseconds: 250), (_) {
-      final left = _endAt!.difference(DateTime.now());
-      if (left <= Duration.zero) {
-        _finish();
-      } else {
-        setState(() => _remaining = left);
-      }
-    });
+    _armTicker();
+    _persist(Services.of(context).focus);
   }
 
   void _pause() {
@@ -78,6 +172,7 @@ class _FocusPageState extends State<FocusPage> {
       _run = _Run.paused;
       _remaining = _endAt!.difference(DateTime.now());
     });
+    _persist(Services.of(context).focus);
   }
 
   void _reset(dynamic repo) {
@@ -87,21 +182,31 @@ class _FocusPageState extends State<FocusPage> {
       _endAt = null;
       _remaining = Duration(minutes: _phaseMinutes(repo));
     });
+    _persist(repo);
   }
 
   Future<void> _finish() async {
     _ticker?.cancel();
     final repo = Services.of(context).focus;
+    final completingSession = repo.session;
+    final completingEndAt = _endAt;
+    final completedFocus = _phase == _Phase.focus;
+    final nextCycle = _cycle + (completedFocus ? 1 : 0);
+    final settled = await repo.settleSession(completingSession,
+        minutes: completedFocus ? repo.focusMinutes : null);
+    if (!settled ||
+        !mounted ||
+        !identical(_endAt, completingEndAt) ||
+        _run != _Run.running ||
+        repo.session != null) return;
     var next = _Phase.focus;
-    if (_phase == _Phase.focus) {
-      await repo.recordSession(repo.focusMinutes);
-      _cycle++;
-      next = _cycle % repo.cyclesBeforeLong == 0
+    if (completedFocus) {
+      next = nextCycle % repo.effectiveCycles == 0
           ? _Phase.longBreak
           : _Phase.shortBreak;
     }
-    if (!mounted) return;
     setState(() {
+      _cycle = nextCycle;
       _phase = next;
       _run = _Run.idle;
       _endAt = null;
@@ -117,6 +222,7 @@ class _FocusPageState extends State<FocusPage> {
       _endAt = null;
       _remaining = Duration(minutes: _phaseMinutes(repo));
     });
+    _persist(repo);
   }
 
   @override
