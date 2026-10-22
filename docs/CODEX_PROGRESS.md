@@ -1,5 +1,51 @@
 # Codex 开发进度
 
+更新时间：2026-10-22。当前任务：**五阶段视觉重构；阶段一图标修复代码已提交，真实验收被环境阻断，尚未完成阶段一。** 最新用户要求取代上一轮“先交付可安装 Beta”的目标：按顺序验收五阶段，不跳过，不将部分工作或未运行 APK 宣布为最终 Beta。
+
+## 五阶段状态与本轮起点
+
+| 阶段 | 状态 | 下一项验收 |
+| --- | --- | --- |
+| 1 启动图标 | 代码与资源编译检查 PASS；整体未完成 | 实际 Release APK 图标资源检查、Android 启动器普通/主题图标与系统遮罩截图 |
+| 2 四模块与主题中心 UI | NOT_STARTED | 阶段一通过后再建立统一 Design Tokens，保留业务和数据 |
+| 3 Dock、手势与动画 | NOT_STARTED | 触点/跟手/可中断动画与真实交互录屏 |
+| 4 Liquid Glass | NOT_STARTED | 真实渲染环境中的折射截图、位置变化录屏及回退验证 |
+| 5 性能、全局回归与 Beta | NOT_STARTED | 实测性能、Release/JNI、数据与真机体验；用户反馈前不得宣布正式完成 |
+
+- 已正常 Fetch 最新 main、远程开发分支和 PR #20 head。main 仍为 `bac8a5883acac65852b35dc58c3c38f8890c842c`；`origin/codex/beta-candidate` 与 `origin/pr-20` 均为 `d36dbd36e3d7c910efa37b1afa9c991007e4a56b`。以该已集成候选创建 `codex/visual-stage1-icons`，未从旧 main 重做，未修改 PR #20 或原分支。
+- 源分支：`codex/visual-stage1-icons`；Draft PR 目标：`codex/beta-candidate`。代码提交：`b79c5a066b9d2fd7776eae64542372c91681e8b1`。后续本轮提交只更新此进度文档；最终 HEAD 与推送结果见任务报告。外部连接查找同 head/base 后创建或复用 PR，不重复创建 #20。
+- 当前仍无 GitHub PR/Actions/Artifact API 连接，未重试已确认受代理限制的 GitHub API；Git refs 不能证明 PR 开放状态或 CI 通过。没有取得匹配新代码 SHA 的远程 CI、APK 或启动器运行结果。
+
+## 阶段一已完成的最小修复
+
+- `tool/generate_icons.dart`：低 DPI 输出由“1024px 母版最近邻缩小”改为各目标尺寸直接按原矢量形状进行 4×4 采样；坐标精确对齐既有 `assets/icon/icon.svg`，去掉约数偏差。仍为原时间轴、三个节点、三条横线，蓝 `#2378ED` / 青 `#24C7C4` / 背景 `#F8F9FD`，不重设计 Logo。Adaptive 前景 `scale=.80/off=.10` 不变。
+- `test/launcher_icons_test.dart`：6 项回归涵盖实际生成 PNG 解码、五档 DPI 尺寸、小尺寸抗锯齿、SVG 节点/横线边界与颜色、66dp 圆形安全区、单色图标透明度与白色轮廓、自适应 XML 资源引用。
+- `.github/workflows/ci.yml`：仅向既有 push/PR 路径过滤加入 `assets/icon/**` 和 `tool/generate_icons.dart`，让图标单独修改也运行既有检查；未新增工作流或改变 jobs/权限。保留 `contents: read`、隐私防护、R8/JNI 和所有已有数据/主题修复。
+- `docs/DEVELOPMENT.md`：补齐本地生成/复制图标及 Sequetra label 的步骤，避免干净脚手架仍使用 Flutter 默认图标；明确 Debug 和图标资源预览不是 Release/启动器验收。
+- 未改 `lib/`、已确认 SVG、版本、依赖、签名或 Release 流程，没有开始第二阶段。
+
+## 验证证据与边界
+
+- `flutter test --no-pub test/launcher_icons_test.dart --reporter expanded`：**6/6 PASS**；`flutter analyze --no-pub`：无问题。前轮 101 项业务测试证据保留，本轮业务代码未改，未重复全套运行。
+- 真实生成资源前后对比：48px legacy 图标轮廓中部分透明像素 **4 → 68**，部分透明值种类 **1 → 7**；原 SVG 节点内边界采样由混色恢复为蓝色 `(35,120,237,255)`。这些是资源像素统计，不是帧率或启动器测量。
+- 所有五档 PNG 可解码；前景与单色层 alpha 相同，非透明像素都在 66dp 圆形安全区内。已有 Adaptive XML 含背景/前景/monochrome，背景颜色正确。生成目录复制到本地 Android scaffold 后以 SDK 36 AAPT2 编译/链接成功。
+- AAPT2 检查使用本地生成 Manifest 的资源测试副本（补入 package、解析 applicationName 占位）；产物 `resources.ap_` **仅是资源链接测试包，不包含应用代码，不是 Sequetra APK，不可当作安装包交付**。
+- 本地 Manifest 的 `android:icon="@mipmap/ic_launcher"` 对应生成的 adaptive/legacy 资源；round adaptive XML 存在但 Manifest 未单独声明 roundIcon。普通 adaptive 图标可由启动器按圆/方遮罩显示，现有证据不支持为此盲目修改 Manifest。实际主题图标配色、系统遮罩、缓存和用户此前旧图标现象的原因尚未确认。
+- 原 PNG/新 PNG、母版、像素对比 JSON 和脱敏日志保存在忽略目录 `check_out/icon-stage1/`，可作为生成资源对比，**不是应用截图或录屏**。未生成模拟应用截图；UI 截图、录屏、启动器显示与性能数据均未取得。
+- 独立只读复查无阻塞；差异/隐私检查通过。生成 PNG、Android scaffold 和资源测试包不提交到 Git。
+
+## 当前阻断与下一步（不要跳到阶段二）
+
+- 环境能力未变化：缺完整 JDK 21 的 `javac`，无 Android emulator、系统镜像或 `/dev/kvm`，也无可复用 APK。前轮已定位 Release 构建的 JAVA_COMPILER 缺项且官方 JDK 获取失败，本轮未重试同一路径或重复完整构建。普通 Flutter 测试和资源编译可用，不等于完整 Android 验收环境可用。
+- 外部 GitHub 连接为上述源/目标分支创建或复用 Draft PR，让现有 **Sequetra CI** 的 build Job 运行。仅使用非发布型 `.github/workflows/ci.yml`；不得触发 `release.yml`。不要把 PR #20 的旧 SHA 产物当作本轮新图标证据。
+- 取得匹配实际 checkout SHA 的 `sequetra-release-diagnostics/app-release.apk` 后，核对包名、版本、签名和实际 DEX/JNI；解析最终 Manifest/icon 引用与各 DPI/adaptive/monochrome 打包资源，排除旧资源覆盖。PR CI 可能测试临时 merge SHA，须同时记录候选 head 与实际 checkout SHA。
+- 随后在 Android 启动器检查普通/主题图标、圆形/方形系统遮罩及代表性 DPI，保留真实截图；遇到旧图标先核对 APK/安装包身份与更新结果，不清除用户应用数据。此阶段构建只能用于阶段验收，不能宣布五阶段 Beta 完成。
+- 阶段一实际验收通过后再继续阶段二；缺少实际证据时保持 **UNVERIFIED** 并等待外部运行或用户设备验收，不以更多脚本替代运行。
+- 当前没有可读取的实时额度接口，不虚构百分比；采用短阶段收尾，等待用户下次启动。未合并 main、未发布 Release、未更改标签/仓库可见性，也未删除用户数据。
+
+## 历史记录（以下为旧轮次，不再作为当前任务优先级）
+
+
 更新时间：2026-10-22。当前阶段：**内部 Beta 候选交付**。本轮按用户新目标停止扩大 Startup Check 修复链，复用已有修复；尚未产出候选 APK，未通过真机验收。
 
 ## 本轮 Beta 集成与交付状态
