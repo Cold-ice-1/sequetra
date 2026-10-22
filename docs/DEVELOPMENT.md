@@ -10,11 +10,21 @@ Flutter 3.47.7 / Dart，Android applicationId 保持 `com.coldice.xushi`，
 
 ```bash
 flutter create --project-name xushi --org com.coldice .
+rm -f test/widget_test.dart analysis_options.yaml
 flutter pub get
+# 平台脚手架默认仍是 Flutter 图标；与 CI 一样安装 Sequetra 图标。
+sed -i 's/android:label="xushi"/android:label="Sequetra"/' android/app/src/main/AndroidManifest.xml
+dart run tool/generate_icons.dart
+cp -r assets/icon/android-res/. android/app/src/main/res/
 flutter analyze
 flutter test
 flutter build apk --debug
 ```
+
+上面的 Debug 构建仅用于本地开发，不能作为 Release 验收。
+图标生成预览也不是启动器截图；阶段验收须检查实际 APK 的 Manifest、
+打包图标与签名，并在 Android 启动器验证普通及主题图标。
+仅图标变更也会触发 PR 的现有 CI；不要为视觉验收运行发布工作流。
 
 ## CI 与发布
 

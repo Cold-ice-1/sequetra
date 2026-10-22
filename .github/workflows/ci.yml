@@ -16,6 +16,8 @@ on:
       - 'test/**'
       - 'integration_test/**'
       - 'test_driver/**'
+      - 'assets/icon/**'
+      - 'tool/generate_icons.dart'
       - '.github/workflows/ci.yml'
   pull_request:
     paths:
@@ -24,6 +26,8 @@ on:
       - 'pubspec.yaml'
       - 'pubspec.lock'
       - 'test/**'
+      - 'assets/icon/**'
+      - 'tool/generate_icons.dart'
 
 jobs:
   build:

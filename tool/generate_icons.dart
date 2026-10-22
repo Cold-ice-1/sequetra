@@ -2,9 +2,9 @@
 // geometry — pure Dart, no dependencies, so the release build can
 // reproduce the exact assets anywhere (CI runs this before packaging).
 //
-// Geometry (unit space, measured from the approved reference art):
-// blue timeline x=0.295, nodes at y=0.287/0.500/0.715 (r=0.0525, last
-// one teal), bars from x=0.428 to 0.731/0.666/0.774, height 0.060.
+// Coordinates below mirror assets/icon/icon.svg's 1024px viewBox exactly.
+// Keep the approved geometry unchanged; rasterize at each output density
+// so its edges retain antialiasing instead of nearest-neighbor downsampling.
 // Colors: blue #2378ED, teal #24C7C4, background #F8F9FD.
 //
 // Usage: dart run tool/generate_icons.dart
@@ -61,8 +61,8 @@ double sdCircle(double cx, double cy, double r, double x, double y) {
   return math.sqrt(dx * dx + dy * dy) - r;
 }
 
-double sdRoundRect(double x0, double y0, double x1, double y1, double r,
-    double x, double y) {
+double sdRoundRect(
+    double x0, double y0, double x1, double y1, double r, double x, double y) {
   final cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
   final hx = (x1 - x0) / 2 - r, hy = (y1 - y0) / 2 - r;
   final qx = (x - cx).abs() - hx, qy = (y - cy).abs() - hy;
@@ -73,24 +73,24 @@ double sdRoundRect(double x0, double y0, double x1, double y1, double r,
 void drawElements(Canvas c, {double scale = 1, double off = 0, int? mono}) {
   final blue = mono ?? kBlue;
   final teal = mono ?? kTeal;
-  const nx = 0.295;
-  const ys = [0.287, 0.500, 0.715];
-  const rights = [0.731, 0.666, 0.774];
+  const ys = [294.0, 512.0, 732.0];
+  const tops = [263.0, 481.0, 701.0];
+  const widths = [311.0, 244.0, 355.0];
   // line
-  c.fill((x, y) => sdRoundRect(nx - 0.014, ys.first, nx + 0.014, ys.last,
-      0.014, x, y), blue, scale: scale, off: off);
+  c.fill((x, y) => sdRoundRect(288, 294, 317, 732, 0, x * 1024, y * 1024), blue,
+      scale: scale, off: off);
   // bars
   for (var i = 0; i < 3; i++) {
     c.fill(
-        (x, y) => sdRoundRect(
-            0.428, ys[i] - 0.030, rights[i], ys[i] + 0.030, 0.030, x, y),
+        (x, y) => sdRoundRect(438, tops[i], 438 + widths[i], tops[i] + 62, 31,
+            x * 1024, y * 1024),
         blue,
         scale: scale,
         off: off);
   }
   // nodes
   for (var i = 0; i < 3; i++) {
-    c.fill((x, y) => sdCircle(nx, ys[i], 0.0525, x, y),
+    c.fill((x, y) => sdCircle(302, ys[i], 54, x * 1024, y * 1024),
         i == 2 ? teal : blue,
         scale: scale, off: off);
   }
@@ -141,35 +141,25 @@ int _crc32(List<int> data) {
   return crc ^ 0xFFFFFFFF;
 }
 
-Canvas scaled(Canvas src, int size) {
-  final out = Canvas(size);
-  for (var y = 0; y < size; y++) {
-    for (var x = 0; x < size; x++) {
-      final sx = x * src.size ~/ size, sy = y * src.size ~/ size;
-      final si = (sy * src.size + sx) * 4, di = (y * size + x) * 4;
-      for (var k = 0; k < 4; k++) {
-        out.px[di + k] = src.px[si + k];
-      }
-    }
-  }
-  return out;
+Canvas legacyIcon(int size) {
+  final c = Canvas(size);
+  c.fill((x, y) => sdRoundRect(0, 0, 1, 1, 230 / 1024, x, y), kBg);
+  drawElements(c);
+  return c;
 }
 
-Future<void> main() async {
-  const root = 'assets/icon';
-  // Master (legacy): rounded-square background + elements.
-  final master = Canvas(1024);
-  master.fill((x, y) => sdRoundRect(0, 0, 1, 1, 0.225, x, y), kBg);
-  drawElements(master);
+Canvas foregroundIcon(int size, {bool monochrome = false}) {
   // Foreground: elements in the adaptive safe zone.
-  final fg = Canvas(1024);
-  drawElements(fg, scale: 0.80, off: 0.10);
-  // Monochrome: white silhouette.
-  final mono = Canvas(1024);
-  drawElements(mono, scale: 0.80, off: 0.10, mono: kWhite);
+  final c = Canvas(size);
+  drawElements(c, scale: 0.80, off: 0.10, mono: monochrome ? kWhite : null);
+  return c;
+}
 
-  await File('$root/icon_master.png')
-      .writeAsBytes(encodePng(master));
+Future<void> main() => generateIcons();
+
+Future<void> generateIcons({String root = 'assets/icon'}) async {
+  await Directory(root).create(recursive: true);
+  await File('$root/icon_master.png').writeAsBytes(encodePng(legacyIcon(1024)));
   // Adaptive icon definitions. The Flutter template ships no
   // adaptive icon at all, and an earlier cleanup lost these XML files
   // (they were produced by a retired image script) — the generator
@@ -185,12 +175,11 @@ Future<void> main() async {
   final anydpi = Directory('$root/android-res/mipmap-anydpi-v26');
   await anydpi.create(recursive: true);
   await File('${anydpi.path}/ic_launcher.xml').writeAsString(adaptiveXml);
-  await File('${anydpi.path}/ic_launcher_round.xml')
-      .writeAsString(adaptiveXml);
+  await File('${anydpi.path}/ic_launcher_round.xml').writeAsString(adaptiveXml);
   final values = Directory('$root/android-res/values');
   await values.create(recursive: true);
-  await File('${values.path}/ic_launcher_colors.xml').writeAsString(
-      '''<?xml version="1.0" encoding="utf-8"?>
+  await File('${values.path}/ic_launcher_colors.xml')
+      .writeAsString('''<?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="ic_launcher_background">#F8F9FD</color>
 </resources>
@@ -207,11 +196,11 @@ Future<void> main() async {
     final dir = Directory('${res.path}/mipmap-${e.key}');
     await dir.create(recursive: true);
     await File('${dir.path}/ic_launcher.png')
-        .writeAsBytes(encodePng(scaled(master, (48 * e.value).round())));
+        .writeAsBytes(encodePng(legacyIcon((48 * e.value).round())));
     await File('${dir.path}/ic_launcher_foreground.png')
-        .writeAsBytes(encodePng(scaled(fg, (108 * e.value).round())));
-    await File('${dir.path}/ic_launcher_monochrome.png')
-        .writeAsBytes(encodePng(scaled(mono, (108 * e.value).round())));
+        .writeAsBytes(encodePng(foregroundIcon((108 * e.value).round())));
+    await File('${dir.path}/ic_launcher_monochrome.png').writeAsBytes(
+        encodePng(foregroundIcon((108 * e.value).round(), monochrome: true)));
   }
   stdout.writeln('icons generated under $root');
 }
