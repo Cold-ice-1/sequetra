@@ -1,9 +1,62 @@
 # Codex 开发进度
 
-更新时间：2026-10-21（模拟器 Action 执行修复）。当前阶段：P0 Startup Check 阻断排查；本轮仅修复已复现的逐行 shell 执行缺陷。Runner shutdown 原因和 Android 引导失败仍未确认。
+更新时间：2026-10-22。当前阶段：**内部 Beta 候选交付**。本轮按用户新目标停止扩大 Startup Check 修复链，复用已有修复；尚未产出候选 APK，未通过真机验收。
+
+## 本轮 Beta 集成与交付状态
+
+- 源分支：`codex/beta-candidate`；拟议 Draft PR 目标：`main`。未创建新 PR、未合并现有 PR、未向 main 或原开发分支推送。外部连接先查询同 head/base 的 PR，存在则复用，不重复创建。
+- 本轮 Fetch 后从最新 main `bac8a5883acac65852b35dc58c3c38f8890c842c` 创建分支，以正常 merge 保留原提交依赖，整合 `codex/startup-runner-stability` 的 `c724e766e76bbf6e1a8b3903590ce19e6cb5b7dd`。没有冲突，没有覆盖文件解决冲突，没有重写既有提交。
+- 集成代码提交：`e5c6f166dab7606412fbb17e90f6a040290a81df`；两个父提交依次为上述 main 和 c724。代码树与 c724 完全一致，包含已完成的 R8/JNI、数据安全、番茄钟、主题及相关回归。后续本轮提交仅更新此进度文档；最终分支 SHA 见 Git head/任务报告。
+- main 的隐私补丁、CI `contents: read`、Release 日志脱敏均保留。没有本轮新增业务逻辑、UI、工作流、测试脚本、依赖或版本修改。现有候选版本 `0.3.2+5` 来自原修复链，`pubspec.lock` 与 main 一致。
+- Flutter 3.47.7 / Dart 3.13.5；`flutter pub get --offline --enforce-lockfile` 成功；`flutter analyze --no-pub` 无问题；`flutter test --no-pub --reporter expanded` **101 项通过**。差异空白检查、提交身份和新增文本隐私扫描通过。这些不是 Android Release 启动证据。
+- 按现有 `.github/workflows/ci.yml` 的 Android 脚手架、品牌资源和 ProGuard/R8 配置，在已提交的代码 SHA 上尝试 `flutter build apk --release --no-pub`。所有生成文件均被现有 ignore 规则排除；生成的模板测试/lint 文件已移除，脚手架引起的临时 lockfile 变化已恢复并重新验证锁定依赖。
+- 初次 Gradle 下载遇到 Java DNS 解析失败；通过环境现有代理取得官方 Gradle 9.3.1 归档并验证官方 SHA-256，复用缓存后进入 Gradle 配置。仅该构建进程沿用已有代理参数，未修改系统代理、凭证或 TLS 校验，也未请求 GitHub API。
+- **本轮唯一已确认的 Release 构建阻断：云环境只有 Java 21 运行时，没有 javac。** Gradle 报错 `Toolchain installation ... does not provide the required capabilities: [JAVA_COMPILER]`，退出 1，尚未进入应用编译。系统 apt 无可用 JDK 包索引；一次官方 Temurin 元数据/下载尝试发生连接 OSError，未取得可用 JDK；未保留 HTTP 状态，不能断言它是 GitHub 身份验证失败。此后停止尝试，未安装未经校验的 JDK。
+- 没有候选 APK，实际包名、版本、签名指纹和 DEX/JNI 结果均 **UNVERIFIED**。按既有 CI 配置预期 applicationId `com.coldice.xushi`、versionName `0.3.2`、versionCode `5`，Release 模式/R8，使用 debug 签名证书；这不是 Debug APK，但证书须在最终产物核验，不保证能覆盖此前不同证书签名的安装。不要通过卸载/清数据规避升级验证。
+- 未运行模拟器、Startup Check 或真机；首页、SharedPreferences、重启和覆盖升级均 **UNVERIFIED**。未发现新的应用 Bug。已知番茄钟跨进程多键结算原子性风险保留，本轮不扩展修复。
+- 本地脱敏证据：忽略目录 `check_out/beta-candidate/` 下的 Flutter 测试日志、两次构建阶段日志、JDK 包查询日志和 `result.json`。没有上传到 GitHub Artifact，不将日志文件或二进制提交进 Git。无可用 GitHub Actions/Artifact 连接，未重复请求已确认受代理限制的 API；因此未取得与本轮 SHA 匹配的远程运行结果。
+- 额度：当前没有实时剩余额度接口，不报告百分比。此轮完成集成、必要检查并保留构建失败证据后收尾，不继续其他模块。
+
+## 下一轮唯一交付动作
+
+由外部 GitHub 连接为 `codex/beta-candidate` → `main` 创建或复用 Draft PR，执行已有 **Sequetra CI**（`.github/workflows/ci.yml`）的 `Analyze, test and build APK` Job。候选相对 main 的 lib/test 差异匹配现有 pull_request 路径过滤；该事件不会运行仅手动触发的 tour。普通候选 push 本身不匹配 CI 的 main 分支过滤。不要触发 `release.yml`，不要求 Startup Check 全绿才能交付内部测试包。
+
+取得成功构建后下载该运行的 **`sequetra-release-diagnostics`** Artifact 中的 `app-release.apk`，核对运行的实际 checkout SHA（PR 可能测试临时 merge SHA）、候选 head、APK SHA-256、包名/版本、签名及实际 `verify_dex.py` 结果。Artifact 可在失败时上传，必须确认 APK 和构建/DEX 步骤结果；禁止以旧 APK 或脚本单测替代。将 APK 标记“仅供内部测试，未通过真机验收”，交用户安装后停止，不发布 Release、不自动合并。现有 JDK 21 配置由 GitHub Actions setup-java 提供；本地缺失编译器不是增加 CI 修复分支的理由。
+
+## 历史记录（以下旧轮次目标与操作不再作为本轮待办）
+
+
+更新时间：2026-10-21（PR #19 真实启动验收待执行）。当前阶段：等待匹配 SHA 的真实 Actions 运行证据。本轮只核对 Git 并更新已有交接分支，不新增代码、测试脚本、CI 分支或 PR。
 本文件是断点记录，不代表批准合并或实际 Android 验收通过。等待用户下一次启动后继续。
 
-## 本轮 Runner 中断分析与最小修复
+## 本轮 PR #19 验收核对与唯一下一步
+
+- 已 Fetch main、全部开发分支及 PR #18/#19 head。PR #18 = `1fbc592464b9d27615b17c6fcab665f58caaf281`，对应 `codex/startup-evidence-gate`；PR #19 = `c724e766e76bbf6e1a8b3903590ce19e6cb5b7dd`，对应 `codex/startup-runner-stability`，用户已确认其为 Draft PR。PR #19 相对目标 `codex/startup-evidence-gate` 领先 2 个线性提交，父子关系正确；main 和原分支未变。
+- PR #18/#19 已存在，禁止重复创建。沿用 PR #19：源 `codex/startup-runner-stability` → 目标 `codex/startup-evidence-gate`。旧证据校验和单 shell 修复均不重做，PR #19 待测完整 SHA 保持不变。
+- 当前工具中无可用 GitHub Actions/API 连接，已知代理 CONNECT 403 没有已确认的解除信息。本轮没有重复诊断、请求被拒接口、改代理/凭证或触发 Actions；因此**不知道是否已有匹配 SHA 的 Startup Check**，不能把未知当成不存在，也不能提供新 run ID。
+- 最近一条已知失败记录仍为 [39531226731](https://github.com/Cold-ice-1/sequetra/actions/runs/39531226731) / Job `118997325248`，它对应旧 SHA `1fbc592...`，不能证明 PR #19 结果。用户提供的旧证据：OLD/NEW Release 构建成功，但 Android 未完成引导，Runner 最终收到 shutdown signal；取消/回收、引导/ADB、KVM/内存/磁盘/CPU等原因均未确认，应用运行时故障无证据支持。
+- PR #19 的真实 Release 构建、DEX/JNI、模拟器引导、首页/黑屏/错误页、目标应用异常、偏好保存/升级/重启、真实 verify_startup 执行全部为 **UNVERIFIED**。没有新增应用 Bug 证据；不是证明应用无 Bug。本轮没有构建 APK、运行模拟器或重新运行合成测试。
+- 本轮仅在已有 `codex/release-startup-handoff` 更新本文件并提交推送，避免改变 PR #19 的待测 SHA；该文档分支不是测试目标，无需另建 PR。最后提交见任务报告。只执行文档 diff/脱敏及远程引用核对，既有测试证据保留在下文。
+
+外部连接唯一优先工作：取得 PR #19 精确 SHA 的真实运行记录。先查询（以下命令均为交接，未在本环境执行）：
+
+```bash
+gh run list --repo Cold-ice-1/sequetra --workflow startup-check.yml --commit c724e766e76bbf6e1a8b3903590ce19e6cb5b7dd --limit 100 --json databaseId,headSha,status,conclusion,url
+```
+
+已有成功/失败/进行中的匹配运行时，读取或等待该运行，不重复触发；失败先定位第一个阻断。只有查询确认没有匹配运行，且分支仍指向上述 SHA，才执行一次：
+
+```bash
+gh workflow run startup-check.yml --repo Cold-ice-1/sequetra --ref codex/startup-runner-stability
+```
+
+工作流名称 **Sequetra Startup Check**，manual workflow_dispatch、无输入、contents: read，非发布型；不运行 release.yml。外部调用者需要已有 Actions 读取/执行权限，不在本环境索要 Token 或登录。
+
+需回传：新 run URL/ID、完整 head_sha、状态/结论，startup Job ID 和完整脱敏日志/步骤时间线，同一运行的 startup-check Artifact，以及 Verify startup evidence 实际步骤结果。Artifact 存在本身不等于通过；分析 Runner 关闭还需原失败 Job 的结束状态/时间线，不能由 Shell 修复反推关闭原因。
+
+既有验收边界不变：Startup Artifact 不留存实测 APK/哈希，缺少重启后的偏好快照，也未单独验证 NEW 全新安装；未覆盖项继续 UNVERIFIED。拿到真实日志前停止开发，不再增加替代脚本、超时或 CI 分支。
+
+## 前轮 Runner 中断分析与修复（历史记录）
 
 - 来源：[Actions run 39531226731](https://github.com/Cold-ice-1/sequetra/actions/runs/39531226731)，Job `118997325248`，提交 `1fbc592464b9d27615b17c6fcab665f58caaf281`。用户确认 OLD/NEW Release 构建成功；模拟器启动后仍未完成系统引导，早期 ADB offline、后续 boot_completed 未到 1，最终 Runner 收到 shutdown signal。未执行应用测试、Artifact 上传或验证器。完整日志和服务端结束状态尚不可读，不能判定 OOM、超时、人工取消或应用崩溃。
 - 已 Fetch 最新远程分支及相关 refs；候选 `codex/startup-evidence-gate` 仍为上述 SHA，main/Muse/其他原分支未变。本轮从候选建立 `codex/startup-runner-stability`，PR 目标 `codex/startup-evidence-gate`；代码提交 `353762f5d77907117d98dd3ea06e44ca486fb536`，后续文档提交仅保存本记录，最终推送 SHA 见任务报告。上一轮交接文档内容已保留，不重复集成代码。
@@ -64,7 +117,8 @@
 | `codex/focus-clear-retry` | `3dc494a154988a261e2960f5c7da8460c3fe0895` | 已推送；含清除重试修复 `cf2dc44a6c3942beb94eaebda6bb64b29160afc4`，本轮保留 |
 | `codex/theme-persistence-integration` | `777905a8a20594103d2d2b84bc584284a68a417f` | 已推送；含集成提交 `4eadea93388697abfe891701409cfcdc31169fd2`，本轮保留 |
 | 上一轮 `codex/startup-ci-integration` | `57801676b2204d4b1ee33e315f6cd106deabd047` | 已推送；含工具集成 `aeb39b0b623ba0e296ad620bfdb3b827954a897b` 和 Muse CI 集成 `841ee9a932c43a73d553add220d563cc90a62ad8`，本轮保留 |
-| 待验收 `codex/startup-evidence-gate` | `1fbc592464b9d27615b17c6fcab665f58caaf281` | 含门禁修复 `9f0bc344a2baa7139271e75b7e7ce3c86ff7289d` 与进度记录，本轮未改 |
+| PR #18 / `codex/startup-evidence-gate` | `1fbc592464b9d27615b17c6fcab665f58caaf281` | 含门禁修复 `9f0bc344a2baa7139271e75b7e7ce3c86ff7289d` 与进度记录，本轮未改 |
+| PR #19 / `codex/startup-runner-stability` | `c724e766e76bbf6e1a8b3903590ce19e6cb5b7dd` | Draft 已由用户确认，Git head 已核对；等待真实运行，不重复修复 |
 
 上一轮门禁修改（本轮未重做）：
 
@@ -110,11 +164,11 @@
 
 ## 下一轮直接继续
 
-1. 读取本文件并 Fetch；核对 `codex/startup-runner-stability` 的最终推送 SHA（任务报告），PR 目标 `codex/startup-evidence-gate`。原候选 `1fbc592464b9d27615b17c6fcab665f58caaf281` 保持不变，作为已失败运行的基准。
-2. 外部连接先取得 run `39531226731` / Job `118997325248` 的完整时间线和关闭原因信息，再执行新分支的非发布型 Startup Check。准确记录新 run/Job、head_sha 和阶段结果，不重复诊断已知 API 代理限制。
-3. Runner shutdown 的原因仍未确认。若真实运行仍失败，每轮只修一个日志证明的阻断；引导完成后才能评价应用/JNI。脚本单进程执行缺陷已修，不重复实现。没有新证据就停止，不调大超时或反复重构。
-4. 现有实际 APK 未留存、重启偏好快照缺失及未单独测试 NEW 全新安装的边界仍保留；不能只凭门禁或构建通过宣称完整验收。真实启动通过后再处理跨进程结算、损坏恢复等后续 P0，本轮不开展其他模块。
+1. 先读本记录并 Fetch，复用已有 PR #18/#19。当前唯一待测源是 `codex/startup-runner-stability`，SHA `c724e766e76bbf6e1a8b3903590ce19e6cb5b7dd`，PR 目标 `codex/startup-evidence-gate`。文档交接分支无需运行 CI。
+2. 优先由外部连接查询该完整 SHA 的 Startup Check，复用已有运行；确认不存在时才触发一次。取得真实 run/Job 日志及 Artifact 后继续，禁止把旧 run `39531226731` 或合成测试当成新提交运行证据。
+3. 若新运行失败，只修日志证明的第一个阻断；若属于无法由仓库解决的 Runner 外部设施问题，报告并停止。没有新日志就保持代码，不反复修测试脚本或制造 CI 分支。已修 shell 执行问题不能解释引导前关闭。
+4. 实际 DEX/JNI、引导、首页、数据和重启项目逐项验收，工作流未覆盖项保持 UNVERIFIED；成功后再安排后续 P0。本轮不进入其他模块。
 
-既有环境可使用 `/workspace/setup-sequetra/activate.sh`（仅在该文件仍存在时）；本轮复用现有 Git/Python/PyYAML/Bash，未安装大型依赖或修改环境配置、依赖锁文件。旧失败 Release 清理已完成，不重复删除或发布。
+既有环境可使用 `/workspace/setup-sequetra/activate.sh`（仅在该文件仍存在时）；本轮仅用现有 Git/Python 核对和保存交接，未安装依赖、修改环境配置或依赖锁文件。旧失败 Release 清理已完成，不重复删除或发布。
 
-额度：当前没有可读取的 Codex 实时额度接口，无法报告剩余百分比；本轮完成一个已复现的 Action 执行修复后保存进度并安全收尾，不自动唤醒或启动下一模块。
+额度：当前没有可读取的 Codex 实时额度接口，无法报告剩余百分比；本轮在缺少 Actions 连接时保存准确目标并安全停止，不自动唤醒或启动下一模块。
