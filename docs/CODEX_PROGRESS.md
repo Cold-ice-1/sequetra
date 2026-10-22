@@ -16,7 +16,19 @@
 - 源分支：`codex/visual-stage1-icons`；Draft PR 目标：`codex/beta-candidate`。代码提交：`b79c5a066b9d2fd7776eae64542372c91681e8b1`。后续本轮提交只更新此进度文档；最终 HEAD 与推送结果见任务报告。外部连接查找同 head/base 后创建或复用 PR，不重复创建 #20。
 - 当前仍无 GitHub PR/Actions/Artifact API 连接，未重试已确认受代理限制的 GitHub API；Git refs 不能证明 PR 开放状态或 CI 通过。没有取得匹配新代码 SHA 的远程 CI、APK 或启动器运行结果。
 
-## 本轮唯一模块：真实 Release APK 图标静态验收（完成）
+## 本轮唯一模块：Android 启动器实测环境与限时引导（验收阻塞）
+
+- 起点 `ddb8732cf569e50fb42d461195bf7c3152a0374d`，仍在 `codex/visual-stage1-icons`，目标 `codex/beta-candidate`。已正常 Fetch main、Codex 分支和 PR #20 head；上述候选/main/PR #20 没有新代码。无 GitHub API/Actions 连接，未重复请求已知 CONNECT 403 接口，PR 开放状态和最新 CI 仍未知。
+- 本轮只推进阶段一真实启动器运行条件；没有修改图标或应用代码，没有重新构建 APK、重跑已通过的静态资源测试、查询额度或进入阶段二。现存阶段 APK 的 SHA-256 重新核对一致，仍对应 `d5fb52b2336c6586b6226e2962525ad06b7ebe69`。
+- 独立检查：ADB 可用，连接设备数 0；没有 KVM 设备，CPU 未暴露 vmx/svm。不能仅凭缺 KVM 就断言软件模拟不可行，因此通过现有官方 SDK 管理器安装 Android Emulator **37.2.12** 和 Android 33 AOSP x86_64 镜像 **revision 2**，安装退出 0，包注册及 emulator 版本检查通过。没有绕过代理、校验或安装系统级软件。
+- 创建专用空白 AVD（720×1280、320dpi、2GiB RAM），未接触用户设备或数据。首次命令因 emulator 未沿用 `ANDROID_USER_HOME` 查找 AVD 而立即退出；补充工作目录内的 `ANDROID_AVD_HOME` 后，`emulator -list-avds` 正确识别。仅修改本地激活配置，未改仓库源码。
+- 随后仅做一次实际软件引导：`-accel off -gpu swiftshader -no-window -no-audio -no-boot-anim -no-snapshot`，引导上限 360 秒。ADB 初期 offline，约 220 秒起可响应；各次 `sys.boot_completed` 均未返回 `1`。采样循环约 365 秒结束并停止本次模拟器进程，没有延长上限或继续重启。
+- 结束前实际采集了 Android 系统日志和服务列表；日志处于 system_server 初始化/`UpdatePackagesIfNeeded`/dexopt 阶段，已采集片段无 `FATAL EXCEPTION` 标记。这不足以确定所有引导缓慢原因，更不是应用无崩溃的证明。不是 Runner shutdown 事件，也没有证据认定 OOM 或 Sequetra Bug；停止原因是本地验收时限。
+- **APK 未安装、应用未启动、启动器截图未取得**。普通/主题图标、圆方遮罩、真机与整体阶段一继续 **UNVERIFIED**。本轮完成了环境安装与真实限时尝试，没有完成视觉验收，也没有交付最终 Beta。
+- 脱敏证据在忽略目录 `check_out/icon-launcher-runtime/`：`boot-result.json`、`emulator.log`、`android-boot.log`、`android-services.txt`，另保留首次 AVD 路径错误记录。无二进制、日志或设备信息提交到 Git。仓库本轮仅更新本进度；提交 SHA 和推送结果见最终任务报告。
+- 可复用环境草稿补入模拟器/镜像与 AVD 路径配置，保留原 JDK、Flutter 和构建设置；仅保存不代表发布或新环境恢复验证。**在设备或加速条件没有变化时，下轮不重复软件引导或下载。** 下一步接入可用 Android 设备，或在支持 KVM 的环境复用同源 APK 取得启动器证据；验收前不跳到阶段二。
+
+## 前轮模块：真实 Release APK 图标静态验收（完成）
 
 - 从 `codex/visual-stage1-icons` 的 `d5fb52b2336c6586b6226e2962525ad06b7ebe69` 继续；Fetch 后 main、候选分支、PR #20 及图标分支没有新代码。未重做图标、UI 或已完成的 P0 修复；未查询或猜测额度。
 - 补齐完整 OpenJDK 21.0.12.1：从现有允许的官方 Debian security 软件源取得匹配的 JDK/JRE 包，先用系统 Debian archive keyring 验证 InRelease 签名，再逐级验证 Packages.xz 和两个包的 SHA-256。仅解包到工作目录，未改系统安装、代理、凭据或 TLS 校验；`java`/`javac` 及可复用安装步骤验证通过。Gradle 自动补齐已接受许可证的 Android Platform 35 和 CMake 3.22.1。
@@ -50,7 +62,7 @@
 
 ## 当前阻断与下一步（不要跳到阶段二）
 
-- 完整 JDK 和本轮 APK 现已可用，不再重复排查编译器或构建本轮同源 APK。当前仍无 Android emulator、系统镜像或 `/dev/kvm`，缺实际设备启动器验收；不要把 APK 静态资源一致性当作设备显示通过。
+- 完整 JDK、阶段 APK、Android emulator 和系统镜像现已可用，不再重复安装或构建同源 APK。当前无连接设备或 `/dev/kvm`，本轮软件引导未在限时内完成；需要可用设备或硬件加速运行环境取得实际启动器证据，不要把 APK 静态资源一致性当作设备显示通过。
 - 外部 GitHub 连接为上述源/目标分支创建或复用 Draft PR；如需通过 Actions Artifact 提供阶段验收文件，先复用匹配来源 SHA 的产物，否则使用既有非发布型 `.github/workflows/ci.yml`。禁止 `release.yml`，也不把 PR #20 的旧 SHA 当作图标证据。GitHub API 已知限制未重试，未查询新的远程运行结果。
 - 下一步只推进真实设备启动器验收：优先复用本轮已核验 SHA-256 的阶段 APK。若外部 CI 提供不同 APK，重新记录实际 checkout SHA/候选 head、文件哈希与签名，不能沿用本地文件证据。PR CI 可能使用临时 merge SHA。
 - 随后在 Android 启动器检查普通/主题图标、圆形/方形系统遮罩及代表性 DPI，保留真实截图；遇到旧图标先核对 APK/安装包身份与更新结果，不清除用户应用数据。此阶段构建只能用于阶段验收，不能宣布五阶段 Beta 完成。
