@@ -1,22 +1,34 @@
 # Codex 开发进度
 
-更新时间：2026-10-23。当前任务：**五阶段视觉重构；阶段一保留设备验收阻断，阶段二开始共用编辑弹层适配。** 最新用户明确允许遇到设备/KVM/网络限制时转向可独立完成的任务；这取代此前“阶段一未实测便停止全部后续开发”的执行限制，但不豁免任一阶段的最终验收，不将代码、构建或 Widget 测试当作真机/视觉通过。每轮有限范围完成、提交推送、记录后主动停止，不读取或猜测额度。
+更新时间：2026-10-23。当前任务：**五阶段视觉重构；阶段一保留设备验收阻断，阶段二已完成共用编辑弹层及页面布局基础模块。** 最新用户明确允许遇到设备/KVM/网络限制时转向可独立完成的任务；这取代此前“阶段一未实测便停止全部后续开发”的执行限制，但不豁免任一阶段的最终验收，不将代码、构建或 Widget 测试当作真机/视觉通过。每轮有限范围完成、提交推送、记录后主动停止，不读取或猜测额度。
 
 ## 五阶段状态与本轮起点
 
 | 阶段 | 状态 | 下一项验收 |
 | --- | --- | --- |
 | 1 启动图标 | 代码、Release 构建、DEX/JNI 和 APK 图标资源 PASS；整体未完成 | Android 启动器普通/主题图标与系统遮罩真实截图 |
-| 2 四模块与主题中心 UI | IN_PROGRESS：共用编辑弹层键盘/安全区适配及回归完成；视觉待验收 | 继续统一页面布局/标题/空状态及 Design Tokens；各模块卡片与主题中心仍待实现 |
+| 2 四模块与主题中心 UI | IN_PROGRESS：共用弹层、页面容器/标题/空状态及布局 Tokens 已实现并通过回归；视觉待验收 | 下一模块为重要日卡片与日期信息层级；其余卡片与主题中心仍待实现 |
 | 3 Dock、手势与动画 | NOT_STARTED | 触点/跟手/可中断动画与真实交互录屏 |
 | 4 Liquid Glass | NOT_STARTED | 真实渲染环境中的折射截图、位置变化录屏及回退验证 |
 | 5 性能、全局回归与 Beta | NOT_STARTED | 实测性能、Release/JNI、数据与真机体验；用户反馈前不得宣布正式完成 |
 
-- 已正常 Fetch 全部远程分支和 PR head refs。main 仍为 `bac8a5883acac65852b35dc58c3c38f8890c842c`；`origin/codex/beta-candidate` 与 `origin/pr/20` 均为 `d36dbd36e3d7c910efa37b1afa9c991007e4a56b`。图标分支为 `d4ca922a20980ecdb439bba952bde49b72c38079`，本轮没有其他新增远程代码。保留已整合的 P0 修复，不从旧 main 重做。
-- 当前源分支：`codex/visual-stage2-editor-sheets`；拟议 Draft PR 目标：`codex/visual-stage1-icons`。父起点为上述 `d4ca922`，代码提交 **`ccba0f3273eecf30cf84534ee82675690bc78d3b`**；后续提交仅更新本进度，最终 HEAD/推送结果见任务报告。原图标分支继续以 `codex/beta-candidate` 为目标。外部连接先查同 head/base，再创建或复用 PR；未重复创建 PR #20。
+- 已正常 Fetch 全部远程分支和 PR head refs。main 仍为 `bac8a5883acac65852b35dc58c3c38f8890c842c`；`origin/codex/beta-candidate` 与 `origin/pr/20` 均为 `d36dbd36e3d7c910efa37b1afa9c991007e4a56b`。上一轮弹层分支为 `9a4852316921a2fc30876a55461a7f5476638a72`，没有额外新增远程代码。保留已整合的 P0 修复，不从旧 main 重做。
+- 当前源分支：`codex/visual-stage2-page-layout`；拟议 Draft PR 目标：`codex/visual-stage2-editor-sheets`。父起点为上述 `9a48523`，代码提交 **`36c4017000d8f4dd689e519453709c52a14823b3`**；后续提交仅更新本进度，最终 HEAD/推送结果见任务报告。前序弹层代码 `ccba0f3273eecf30cf84534ee82675690bc78d3b` 完整保留，其原分支仍以 `codex/visual-stage1-icons` 为目标。外部连接先查同 head/base，再创建或复用 PR；未重复创建 PR #20。
 - 当前仍无 GitHub PR/Actions/Artifact API 连接，未重试已确认受代理限制的 GitHub API；Git refs 不能证明 PR 开放状态或 CI 通过。没有取得匹配新代码 SHA 的远程 CI、APK 或启动器运行结果。
 
-## 本轮唯一模块：共用编辑弹层键盘与安全区适配（代码/Widget 回归完成）
+## 本轮唯一模块：四模块共用页面布局、标题和空状态（代码/Widget 回归完成）
+
+- 延续上一轮断点，没有重复模拟器引导、安装依赖或重做弹层；当前阶段仍为二，阶段一设备图标验收继续 **UNVERIFIED**。
+- `lib/theme/design_tokens.dart`：建立首组共用布局 Tokens，集中页面边距、最大阅读宽度、标题/操作间距和空状态尺寸。颜色与文字样式继续取自现有 ThemeData，不覆盖用户字体、配色、纯黑或文本缩放设置；不宣称全项目设计系统已完成。
+- `lib/pages/page_widgets.dart`：新增 `ModulePage`，沿用 20/8/20/24 的窄屏边距，宽屏正文最大 720dp 且居中；通过 ListView 内边距限宽，整个视口边缘仍可滚动，没有新建滚动控制器或重复加入 Scaffold/SafeArea/Dock 留白。标题增加 header 语义，窄于 320dp 正文或标题经缩放大于 40dp 时操作区移到说明下方，常规宽度保持横排；不截断或缩小用户文字。空状态标题/说明/按钮文字居中，内容最大 360dp。
+- 四页 `days_page.dart`、`focus_page.dart`、`study_page.dart`、`schedule_page.dart` 仅将最外层 ListView 和重复边距替换为 ModulePage，内部卡片、排序、计时器、回调和数据逻辑不变。逐字核对前轮 `showEditorSheet` 保持不变；未改 lib/data、主题持久化、导航/Shader、依赖、CI 或 Release 配置。
+- `test/page_widgets_test.dart` 新增 **9 项**回归，覆盖窄屏与 2× 字体两个独立自适应条件、标题实际无障碍语义与可点击操作、空态居中/限宽、宽屏从外侧边缘滚动至末尾、浅/深/纯黑配色与字体继承、slide/fade 切页后各页滚动位置保持。
+- `flutter test --no-pub --reporter expanded`：**123/123 PASS**（本轮共用容器影响四模块，执行一次完整 Flutter 回归）。随后静态检查提示测试中的旧语义 API 已弃用，换用 flagsCollection 后仅重跑新增 **9/9 PASS**；生产代码未再改变。最终 `flutter analyze --no-pub`：**No issues found**。格式、差异空白、提交身份及新增文本隐私检查通过；独立复查无阻塞。
+- 本轮文件：上述 6 个生产文件、`test/page_widgets_test.dart`、本进度文件，共 8 个。日志在忽略目录 `check_out/page-layout/`；没有新工作流、依赖、版本或产物发布。
+- **未取得 Android 截图/录屏、设备启动或性能测量，没有为本轮构建 APK**。共用组件在 320dp/2× 字体下通过不代表四模块旧卡片内部的大字号布局都已适配；真实视觉与手势观感继续待验收。已知番茄钟跨进程结算风险保持记录，本轮不扩展业务修复。
+- 当前分支线性继承上一轮，无基线合并冲突。后续修改 page_widgets、四页或进度文件时保留本轮布局与既有持久化修复，禁止覆盖未合并代码。下轮从此分支最新 HEAD 起步，优先做**重要日卡片与倒计时信息层级**一个模块，兼顾长标题/大字号和原编辑、删除行为；获得设备时补图标及 UI 实测，最终 Beta 前不得省略。
+
+## 前轮模块：共用编辑弹层键盘与安全区适配（代码/Widget 回归完成）
 
 - 当前仍无 `/dev/kvm` 或连接设备；按最新用户要求不重复上一轮软件引导、安装依赖或构建 APK，而是推进阶段二可独立验证的共用组件。阶段一的普通/主题图标、遮罩、启动器截图仍 **UNVERIFIED**。
 - 实际复现旧实现：重要日真实编辑入口在 320×568 测试窗口、280px 模拟键盘占用时触发 **底部 RenderFlex overflow 104px**。原弹层只有键盘 Padding，没有滚动视口。
