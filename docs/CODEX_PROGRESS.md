@@ -1,22 +1,35 @@
 # Codex 开发进度
 
-更新时间：2026-10-22。当前任务：**五阶段视觉重构；阶段一已取得真实 Release APK 并通过图标资源静态验收；启动器实测尚未完成。** 最新用户要求取代上一轮“先交付可安装 Beta”的目标：按顺序验收五阶段，不跳过，不将部分工作或未运行 APK 宣布为最终 Beta。
+更新时间：2026-10-23。当前任务：**五阶段视觉重构；阶段一保留设备验收阻断，阶段二开始共用编辑弹层适配。** 最新用户明确允许遇到设备/KVM/网络限制时转向可独立完成的任务；这取代此前“阶段一未实测便停止全部后续开发”的执行限制，但不豁免任一阶段的最终验收，不将代码、构建或 Widget 测试当作真机/视觉通过。每轮有限范围完成、提交推送、记录后主动停止，不读取或猜测额度。
 
 ## 五阶段状态与本轮起点
 
 | 阶段 | 状态 | 下一项验收 |
 | --- | --- | --- |
 | 1 启动图标 | 代码、Release 构建、DEX/JNI 和 APK 图标资源 PASS；整体未完成 | Android 启动器普通/主题图标与系统遮罩真实截图 |
-| 2 四模块与主题中心 UI | NOT_STARTED | 阶段一通过后再建立统一 Design Tokens，保留业务和数据 |
+| 2 四模块与主题中心 UI | IN_PROGRESS：共用编辑弹层键盘/安全区适配及回归完成；视觉待验收 | 继续统一页面布局/标题/空状态及 Design Tokens；各模块卡片与主题中心仍待实现 |
 | 3 Dock、手势与动画 | NOT_STARTED | 触点/跟手/可中断动画与真实交互录屏 |
 | 4 Liquid Glass | NOT_STARTED | 真实渲染环境中的折射截图、位置变化录屏及回退验证 |
 | 5 性能、全局回归与 Beta | NOT_STARTED | 实测性能、Release/JNI、数据与真机体验；用户反馈前不得宣布正式完成 |
 
-- 已正常 Fetch 最新 main、远程开发分支和 PR #20 head。main 仍为 `bac8a5883acac65852b35dc58c3c38f8890c842c`；`origin/codex/beta-candidate` 与 `origin/pr-20` 均为 `d36dbd36e3d7c910efa37b1afa9c991007e4a56b`。以该已集成候选创建 `codex/visual-stage1-icons`，未从旧 main 重做，未修改 PR #20 或原分支。
-- 源分支：`codex/visual-stage1-icons`；Draft PR 目标：`codex/beta-candidate`。代码提交：`b79c5a066b9d2fd7776eae64542372c91681e8b1`。后续本轮提交只更新此进度文档；最终 HEAD 与推送结果见任务报告。外部连接查找同 head/base 后创建或复用 PR，不重复创建 #20。
+- 已正常 Fetch 全部远程分支和 PR head refs。main 仍为 `bac8a5883acac65852b35dc58c3c38f8890c842c`；`origin/codex/beta-candidate` 与 `origin/pr/20` 均为 `d36dbd36e3d7c910efa37b1afa9c991007e4a56b`。图标分支为 `d4ca922a20980ecdb439bba952bde49b72c38079`，本轮没有其他新增远程代码。保留已整合的 P0 修复，不从旧 main 重做。
+- 当前源分支：`codex/visual-stage2-editor-sheets`；拟议 Draft PR 目标：`codex/visual-stage1-icons`。父起点为上述 `d4ca922`，代码提交 **`ccba0f3273eecf30cf84534ee82675690bc78d3b`**；后续提交仅更新本进度，最终 HEAD/推送结果见任务报告。原图标分支继续以 `codex/beta-candidate` 为目标。外部连接先查同 head/base，再创建或复用 PR；未重复创建 PR #20。
 - 当前仍无 GitHub PR/Actions/Artifact API 连接，未重试已确认受代理限制的 GitHub API；Git refs 不能证明 PR 开放状态或 CI 通过。没有取得匹配新代码 SHA 的远程 CI、APK 或启动器运行结果。
 
-## 本轮唯一模块：Android 启动器实测环境与限时引导（验收阻塞）
+## 本轮唯一模块：共用编辑弹层键盘与安全区适配（代码/Widget 回归完成）
+
+- 当前仍无 `/dev/kvm` 或连接设备；按最新用户要求不重复上一轮软件引导、安装依赖或构建 APK，而是推进阶段二可独立验证的共用组件。阶段一的普通/主题图标、遮罩、启动器截图仍 **UNVERIFIED**。
+- 实际复现旧实现：重要日真实编辑入口在 320×568 测试窗口、280px 模拟键盘占用时触发 **底部 RenderFlex overflow 104px**。原弹层只有键盘 Padding，没有滚动视口。
+- `lib/pages/page_widgets.dart`：仅修改 `showEditorSheet`；滚动视口避开键盘，长表单可拖动到最后一项和保存按钮；避让顶部/左右切口及底部系统安全区，沿原 28dp 圆角裁切。保留原拖动手柄、24dp 内容边距、返回值、主题继承和业务回调。没有改数据层、存储键/JSON、任务结算、主题持久化、Dock、Shader 或构建/发布配置。
+- `test/editor_sheet_test.dart`：新增 **7 项** Widget 回归。三个真实页面入口覆盖重要日新增、日程标题/备注保存、任务取消后重开和保存，重新读取 mock SharedPreferences 核对记录、ID 与子任务状态；用实际测试拖动到保存按钮。另用共用弹层测试表单覆盖 2× 字号、浅/深/纯黑主题与字体继承、键盘开关不丢输入、横屏安全区、短表单不撑满屏及取消返回 null。2× 字号证据只覆盖共用容器，不代表三个真实表单或整页的全部大字布局已验收。
+- `flutter test --no-pub test/editor_sheet_test.dart test/app_test.dart test/theme_persistence_integration_test.dart test/sheet_test.dart --reporter expanded`：**18/18 PASS**；包含新增 7 项和既有 11 项启动 Widget、主题/数据集成与物理 Sheet 回归。`flutter analyze --no-pub`：**No issues found**。差异空白、提交身份和新增文本脱敏检查通过。独立只读复查未发现生产改动阻塞问题；测试中一次过宽文本 finder 已收窄并重跑通过。
+- 首次静态分析因默认分析器缓存目录只读失败；核对 analyzer 源码后，使用其官方 `ANALYZER_STATE_LOCATION_OVERRIDE` 指向工作目录。没有改变 HOME 或系统目录；本地激活和环境草稿已保存，草稿尚未发布。此为工具环境修复，不是应用缺陷。
+- 本轮文件：`lib/pages/page_widgets.dart`、`test/editor_sheet_test.dart`、`docs/CODEX_PROGRESS.md`。前后回归与分析日志位于忽略目录 `check_out/editor-sheet/`。没有新增依赖、工作流、应用版本或公开产物，未合并 main。
+- **未运行 Android 模拟器/真机，未产生实际 UI 截图、交互录屏或性能数据，未为本次 UI 提交构建 APK。** 现存阶段一 APK 来源仍是 `d5fb52b2336c6586b6226e2962525ad06b7ebe69`，不包含本轮修改，不能拿它证明本轮编辑弹层通过设备验收。
+- 剩余风险：真实 Android 键盘过渡、滚动/拖动手柄的手势手感仍待实测；各真实表单内部大字号布局、四模块整体视觉仍未完成。本轮未动番茄钟跨进程多键结算风险。当前改动与既有集成基线无冲突；未来修改同一共用弹层或进度文件时须保留本轮安全区/滚动及历史进度，不能覆盖其他分支。
+- 下一轮从本分支最新 HEAD 继续，先 Fetch 防重复；若设备条件仍未变化，不重试软件引导，优先做阶段二**统一页面容器/标题/空状态**这一小模块（含必要的间距/宽度 Design Tokens 与窄屏/大文字测试），保留四模块行为。获得设备后补齐阶段一和本轮弹层实际验收，最终 Beta 前不能省略。
+
+## 前轮模块：Android 启动器实测环境与限时引导（验收阻塞）
 
 - 起点 `ddb8732cf569e50fb42d461195bf7c3152a0374d`，仍在 `codex/visual-stage1-icons`，目标 `codex/beta-candidate`。已正常 Fetch main、Codex 分支和 PR #20 head；上述候选/main/PR #20 没有新代码。无 GitHub API/Actions 连接，未重复请求已知 CONNECT 403 接口，PR 开放状态和最新 CI 仍未知。
 - 本轮只推进阶段一真实启动器运行条件；没有修改图标或应用代码，没有重新构建 APK、重跑已通过的静态资源测试、查询额度或进入阶段二。现存阶段 APK 的 SHA-256 重新核对一致，仍对应 `d5fb52b2336c6586b6226e2962525ad06b7ebe69`。
@@ -60,14 +73,14 @@
 - 原 PNG/新 PNG、母版、像素对比 JSON 和脱敏日志保存在忽略目录 `check_out/icon-stage1/`，可作为生成资源对比，**不是应用截图或录屏**。未生成模拟应用截图；UI 截图、录屏、启动器显示与性能数据均未取得。
 - 独立只读复查无阻塞；差异/隐私检查通过。生成 PNG、Android scaffold 和资源测试包不提交到 Git。
 
-## 当前阻断与下一步（不要跳到阶段二）
+## 当前设备验收阻断（保留，不阻塞独立开发）
 
 - 完整 JDK、阶段 APK、Android emulator 和系统镜像现已可用，不再重复安装或构建同源 APK。当前无连接设备或 `/dev/kvm`，本轮软件引导未在限时内完成；需要可用设备或硬件加速运行环境取得实际启动器证据，不要把 APK 静态资源一致性当作设备显示通过。
-- 外部 GitHub 连接为上述源/目标分支创建或复用 Draft PR；如需通过 Actions Artifact 提供阶段验收文件，先复用匹配来源 SHA 的产物，否则使用既有非发布型 `.github/workflows/ci.yml`。禁止 `release.yml`，也不把 PR #20 的旧 SHA 当作图标证据。GitHub API 已知限制未重试，未查询新的远程运行结果。
-- 下一步只推进真实设备启动器验收：优先复用本轮已核验 SHA-256 的阶段 APK。若外部 CI 提供不同 APK，重新记录实际 checkout SHA/候选 head、文件哈希与签名，不能沿用本地文件证据。PR CI 可能使用临时 merge SHA。
+- 外部 GitHub 连接按本文件顶部当前源/目标分支创建或复用 Draft PR；如需通过 Actions Artifact 提供阶段验收文件，先复用匹配来源 SHA 的产物，否则使用既有非发布型 `.github/workflows/ci.yml`。禁止 `release.yml`，也不把 PR #20 的旧 SHA 当作图标或本轮 UI 证据。GitHub API 已知限制未重试，未查询新的远程运行结果。
+- 设备可用后，图标验收可复用此前已核验 SHA-256 的阶段 APK；本轮 UI 必须使用包含本轮提交的实际产物。若外部 CI 提供不同 APK，重新记录实际 checkout SHA/候选 head、文件哈希与签名，不能沿用本地文件证据。PR CI 可能使用临时 merge SHA。
 - 随后在 Android 启动器检查普通/主题图标、圆形/方形系统遮罩及代表性 DPI，保留真实截图；遇到旧图标先核对 APK/安装包身份与更新结果，不清除用户应用数据。此阶段构建只能用于阶段验收，不能宣布五阶段 Beta 完成。
-- 阶段一实际验收通过后再继续阶段二；缺少实际证据时保持 **UNVERIFIED** 并等待外部运行或用户设备验收，不以更多脚本替代运行。
-- 按最新指令，每轮只做一个小模块，不读取或猜测额度；本轮完成 APK 静态验收后停止，等待用户再次继续。未合并 main、未发布 Beta/Release、未更改标签/仓库可见性，也未删除用户数据。
+- 最新用户允许先推进独立的阶段二开发；缺少实际设备证据的项目保持 **UNVERIFIED**，最终交付前必须补齐，不以更多脚本替代运行。
+- 每轮优先一个可验证的小模块，不读取或猜测额度；完成本轮检查、提交/推送并保存进度后停止。未合并 main、未发布 Beta/Release、未更改标签/仓库可见性，也未删除用户数据。
 
 ## 历史记录（以下为旧轮次，不再作为当前任务优先级）
 
