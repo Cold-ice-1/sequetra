@@ -93,18 +93,26 @@ Future<T?> showEditorSheet<T>(BuildContext context, Widget child) {
   return showModalBottomSheet<T>(
     context: context,
     isScrollControlled: true,
+    useSafeArea: true,
     showDragHandle: true,
+    clipBehavior: Clip.antiAlias,
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
     ),
     builder: (context) => Padding(
-      padding: EdgeInsets.only(
-        left: 24,
-        right: 24,
-        top: 4,
-        bottom: MediaQuery.viewInsetsOf(context).bottom + 24,
+      // Keep the scroll viewport above the keyboard, so the last field and
+      // save action remain reachable without dismissing it.
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+      child: SingleChildScrollView(
+        primary: false,
+        child: SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(24, 4, 24, 24),
+            child: child,
+          ),
+        ),
       ),
-      child: child,
     ),
   );
 }
