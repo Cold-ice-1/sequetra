@@ -237,8 +237,7 @@ class _FocusPageState extends State<FocusPage> {
     final ss = (_remaining.inSeconds % 60).toString().padLeft(2, '0');
     return AnimatedBuilder(
       animation: repo,
-      builder: (context, _) => ListView(
-        padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+      builder: (context, _) => ModulePage(
         children: [
           const PageHeading(
             eyebrow: 'FOCUS · 番茄钟',

@@ -1,4 +1,35 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
+
+import '../theme/design_tokens.dart';
+
+/// One scrolling surface for each module. The shell owns system/Dock insets;
+/// this widget only supplies content spacing and a readable width on tablets.
+class ModulePage extends StatelessWidget {
+  const ModulePage({super.key, required this.children});
+
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+        builder: (context, constraints) {
+          final inset = math.max(
+            LayoutTokens.pageInset,
+            (constraints.maxWidth - LayoutTokens.pageContentMaxWidth) / 2,
+          );
+          return ListView(
+            padding: EdgeInsets.fromLTRB(
+              inset,
+              LayoutTokens.pageTopInset,
+              inset,
+              LayoutTokens.pageBottomInset,
+            ),
+            children: children,
+          );
+        },
+      );
+}
 
 /// Shared page furniture for the four modules.
 class PageHeading extends StatelessWidget {
@@ -18,32 +49,54 @@ class PageHeading extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Row(
+    final heading = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                eyebrow,
-                style: theme.textTheme.labelMedium
-                    ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
-              ),
-              const SizedBox(height: 6),
-              Text(title, style: theme.textTheme.headlineMedium),
-              const SizedBox(height: 6),
-              Text(
-                description,
-                style: theme.textTheme.bodyMedium
-                    ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
-              ),
-            ],
-          ),
+        Text(
+          eyebrow,
+          style: theme.textTheme.labelMedium
+              ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
         ),
-        if (action != null) action!,
+        const SizedBox(height: LayoutTokens.compactGap),
+        Semantics(
+          header: true,
+          child: Text(title, style: theme.textTheme.headlineMedium),
+        ),
+        const SizedBox(height: LayoutTokens.compactGap),
+        Text(
+          description,
+          style: theme.textTheme.bodyMedium
+              ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+        ),
       ],
     );
+    if (action == null) return heading;
+
+    return LayoutBuilder(builder: (context, constraints) {
+      final titleSize = MediaQuery.textScalerOf(context)
+          .scale(theme.textTheme.headlineMedium?.fontSize ?? 28);
+      final stacked =
+          constraints.maxWidth < LayoutTokens.headingInlineMinWidth ||
+              titleSize > LayoutTokens.headingInlineMaxTextSize;
+      if (stacked) {
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            heading,
+            const SizedBox(height: LayoutTokens.actionGap),
+            action!,
+          ],
+        );
+      }
+      return Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(child: heading),
+          const SizedBox(width: LayoutTokens.actionGap),
+          action!,
+        ],
+      );
+    });
   }
 }
 
@@ -68,20 +121,36 @@ class EmptyState extends StatelessWidget {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 36),
-      child: Column(
-        children: [
-          Icon(icon, size: 40, color: scheme.onSurfaceVariant),
-          const SizedBox(height: 12),
-          Text(title, style: theme.textTheme.titleMedium),
-          const SizedBox(height: 6),
-          Text(hint,
-              textAlign: TextAlign.center,
-              style: theme.textTheme.bodyMedium
-                  ?.copyWith(color: scheme.onSurfaceVariant)),
-          const SizedBox(height: 16),
-          FilledButton.tonal(onPressed: onAction, child: Text(actionLabel)),
-        ],
+      padding: const EdgeInsets.symmetric(
+          vertical: LayoutTokens.emptyStateVerticalInset),
+      child: Center(
+        child: ConstrainedBox(
+          constraints:
+              const BoxConstraints(maxWidth: LayoutTokens.emptyStateMaxWidth),
+          child: Column(
+            children: [
+              Icon(icon,
+                  size: LayoutTokens.emptyStateIconSize,
+                  color: scheme.onSurfaceVariant),
+              const SizedBox(height: LayoutTokens.relatedGap),
+              Text(
+                title,
+                textAlign: TextAlign.center,
+                style: theme.textTheme.titleMedium,
+              ),
+              const SizedBox(height: LayoutTokens.compactGap),
+              Text(hint,
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.bodyMedium
+                      ?.copyWith(color: scheme.onSurfaceVariant)),
+              const SizedBox(height: LayoutTokens.actionGap),
+              FilledButton.tonal(
+                onPressed: onAction,
+                child: Text(actionLabel, textAlign: TextAlign.center),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

@@ -21,8 +21,7 @@ class DaysPage extends StatelessWidget {
       builder: (context, _) {
         final now = DateTime.now();
         final days = repo.sorted(now);
-        return ListView(
-          padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+        return ModulePage(
           children: [
             PageHeading(
               eyebrow: 'DAYS · 重要日',

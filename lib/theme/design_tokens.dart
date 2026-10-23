@@ -1,0 +1,18 @@
+/// Shared logical-pixel layout values for module pages. Colors and typography
+/// continue to come from ThemeData so all existing theme settings still apply.
+abstract final class LayoutTokens {
+  static const pageInset = 20.0;
+  static const pageTopInset = 8.0;
+  static const pageBottomInset = 24.0;
+  static const pageContentMaxWidth = 720.0;
+
+  static const compactGap = 6.0;
+  static const relatedGap = 12.0;
+  static const actionGap = 16.0;
+  static const headingInlineMinWidth = 320.0;
+  static const headingInlineMaxTextSize = 40.0;
+
+  static const emptyStateMaxWidth = 360.0;
+  static const emptyStateVerticalInset = 36.0;
+  static const emptyStateIconSize = 40.0;
+}

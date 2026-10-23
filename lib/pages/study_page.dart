@@ -27,8 +27,7 @@ class StudyPage extends StatelessWidget {
         final subTotal = repo.items.expand((t) => t.subtasks).length;
         final denom = total + subTotal;
         final progress = denom == 0 ? 0.0 : (done + subDone) / denom;
-        return ListView(
-          padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+        return ModulePage(
           children: [
             PageHeading(
               eyebrow: 'STUDY · 学习计划',

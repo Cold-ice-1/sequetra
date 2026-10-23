@@ -26,8 +26,7 @@ class _SchedulePageState extends State<SchedulePage> {
     final events = repo.forDay(_day);
     return AnimatedBuilder(
       animation: repo,
-      builder: (context, _) => ListView(
-        padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+      builder: (context, _) => ModulePage(
         children: [
           PageHeading(
             eyebrow: 'SCHEDULE · 日程',
