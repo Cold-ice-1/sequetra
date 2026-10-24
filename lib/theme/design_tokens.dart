@@ -9,6 +9,8 @@ abstract final class LayoutTokens {
   static const compactGap = 6.0;
   static const relatedGap = 12.0;
   static const actionGap = 16.0;
+  static const sectionGap = 24.0;
+  static const controlMinHeight = 52.0;
   static const headingInlineMinWidth = 320.0;
   static const headingInlineMaxTextSize = 40.0;
 
@@ -21,4 +23,7 @@ abstract final class LayoutTokens {
   static const featuredCardRadius = 24.0;
   static const featuredCardInset = 20.0;
   static const wideMetricMinWidth = 480.0;
+
+  static const timerDiameter = 280.0;
+  static const timerStrokeWidth = 8.0;
 }

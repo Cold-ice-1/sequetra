@@ -1,8 +1,10 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
 import '../data/services.dart';
+import '../theme/design_tokens.dart';
 import 'page_widgets.dart';
 
 enum _Phase { focus, shortBreak, longBreak }
@@ -233,8 +235,6 @@ class _FocusPageState extends State<FocusPage> {
     final total = Duration(minutes: _phaseMinutes(repo));
     final progress =
         total.inSeconds == 0 ? 0.0 : 1 - _remaining.inSeconds / total.inSeconds;
-    final mm = _remaining.inMinutes.toString().padLeft(2, '0');
-    final ss = (_remaining.inSeconds % 60).toString().padLeft(2, '0');
     return AnimatedBuilder(
       animation: repo,
       builder: (context, _) => ModulePage(
@@ -244,51 +244,24 @@ class _FocusPageState extends State<FocusPage> {
             title: '番茄钟',
             description: '专注一段时间，休息一段时间。',
           ),
-          const SizedBox(height: 24),
-          Center(
-            child: SizedBox(
-              width: 230,
-              height: 230,
-              child: Stack(
-                alignment: Alignment.center,
-                children: [
-                  SizedBox.expand(
-                    child: CircularProgressIndicator(
-                      value: progress.clamp(0, 1),
-                      strokeWidth: 10,
-                      backgroundColor: scheme.surfaceContainerHighest,
-                    ),
-                  ),
-                  Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(_phaseLabel,
-                          style: theme.textTheme.titleMedium?.copyWith(
-                              color: scheme.onSurfaceVariant)),
-                      const SizedBox(height: 4),
-                      Text('$mm:$ss',
-                          style: theme.textTheme.displayMedium
-                              ?.copyWith(fontWeight: FontWeight.w600)),
-                      Text(
-                        _run == _Run.running
-                            ? '进行中'
-                            : _run == _Run.paused
-                                ? '已暂停'
-                                : '准备开始',
-                        style: theme.textTheme.bodyMedium
-                            ?.copyWith(color: scheme.onSurfaceVariant),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
+          const SizedBox(height: LayoutTokens.sectionGap),
+          _FocusTimer(
+            phase: _phaseLabel,
+            remaining: _remaining,
+            progress: progress.clamp(0, 1),
+            status: switch (_run) {
+              _Run.running => '进行中',
+              _Run.paused => '已暂停',
+              _Run.idle => '准备开始',
+            },
           ),
-          const SizedBox(height: 22),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
+          const SizedBox(height: LayoutTokens.sectionGap),
+          Wrap(
+            alignment: WrapAlignment.center,
+            spacing: LayoutTokens.compactGap,
+            runSpacing: LayoutTokens.compactGap,
             children: [
-              for (final phase in _Phase.values) ...[
+              for (final phase in _Phase.values)
                 ChoiceChip(
                   label: Text(switch (phase) {
                     _Phase.focus => '专注 ${repo.focusMinutes}',
@@ -296,54 +269,61 @@ class _FocusPageState extends State<FocusPage> {
                     _Phase.longBreak => '长休 ${repo.longBreakMinutes}',
                   }),
                   selected: _phase == phase,
-                  onSelected:
-                      _run == _Run.idle ? (_) => _switchPhase(phase, repo) : null,
+                  onSelected: _run == _Run.idle
+                      ? (_) => _switchPhase(phase, repo)
+                      : null,
                 ),
-                const SizedBox(width: 8),
-              ],
             ],
           ),
-          const SizedBox(height: 20),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
+          const SizedBox(height: LayoutTokens.actionGap),
+          Wrap(
+            alignment: WrapAlignment.center,
+            spacing: LayoutTokens.relatedGap,
+            runSpacing: LayoutTokens.relatedGap,
             children: [
               FilledButton.icon(
                 onPressed: _run == _Run.running
                     ? _pause
                     : (_remaining > Duration.zero ? _start : null),
-                icon: Icon(_run == _Run.running
-                    ? Icons.pause
-                    : Icons.play_arrow),
-                label: Text(_run == _Run.paused ? '继续' : '开始'),
+                icon:
+                    Icon(_run == _Run.running ? Icons.pause : Icons.play_arrow),
+                label: Text(switch (_run) {
+                  _Run.running => '暂停',
+                  _Run.paused => '继续',
+                  _Run.idle => '开始',
+                }),
                 style: FilledButton.styleFrom(
-                  minimumSize: const Size(130, 50),
+                  minimumSize: const Size(130, LayoutTokens.controlMinHeight),
                 ),
               ),
-              const SizedBox(width: 12),
               OutlinedButton.icon(
                 onPressed: () => _reset(repo),
                 icon: const Icon(Icons.restart_alt),
                 label: const Text('重置'),
                 style: OutlinedButton.styleFrom(
-                  minimumSize: const Size(110, 50),
+                  minimumSize: const Size(110, LayoutTokens.controlMinHeight),
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 26),
+          const SizedBox(height: LayoutTokens.sectionGap),
           Card(
             elevation: 0,
             color: scheme.surfaceContainerLow,
-            shape:
-                RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+            shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(LayoutTokens.cardRadius)),
             child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceAround,
+              padding: const EdgeInsets.all(LayoutTokens.cardInset),
+              child: Wrap(
+                alignment: WrapAlignment.spaceAround,
+                spacing: LayoutTokens.actionGap,
+                runSpacing: LayoutTokens.actionGap,
                 children: [
                   _Stat(label: '今日专注', value: '${repo.today.sessions} 次'),
                   _Stat(label: '今日时长', value: '${repo.today.minutes} 分钟'),
-                  _Stat(label: '本轮进度', value: '$_cycle / ${repo.cyclesBeforeLong}'),
+                  _Stat(
+                      label: '本轮进度',
+                      value: '$_cycle / ${repo.cyclesBeforeLong}'),
                 ],
               ),
             ),
@@ -384,6 +364,141 @@ class _FocusPageState extends State<FocusPage> {
   }
 }
 
+/// Keep the clock inside the dial only when the user's actual typography fits.
+/// Larger text gets an unconstrained readout and a linear progress indicator.
+class _FocusTimer extends StatelessWidget {
+  const _FocusTimer({
+    required this.phase,
+    required this.remaining,
+    required this.progress,
+    required this.status,
+  });
+
+  final String phase;
+  final Duration remaining;
+  final double progress;
+  final String status;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final minutes = remaining.inMinutes;
+    final seconds = remaining.inSeconds % 60;
+    final mm = minutes.toString().padLeft(2, '0');
+    final ss = seconds.toString().padLeft(2, '0');
+    final metricStyle = theme.textTheme.displaySmall!.copyWith(
+      fontWeight: FontWeight.w600,
+      fontFeatures: const [FontFeature.tabularFigures()],
+    );
+    final phaseStyle =
+        theme.textTheme.titleMedium!.copyWith(color: scheme.onSurfaceVariant);
+    final statusStyle =
+        theme.textTheme.bodyMedium!.copyWith(color: scheme.onSurfaceVariant);
+    final scaler = MediaQuery.textScalerOf(context);
+
+    return Semantics(
+      container: true,
+      label: '$phase，剩余 $minutes 分钟 $seconds 秒，$status',
+      excludeSemantics: true,
+      child: LayoutBuilder(builder: (context, constraints) {
+        final diameter =
+            math.min(constraints.maxWidth, LayoutTokens.timerDiameter);
+        // An inscribed square keeps all three lines clear of the ring.
+        final inside =
+            (diameter - 2 * LayoutTokens.timerStrokeWidth) / math.sqrt2;
+        Size measure(String text, TextStyle style) {
+          final painter = TextPainter(
+            text: TextSpan(text: text, style: style),
+            textScaler: scaler,
+            textDirection: Directionality.of(context),
+            locale: Localizations.maybeLocaleOf(context),
+          )..layout();
+          final size = painter.size;
+          painter.dispose();
+          return size;
+        }
+
+        final sizes = [
+          measure(phase, phaseStyle),
+          measure('$mm:$ss', metricStyle),
+          measure(status, statusStyle),
+        ];
+        final fits = sizes.every((size) => size.width <= inside) &&
+            sizes.fold(2 * LayoutTokens.compactGap,
+                    (height, size) => height + size.height) <=
+                inside;
+        if (fits) {
+          return Center(
+            child: SizedBox.square(
+              dimension: diameter,
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  Positioned.fill(
+                    child: CircularProgressIndicator(
+                      value: progress,
+                      strokeWidth: LayoutTokens.timerStrokeWidth,
+                      strokeCap: StrokeCap.round,
+                      color: scheme.primary,
+                      backgroundColor: scheme.surfaceContainerHighest,
+                    ),
+                  ),
+                  SizedBox(
+                    width: inside,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(phase, style: phaseStyle),
+                        const SizedBox(height: LayoutTokens.compactGap),
+                        Text('$mm:$ss', style: metricStyle),
+                        const SizedBox(height: LayoutTokens.compactGap),
+                        Text(status, style: statusStyle),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        }
+        return Column(
+          children: [
+            Text(phase, style: phaseStyle, textAlign: TextAlign.center),
+            const SizedBox(height: LayoutTokens.relatedGap),
+            Wrap(
+              alignment: WrapAlignment.center,
+              spacing: LayoutTokens.sectionGap,
+              runSpacing: LayoutTokens.relatedGap,
+              children: [
+                for (final part in [(mm, '分钟'), (ss, '秒')])
+                  Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(part.$1, style: metricStyle),
+                      Text(part.$2, style: statusStyle),
+                    ],
+                  ),
+              ],
+            ),
+            const SizedBox(height: LayoutTokens.actionGap),
+            LinearProgressIndicator(
+              value: progress,
+              minHeight: LayoutTokens.timerStrokeWidth,
+              borderRadius:
+                  BorderRadius.circular(LayoutTokens.timerStrokeWidth),
+              color: scheme.primary,
+              backgroundColor: scheme.surfaceContainerHighest,
+            ),
+            const SizedBox(height: LayoutTokens.relatedGap),
+            Text(status, style: statusStyle, textAlign: TextAlign.center),
+          ],
+        );
+      }),
+    );
+  }
+}
+
 class _Stat extends StatelessWidget {
   const _Stat({required this.label, required this.value});
   final String label;
@@ -419,29 +534,39 @@ class _StepperRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ListTile(
-      contentPadding: EdgeInsets.zero,
-      title: Text(label),
-      trailing: Row(
-        mainAxisSize: MainAxisSize.min,
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: LayoutTokens.compactGap),
+      child: Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: LayoutTokens.relatedGap,
+        runSpacing: LayoutTokens.compactGap,
         children: [
-          IconButton(
-            onPressed: onChanged == null || value <= 1
-                ? null
-                : () => onChanged!(value - 1),
-            icon: const Icon(Icons.remove_circle_outline),
-          ),
-          SizedBox(
-            width: 34,
-            child: Text('$value',
-                textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.titleMedium),
-          ),
-          IconButton(
-            onPressed: onChanged == null || value >= 180
-                ? null
-                : () => onChanged!(value + 1),
-            icon: const Icon(Icons.add_circle_outline),
+          Text(label, style: Theme.of(context).textTheme.titleMedium),
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              IconButton(
+                onPressed: onChanged == null || value <= 1
+                    ? null
+                    : () => onChanged!(value - 1),
+                tooltip: '减少$label',
+                icon: const Icon(Icons.remove_circle_outline),
+              ),
+              ConstrainedBox(
+                constraints: const BoxConstraints(minWidth: 34),
+                child: Text('$value',
+                    textAlign: TextAlign.center,
+                    style: Theme.of(context).textTheme.titleMedium),
+              ),
+              IconButton(
+                onPressed: onChanged == null || value >= 180
+                    ? null
+                    : () => onChanged!(value + 1),
+                tooltip: '增加$label',
+                icon: const Icon(Icons.add_circle_outline),
+              ),
+            ],
           ),
         ],
       ),
