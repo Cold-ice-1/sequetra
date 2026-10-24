@@ -15,4 +15,10 @@ abstract final class LayoutTokens {
   static const emptyStateMaxWidth = 360.0;
   static const emptyStateVerticalInset = 36.0;
   static const emptyStateIconSize = 40.0;
+
+  static const cardRadius = 20.0;
+  static const cardInset = 16.0;
+  static const featuredCardRadius = 24.0;
+  static const featuredCardInset = 20.0;
+  static const wideMetricMinWidth = 480.0;
 }

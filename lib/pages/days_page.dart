@@ -4,6 +4,7 @@ import '../data/lunar.dart';
 import '../data/models.dart';
 import '../data/repos.dart';
 import '../data/services.dart';
+import '../theme/design_tokens.dart';
 import 'page_widgets.dart';
 
 /// Important days with real persistence: countdown hero for the
@@ -49,6 +50,7 @@ class DaysPage extends StatelessWidget {
               const SizedBox(height: 10),
               for (final day in days)
                 _DayRow(
+                  key: ValueKey(day.id),
                   day: day,
                   now: now,
                   onTap: () => _edit(context, repo, day),
@@ -56,7 +58,7 @@ class DaysPage extends StatelessWidget {
                 ),
             ],
             const SizedBox(height: 8),
-            Text('点按条目编辑，长按删除按钮移除；农历重复按农历月日逐年计算。',
+            Text('点按卡片编辑，点按删除按钮移除；农历重复按农历月日逐年计算。',
                 style: theme.textTheme.bodySmall
                     ?.copyWith(color: scheme.onSurfaceVariant)),
           ],
@@ -95,41 +97,27 @@ class _Hero extends StatelessWidget {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final next = day.nextOccurrence(now);
-    final lunar = LunarCalendar.fromSolar(next);
     final count = day.daysUntil(now);
     return Container(
       decoration: BoxDecoration(
         color: scheme.primaryContainer,
-        borderRadius: BorderRadius.circular(24),
+        borderRadius: BorderRadius.circular(LayoutTokens.featuredCardRadius),
       ),
-      padding: const EdgeInsets.all(22),
+      padding: const EdgeInsets.all(LayoutTokens.featuredCardInset),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('距离「${day.title}」',
-              style: theme.textTheme.titleMedium
-                  ?.copyWith(color: scheme.onPrimaryContainer)),
-          const SizedBox(height: 8),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.baseline,
-            textBaseline: TextBaseline.alphabetic,
-            children: [
-              Text('$count',
-                  style: theme.textTheme.displayLarge?.copyWith(
-                      color: scheme.onPrimaryContainer,
-                      fontWeight: FontWeight.w600)),
-              const SizedBox(width: 6),
-              Text(count == 0 ? '就是今天' : '天',
-                  style: theme.textTheme.titleLarge
-                      ?.copyWith(color: scheme.onPrimaryContainer)),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Text(
-            '${fmtDate(next)}${lunar == null ? '' : ' · 农历${lunar.label}'}'
-            '${day.yearlyRepeat ? ' · 每年重复${day.lunarRepeat ? '（农历）' : ''}' : ''}',
-            style: theme.textTheme.bodyMedium
-                ?.copyWith(color: scheme.onPrimaryContainer),
+          Text(day.title,
+              style: theme.textTheme.headlineSmall?.copyWith(
+                  color: scheme.onPrimaryContainer,
+                  fontWeight: FontWeight.w600)),
+          const SizedBox(height: LayoutTokens.actionGap),
+          _Countdown(count: count),
+          const SizedBox(height: LayoutTokens.actionGap),
+          _DateDetails(
+            day: day,
+            next: next,
+            color: scheme.onPrimaryContainer,
           ),
         ],
       ),
@@ -137,8 +125,94 @@ class _Hero extends StatelessWidget {
   }
 }
 
+String _countdownLabel(int count) {
+  if (count == 0) return '就是今天';
+  return count > 0 ? '还有 $count 天' : '已过去 ${count.abs()} 天';
+}
+
+class _Countdown extends StatelessWidget {
+  const _Countdown({required this.count});
+
+  final int count;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final color = theme.colorScheme.onPrimaryContainer;
+    return Semantics(
+      label: _countdownLabel(count),
+      excludeSemantics: true,
+      child: LayoutBuilder(builder: (context, constraints) {
+        // Use a compact display tier on phones, without disabling the user's
+        // text scaler. The unit can wrap independently of the day count.
+        final metricStyle =
+            constraints.maxWidth >= LayoutTokens.wideMetricMinWidth
+                ? theme.textTheme.displayLarge
+                : theme.textTheme.displaySmall;
+        if (count == 0) {
+          return Text('就是今天',
+              style: theme.textTheme.headlineMedium
+                  ?.copyWith(color: color, fontWeight: FontWeight.w600));
+        }
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(count > 0 ? '还有' : '已过去',
+                style: theme.textTheme.labelLarge?.copyWith(color: color)),
+            const SizedBox(height: LayoutTokens.compactGap),
+            Wrap(
+              spacing: LayoutTokens.compactGap,
+              runSpacing: LayoutTokens.compactGap,
+              crossAxisAlignment: WrapCrossAlignment.end,
+              children: [
+                Text('${count.abs()}',
+                    style: metricStyle?.copyWith(
+                        color: color, fontWeight: FontWeight.w600)),
+                Text('天',
+                    style: theme.textTheme.titleLarge?.copyWith(color: color)),
+              ],
+            ),
+          ],
+        );
+      }),
+    );
+  }
+}
+
+class _DateDetails extends StatelessWidget {
+  const _DateDetails(
+      {required this.day, required this.next, required this.color});
+
+  final ImportantDay day;
+  final DateTime next;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final lunar = LunarCalendar.fromSolar(next);
+    final notes = [
+      if (lunar != null) '农历${lunar.label}',
+      if (day.yearlyRepeat) '每年重复${day.lunarRepeat ? '（农历）' : ''}',
+    ];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(fmtDate(next),
+            style: theme.textTheme.bodyMedium?.copyWith(color: color)),
+        if (notes.isNotEmpty) ...[
+          const SizedBox(height: LayoutTokens.compactGap),
+          Text(notes.join(' · '),
+              style: theme.textTheme.bodySmall?.copyWith(color: color)),
+        ],
+      ],
+    );
+  }
+}
+
 class _DayRow extends StatelessWidget {
   const _DayRow({
+    super.key,
     required this.day,
     required this.now,
     required this.onTap,
@@ -155,30 +229,45 @@ class _DayRow extends StatelessWidget {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final next = day.nextOccurrence(now);
-    final lunar = LunarCalendar.fromSolar(next);
     return Card(
       elevation: 0,
       color: scheme.surfaceContainerLow,
-      margin: const EdgeInsets.only(bottom: 10),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-      child: ListTile(
+      margin: const EdgeInsets.only(bottom: LayoutTokens.relatedGap),
+      shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(LayoutTokens.cardRadius)),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
         onTap: onTap,
-        title: Text(day.title),
-        subtitle: Text(
-            '${fmtDate(next)}${lunar == null ? '' : ' · ${lunar.label}'}'),
-        trailing: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Chip(
-              label: Text('${day.daysUntil(now)} 天'),
-              visualDensity: VisualDensity.compact,
-            ),
-            IconButton(
-              onPressed: onDelete,
-              icon: const Icon(Icons.delete_outline, size: 20),
-              tooltip: '删除',
-            ),
-          ],
+        child: Padding(
+          padding: const EdgeInsets.all(LayoutTokens.cardInset),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(day.title,
+                  style: theme.textTheme.titleMedium
+                      ?.copyWith(fontWeight: FontWeight.w600)),
+              const SizedBox(height: LayoutTokens.compactGap),
+              _DateDetails(
+                  day: day, next: next, color: scheme.onSurfaceVariant),
+              const SizedBox(height: LayoutTokens.relatedGap),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(_countdownLabel(day.daysUntil(now)),
+                        style: theme.textTheme.labelLarge?.copyWith(
+                            color: scheme.primary,
+                            fontWeight: FontWeight.w600)),
+                  ),
+                  const SizedBox(width: LayoutTokens.relatedGap),
+                  IconButton(
+                    onPressed: onDelete,
+                    icon: const Icon(Icons.delete_outline, size: 20),
+                    tooltip: '删除',
+                  ),
+                ],
+              ),
+            ],
+          ),
         ),
       ),
     );
