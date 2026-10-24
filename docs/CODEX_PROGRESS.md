@@ -1,22 +1,35 @@
 # Codex 开发进度
 
-更新时间：2026-10-23。当前任务：**五阶段视觉重构；阶段一保留设备验收阻断，阶段二已完成共用编辑弹层及页面布局基础模块。** 最新用户明确允许遇到设备/KVM/网络限制时转向可独立完成的任务；这取代此前“阶段一未实测便停止全部后续开发”的执行限制，但不豁免任一阶段的最终验收，不将代码、构建或 Widget 测试当作真机/视觉通过。每轮有限范围完成、提交推送、记录后主动停止，不读取或猜测额度。
+更新时间：2026-10-24。当前任务：**五阶段视觉重构；阶段一保留设备验收阻断，阶段二已完成共用编辑弹层、页面布局及重要日卡片模块。** 最新用户明确允许遇到设备/KVM/网络限制时转向可独立完成的任务；这取代此前“阶段一未实测便停止全部后续开发”的执行限制，但不豁免任一阶段的最终验收，不将代码、构建或 Widget 测试当作真机/视觉通过。每轮有限范围完成、提交推送、记录后主动停止，不读取或猜测额度。
 
 ## 五阶段状态与本轮起点
 
 | 阶段 | 状态 | 下一项验收 |
 | --- | --- | --- |
 | 1 启动图标 | 代码、Release 构建、DEX/JNI 和 APK 图标资源 PASS；整体未完成 | Android 启动器普通/主题图标与系统遮罩真实截图 |
-| 2 四模块与主题中心 UI | IN_PROGRESS：共用弹层、页面容器/标题/空状态及布局 Tokens 已实现并通过回归；视觉待验收 | 下一模块为重要日卡片与日期信息层级；其余卡片与主题中心仍待实现 |
+| 2 四模块与主题中心 UI | IN_PROGRESS：共用弹层/页面组件及重要日卡片已实现并通过回归；视觉待验收 | 下一模块为番茄钟计时器与控制区；编辑/详情视图、其余卡片与主题中心仍待统一 |
 | 3 Dock、手势与动画 | NOT_STARTED | 触点/跟手/可中断动画与真实交互录屏 |
 | 4 Liquid Glass | NOT_STARTED | 真实渲染环境中的折射截图、位置变化录屏及回退验证 |
 | 5 性能、全局回归与 Beta | NOT_STARTED | 实测性能、Release/JNI、数据与真机体验；用户反馈前不得宣布正式完成 |
 
-- 已正常 Fetch 全部远程分支和 PR head refs。main 仍为 `bac8a5883acac65852b35dc58c3c38f8890c842c`；`origin/codex/beta-candidate` 与 `origin/pr/20` 均为 `d36dbd36e3d7c910efa37b1afa9c991007e4a56b`。上一轮弹层分支为 `9a4852316921a2fc30876a55461a7f5476638a72`，没有额外新增远程代码。保留已整合的 P0 修复，不从旧 main 重做。
-- 当前源分支：`codex/visual-stage2-page-layout`；拟议 Draft PR 目标：`codex/visual-stage2-editor-sheets`。父起点为上述 `9a48523`，代码提交 **`36c4017000d8f4dd689e519453709c52a14823b3`**；后续提交仅更新本进度，最终 HEAD/推送结果见任务报告。前序弹层代码 `ccba0f3273eecf30cf84534ee82675690bc78d3b` 完整保留，其原分支仍以 `codex/visual-stage1-icons` 为目标。外部连接先查同 head/base，再创建或复用 PR；未重复创建 PR #20。
+- 已正常 Fetch 全部远程分支和 PR head refs。main 仍为 `bac8a5883acac65852b35dc58c3c38f8890c842c`；`origin/codex/beta-candidate` 与 `origin/pr/20` 均为 `d36dbd36e3d7c910efa37b1afa9c991007e4a56b`。上一轮页面布局分支为 `ba92c7ec3ab2a8e48368cd7ba75afaa6f9bc2f6f`，没有额外新增远程代码。保留已整合的 P0 修复，不从旧 main 重做。
+- 当前源分支：`codex/visual-stage2-days-cards`；拟议 Draft PR 目标：`codex/visual-stage2-page-layout`。父起点为上述 `ba92c7e`，代码提交 **`dd8d774a0bdb59f64af59db8ea715d6d443f8f4e`**；后续提交仅更新本进度，最终 HEAD/推送结果见任务报告。前序布局 `36c4017000d8f4dd689e519453709c52a14823b3` 和弹层 `ccba0f3273eecf30cf84534ee82675690bc78d3b` 完整保留，原分支及目标不变。外部连接先查同 head/base，再创建或复用 PR；未重复创建 PR #20。
 - 当前仍无 GitHub PR/Actions/Artifact API 连接，未重试已确认受代理限制的 GitHub API；Git refs 不能证明 PR 开放状态或 CI 通过。没有取得匹配新代码 SHA 的远程 CI、APK 或启动器运行结果。
 
-## 本轮唯一模块：四模块共用页面布局、标题和空状态（代码/Widget 回归完成）
+## 本轮唯一模块：重要日卡片与倒计时信息层级（代码/Widget 回归完成）
+
+- 直接延续上一轮分支，未重做共用布局、图标或 P0 修复。没有重试软件模拟器、请求受限 GitHub API 或读取额度。
+- 先在真实 DaysPage 的 Widget 测试复现旧界面：320×568、2× 文本、长标题和 2099 年一次性日期触发 **右侧 RenderFlex overflow 383px**。该数据为测试夹具，未接触真实用户数据。
+- `lib/pages/days_page.dart`：主卡按标题、倒计时、日期/农历/重复信息分层排布；手机采用较紧凑的 display 字体层级，数字和单位允许换行，保留用户 textScaler。列表卡片把日期和删除操作从原 trailing 挤压布局中分离，长标题获得完整内容宽度；保留点击编辑、独立删除回调及 Material 按压反馈，并按记录 ID 设置稳定 key。提示文案纠正为与原行为一致的“点按删除按钮”。
+- 今天统一显示“就是今天”，未来显示“还有 N 天”，过去显示“已过去 N 天”，不再呈现负倒计时；仅调整展示，不修改 daysUntil、nextOccurrence、排序或农历计算。主卡提供完整倒计时语义标签，具体 TalkBack 朗读仍待设备验证。
+- `lib/theme/design_tokens.dart`：补充共用卡片圆角、内边距和宽屏数字层级阈值。颜色继续取 Theme 的 primaryContainer/onPrimaryContainer、surfaceContainerLow/onSurfaceVariant/primary；不改主题设置或存储格式。
+- `test/days_page_test.dart` 新增 **10 项**回归：320dp/2× 长标题和五位数倒计时可达、今天/过去/未来语义与列表文案、编辑取消/保存后重读完整 mock JSON、删除不误触编辑且不影响其他记录、周年/农历信息与原排序、浅/深/纯黑三主题及字体继承。原 `_edit` 和 `_DayEditor` 源码逐字保留，未改模型、持久化、其他模块、Dock、Shader、CI 或依赖。
+- 组合命令 `flutter test --no-pub test/days_page_test.dart test/editor_sheet_test.dart test/page_widgets_test.dart test/repos_test.dart test/lunar_test.dart test/app_test.dart test/theme_persistence_integration_test.dart --reporter expanded`：**38/38 PASS**。最终 `flutter analyze --no-pub`：**No issues found**；差异空白、提交身份、范围及隐私检查通过，独立只读复查未发现阻塞。本轮不重复完整套件/Release 构建。
+- 本轮文件仅 `lib/pages/days_page.dart`、`lib/theme/design_tokens.dart`、`test/days_page_test.dart`、本进度。旧失败和新通过日志保存在忽略目录 `check_out/days-cards/`，不提交日志或二进制。
+- **未执行 Android 安装/启动，未取得真实截图/录屏或性能数据，未构建本轮 APK。** 重要日卡片在真实字体/设备上的观感、TalkBack、超过 2× 字号及编辑器自身大字号布局仍待验收；重要日编辑/详情视图的完整视觉整理也未完成。阶段一启动器、后续阶段以及已知跨进程结算风险仍保留，不因此宣布 Beta 完成。
+- 本轮线性继承，无基线合并冲突。未来其他分支修改 days_page 或 design_tokens 时保留已整合的持久化回调和共用 Tokens，不覆盖未合并代码。下轮从本分支最新 HEAD 继续，优先处理阶段二**番茄钟计时器与控制区布局**一个模块，保留会话引擎并验证窄屏/大字和开始、暂停、继续操作；获得设备时补齐所有待验收项目。
+
+## 前轮模块：四模块共用页面布局、标题和空状态（代码/Widget 回归完成）
 
 - 延续上一轮断点，没有重复模拟器引导、安装依赖或重做弹层；当前阶段仍为二，阶段一设备图标验收继续 **UNVERIFIED**。
 - `lib/theme/design_tokens.dart`：建立首组共用布局 Tokens，集中页面边距、最大阅读宽度、标题/操作间距和空状态尺寸。颜色与文字样式继续取自现有 ThemeData，不覆盖用户字体、配色、纯黑或文本缩放设置；不宣称全项目设计系统已完成。
