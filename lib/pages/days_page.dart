@@ -285,6 +285,9 @@ class _DayEditor extends StatefulWidget {
 class _DayEditorState extends State<_DayEditor> {
   late final TextEditingController _title =
       TextEditingController(text: widget.day?.title ?? '');
+  final _titleFocus = FocusNode();
+  final _titleKey = GlobalKey();
+  bool _nameMissing = false;
   late DateTime _date = widget.day?.date ?? DateTime.now();
   late bool _repeat = widget.day?.yearlyRepeat ?? false;
   late bool _lunar = widget.day?.lunarRepeat ?? false;
@@ -292,80 +295,201 @@ class _DayEditorState extends State<_DayEditor> {
   @override
   void dispose() {
     _title.dispose();
+    _titleFocus.dispose();
     super.dispose();
+  }
+
+  void _save() {
+    final title = _title.text.trim();
+    if (title.isEmpty) {
+      setState(() => _nameMissing = true);
+      _titleFocus.requestFocus();
+      // The save action can be far below the name on a small screen. Reveal
+      // the validation feedback after the field has laid out its error text.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        Scrollable.ensureVisible(
+          _titleKey.currentContext!,
+          alignment: 0.1,
+          duration: const Duration(milliseconds: 200),
+          curve: Curves.easeOutCubic,
+        );
+      });
+      return;
+    }
+    Navigator.pop(
+      context,
+      ImportantDay(
+        title: title,
+        date: _date,
+        yearlyRepeat: _repeat,
+        lunarRepeat: _repeat && _lunar,
+      ),
+    );
+  }
+
+  Future<void> _pickDate() async {
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _date,
+      firstDate: DateTime(1920),
+      lastDate: DateTime(2100),
+    );
+    if (mounted && picked != null) setState(() => _date = picked);
+  }
+
+  Widget _section(String title, List<Widget> children) {
+    final theme = Theme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Semantics(
+          header: true,
+          child: Text(title, style: theme.textTheme.titleSmall),
+        ),
+        const SizedBox(height: LayoutTokens.relatedGap),
+        Material(
+          color: theme.colorScheme.surfaceContainerLow,
+          borderRadius: BorderRadius.circular(LayoutTokens.cardRadius),
+          clipBehavior: Clip.antiAlias,
+          child: Column(children: children),
+        ),
+      ],
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
     final lunar = LunarCalendar.fromSolar(_date);
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(widget.day == null ? '新建重要日' : '编辑重要日',
-            style: theme.textTheme.titleLarge),
-        const SizedBox(height: 16),
-        TextField(
-          controller: _title,
-          autofocus: true,
-          decoration: const InputDecoration(
-            labelText: '名称',
-            hintText: '例如：妈妈生日',
-            border: OutlineInputBorder(),
-          ),
+        Semantics(
+          header: true,
+          child: Text(widget.day == null ? '新建重要日' : '编辑重要日',
+              style: theme.textTheme.titleLarge),
         ),
-        const SizedBox(height: 14),
-        ListTile(
-          contentPadding: EdgeInsets.zero,
-          leading: const Icon(Icons.event_outlined),
-          title: const Text('日期'),
-          subtitle: Text(
-              '${fmtDate(_date)}${lunar == null ? '' : ' · 农历${lunar.label}'}'),
-          trailing: const Icon(Icons.chevron_right),
-          onTap: () async {
-            final picked = await showDatePicker(
-              context: context,
-              initialDate: _date,
-              firstDate: DateTime(1920),
-              lastDate: DateTime(2100),
-            );
-            if (picked != null) setState(() => _date = picked);
-          },
-        ),
-        SwitchListTile(
-          contentPadding: EdgeInsets.zero,
-          title: const Text('每年重复'),
-          value: _repeat,
-          onChanged: (v) => setState(() => _repeat = v),
-        ),
-        if (_repeat)
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            title: const Text('按农历重复'),
-            subtitle: const Text('按所选日期对应的农历月日逐年计算'),
-            value: _lunar,
-            onChanged: (v) => setState(() => _lunar = v),
-          ),
-        const SizedBox(height: 16),
-        FilledButton(
-          onPressed: () {
-            final title = _title.text.trim();
-            if (title.isEmpty) return;
-            Navigator.pop(
-              context,
-              ImportantDay(
-                title: title,
-                date: _date,
-                yearlyRepeat: _repeat,
-                lunarRepeat: _repeat && _lunar,
+        const SizedBox(height: LayoutTokens.compactGap),
+        Text('记下值得期待和纪念的日子。',
+            style: theme.textTheme.bodyMedium
+                ?.copyWith(color: scheme.onSurfaceVariant)),
+        const SizedBox(height: LayoutTokens.sectionGap),
+        _section('基本信息', [
+          Padding(
+            padding: const EdgeInsets.all(LayoutTokens.cardInset),
+            child: TextField(
+              key: _titleKey,
+              controller: _title,
+              focusNode: _titleFocus,
+              autofocus: true,
+              onChanged: (value) {
+                if (_nameMissing && value.trim().isNotEmpty) {
+                  setState(() => _nameMissing = false);
+                }
+              },
+              decoration: InputDecoration(
+                labelText: '名称',
+                hintText: '例如：妈妈生日',
+                errorText: _nameMissing ? '请输入名称' : null,
+                border: const OutlineInputBorder(),
               ),
+            ),
+          ),
+          Divider(height: 1, color: scheme.outlineVariant),
+          MergeSemantics(
+            child: Semantics(
+              button: true,
+              child: InkWell(
+                onTap: _pickDate,
+                child: Padding(
+                  padding: const EdgeInsets.all(LayoutTokens.cardInset),
+                  child: Row(
+                    children: [
+                      Icon(Icons.event_outlined, color: scheme.primary),
+                      const SizedBox(width: LayoutTokens.relatedGap),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text('日期', style: theme.textTheme.titleSmall),
+                            const SizedBox(height: LayoutTokens.compactGap),
+                            Text(fmtDate(_date),
+                                style: theme.textTheme.bodyLarge),
+                            if (lunar != null) ...[
+                              const SizedBox(height: LayoutTokens.compactGap),
+                              Text('农历${lunar.label}',
+                                  style: theme.textTheme.bodyMedium?.copyWith(
+                                      color: scheme.onSurfaceVariant)),
+                            ],
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: LayoutTokens.relatedGap),
+                      Icon(Icons.chevron_right, color: scheme.onSurfaceVariant),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ]),
+        const SizedBox(height: LayoutTokens.sectionGap),
+        _section('重复规则', [
+          SwitchListTile(
+            contentPadding: const EdgeInsets.symmetric(
+                horizontal: LayoutTokens.cardInset,
+                vertical: LayoutTokens.compactGap),
+            title: const Text('每年重复'),
+            value: _repeat,
+            onChanged: (v) => setState(() => _repeat = v),
+          ),
+          if (_repeat) ...[
+            Divider(height: 1, color: scheme.outlineVariant),
+            SwitchListTile(
+              contentPadding: const EdgeInsets.symmetric(
+                  horizontal: LayoutTokens.cardInset,
+                  vertical: LayoutTokens.compactGap),
+              title: const Text('按农历重复'),
+              subtitle: const Text('按所选日期对应的农历月日逐年计算'),
+              value: _lunar,
+              onChanged: (v) => setState(() => _lunar = v),
+            ),
+          ],
+        ]),
+        const SizedBox(height: LayoutTokens.sectionGap),
+        LayoutBuilder(builder: (context, constraints) {
+          final save = FilledButton(
+            onPressed: _save,
+            style: FilledButton.styleFrom(
+                minimumSize: const Size(0, LayoutTokens.controlMinHeight)),
+            child: const Text('保存'),
+          );
+          final cancel = TextButton(
+            onPressed: () => Navigator.pop(context),
+            style: TextButton.styleFrom(
+                minimumSize: const Size(0, LayoutTokens.controlMinHeight)),
+            child: const Text('取消'),
+          );
+          if (constraints.maxWidth < LayoutTokens.headingInlineMinWidth ||
+              MediaQuery.textScalerOf(context).scale(14) > 24) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                save,
+                const SizedBox(height: LayoutTokens.relatedGap),
+                cancel,
+              ],
             );
-          },
-          style: FilledButton.styleFrom(
-              minimumSize: const Size.fromHeight(50)),
-          child: const Text('保存'),
-        ),
+          }
+          return Row(children: [
+            Expanded(child: cancel),
+            const SizedBox(width: LayoutTokens.relatedGap),
+            Expanded(child: save),
+          ]);
+        }),
       ],
     );
   }
