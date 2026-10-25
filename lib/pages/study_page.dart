@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../data/models.dart';
 import '../data/repos.dart';
 import '../data/services.dart';
+import '../theme/design_tokens.dart';
 import 'page_widgets.dart';
 
 /// Study plan with real tasks: goal + progress, tasks with subtasks,
@@ -39,46 +40,67 @@ class StudyPage extends StatelessWidget {
                 tooltip: '新建任务',
               ),
             ),
-            const SizedBox(height: 20),
+            const SizedBox(height: LayoutTokens.sectionGap),
             Container(
               decoration: BoxDecoration(
-                color: scheme.surfaceContainerLow,
-                borderRadius: BorderRadius.circular(20),
+                color: scheme.primaryContainer,
+                borderRadius:
+                    BorderRadius.circular(LayoutTokens.featuredCardRadius),
               ),
-              padding: const EdgeInsets.all(18),
+              padding: const EdgeInsets.all(LayoutTokens.featuredCardInset),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Row(
                     children: [
                       Expanded(
-                        child: Text(repo.goalTitle,
-                            style: theme.textTheme.titleMedium),
+                        child: Text('学习目标',
+                            style: theme.textTheme.labelLarge
+                                ?.copyWith(color: scheme.onPrimaryContainer)),
                       ),
                       IconButton(
                         onPressed: () => _editGoal(context, repo),
-                        icon: const Icon(Icons.edit_outlined, size: 19),
+                        icon: const Icon(Icons.edit_outlined),
+                        color: scheme.onPrimaryContainer,
                         tooltip: '编辑目标',
                       ),
                     ],
                   ),
-                  const SizedBox(height: 10),
+                  const SizedBox(height: LayoutTokens.compactGap),
+                  Text(repo.goalTitle,
+                      style: theme.textTheme.headlineSmall?.copyWith(
+                          color: scheme.onPrimaryContainer,
+                          fontWeight: FontWeight.w600)),
+                  const SizedBox(height: LayoutTokens.actionGap),
                   LinearProgressIndicator(
                     value: progress,
-                    borderRadius: BorderRadius.circular(6),
+                    semanticsLabel: '学习总进度',
+                    color: scheme.onPrimaryContainer,
+                    backgroundColor:
+                        scheme.onPrimaryContainer.withValues(alpha: 0.12),
+                    borderRadius:
+                        BorderRadius.circular(LayoutTokens.compactGap),
                     minHeight: 8,
                   ),
-                  const SizedBox(height: 8),
-                  Text('已完成 $done / $total 个任务'
-                      '${subTotal > 0 ? ' · 子任务 $subDone / $subTotal' : ''}',
-                      style: theme.textTheme.bodySmall
-                          ?.copyWith(color: scheme.onSurfaceVariant)),
+                  const SizedBox(height: LayoutTokens.relatedGap),
+                  Text('已完成 $done / $total 个任务',
+                      style: theme.textTheme.bodyMedium
+                          ?.copyWith(color: scheme.onPrimaryContainer)),
+                  if (subTotal > 0) ...[
+                    const SizedBox(height: LayoutTokens.compactGap),
+                    Text('子任务 $subDone / $subTotal',
+                        style: theme.textTheme.bodySmall
+                            ?.copyWith(color: scheme.onPrimaryContainer)),
+                  ],
                 ],
               ),
             ),
-            const SizedBox(height: 20),
-            Text('今日任务', style: theme.textTheme.titleMedium),
-            const SizedBox(height: 10),
+            const SizedBox(height: LayoutTokens.sectionGap),
+            Semantics(
+              header: true,
+              child: Text('学习任务', style: theme.textTheme.titleMedium),
+            ),
+            const SizedBox(height: LayoutTokens.relatedGap),
             if (repo.items.isEmpty)
               EmptyState(
                 icon: Icons.auto_stories_outlined,
@@ -90,6 +112,7 @@ class StudyPage extends StatelessWidget {
             else
               for (final task in repo.items)
                 _TaskCard(
+                  key: ValueKey(task.id),
                   task: task,
                   onChanged: repo.save,
                   onEdit: () => _editTask(context, repo, task),
@@ -146,6 +169,7 @@ class StudyPage extends StatelessWidget {
 
 class _TaskCard extends StatelessWidget {
   const _TaskCard({
+    super.key,
     required this.task,
     required this.onChanged,
     required this.onEdit,
@@ -161,87 +185,107 @@ class _TaskCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final doneStyle = theme.textTheme.bodyLarge?.copyWith(
-      decoration: TextDecoration.lineThrough,
-      color: scheme.onSurfaceVariant,
-    );
+    TextStyle? titleStyle(TextStyle? base, bool done) => base?.copyWith(
+          decoration: done ? TextDecoration.lineThrough : TextDecoration.none,
+          color: done ? scheme.onSurfaceVariant : scheme.onSurface,
+        );
     return Card(
       elevation: 0,
       color: scheme.surfaceContainerLow,
-      margin: const EdgeInsets.only(bottom: 10),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+      margin: const EdgeInsets.only(bottom: LayoutTokens.relatedGap),
+      shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(LayoutTokens.cardRadius)),
+      clipBehavior: Clip.antiAlias,
       child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 6),
+        padding: const EdgeInsets.all(LayoutTokens.cardInset),
         child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            ListTile(
-              leading: Checkbox(
-                value: task.done,
-                onChanged: (v) {
-                  task.done = v ?? false;
-                  onChanged();
-                },
-              ),
-              title: Text(task.title, style: task.done ? doneStyle : null),
-              subtitle: _meta(theme),
-              trailing: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  IconButton(
-                    onPressed: onEdit,
-                    icon: const Icon(Icons.edit_outlined, size: 19),
-                    tooltip: '编辑',
-                  ),
-                  IconButton(
-                    onPressed: onDelete,
-                    icon: const Icon(Icons.delete_outline, size: 19),
-                    tooltip: '删除',
-                  ),
-                ],
-              ),
+            CheckboxListTile(
+              contentPadding: EdgeInsets.zero,
+              controlAffinity: ListTileControlAffinity.leading,
+              value: task.done,
+              onChanged: (v) {
+                task.done = v ?? false;
+                onChanged();
+              },
+              title: Text(task.title,
+                  style: titleStyle(
+                      theme.textTheme.titleMedium
+                          ?.copyWith(fontWeight: FontWeight.w600),
+                      task.done)),
             ),
-            for (final sub in task.subtasks)
-              ListTile(
-                dense: true,
-                contentPadding: const EdgeInsets.only(left: 56, right: 16),
-                leading: Checkbox(
+            if (task.done || task.due != null || task.repeatLabel != null) ...[
+              const SizedBox(height: LayoutTokens.compactGap),
+              _meta(theme),
+            ],
+            const SizedBox(height: LayoutTokens.compactGap),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                IconButton(
+                  onPressed: onEdit,
+                  icon: const Icon(Icons.edit_outlined),
+                  tooltip: '编辑',
+                ),
+                IconButton(
+                  onPressed: onDelete,
+                  icon: const Icon(Icons.delete_outline),
+                  tooltip: '删除',
+                ),
+              ],
+            ),
+            if (task.subtasks.isNotEmpty) ...[
+              const SizedBox(height: LayoutTokens.relatedGap),
+              const Divider(height: 1),
+              const SizedBox(height: LayoutTokens.relatedGap),
+              Text(
+                '子任务 ${task.subtasks.where((sub) => sub.done).length} / ${task.subtasks.length}',
+                style: theme.textTheme.bodySmall
+                    ?.copyWith(color: scheme.onSurfaceVariant),
+              ),
+              for (final sub in task.subtasks)
+                CheckboxListTile(
+                  contentPadding: EdgeInsets.zero,
+                  controlAffinity: ListTileControlAffinity.leading,
                   value: sub.done,
                   onChanged: (v) {
                     sub.done = v ?? false;
                     onChanged();
                   },
+                  title: Text(sub.title,
+                      style: titleStyle(theme.textTheme.bodyMedium, sub.done)),
                 ),
-                title: Text(sub.title,
-                    style: sub.done ? doneStyle : theme.textTheme.bodyMedium),
-              ),
+            ],
           ],
         ),
       ),
     );
   }
 
-  Widget? _meta(ThemeData theme) {
-    final parts = <String>[];
-    if (task.due != null) {
-      parts.add('截止 ${task.due!.month}月${task.due!.day}日');
-    }
-    if (task.repeatLabel != null) parts.add(task.repeatLabel!);
-    if (parts.isEmpty && !task.overdue) return null;
-    return Row(
+  Widget _meta(ThemeData theme) {
+    final scheme = theme.colorScheme;
+    final style =
+        theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant);
+    return Wrap(
+      spacing: LayoutTokens.relatedGap,
+      runSpacing: LayoutTokens.compactGap,
+      crossAxisAlignment: WrapCrossAlignment.center,
       children: [
-        if (task.overdue)
-          Padding(
-            padding: const EdgeInsets.only(right: 6),
-            child: Chip(
-              label: const Text('已逾期'),
-              visualDensity: VisualDensity.compact,
-              backgroundColor: theme.colorScheme.errorContainer,
-              labelStyle: TextStyle(
-                  color: theme.colorScheme.onErrorContainer, fontSize: 11),
-              side: BorderSide.none,
-            ),
+        if (task.done)
+          Text('已完成',
+              style:
+                  theme.textTheme.labelMedium?.copyWith(color: scheme.primary))
+        else if (task.overdue)
+          Chip(
+            label: const Text('已逾期'),
+            backgroundColor: scheme.errorContainer,
+            labelStyle: theme.textTheme.labelMedium
+                ?.copyWith(color: scheme.onErrorContainer),
+            side: BorderSide.none,
           ),
-        if (parts.isNotEmpty) Text(parts.join(' · ')),
+        if (task.due != null) Text('截止 ${fmtDate(task.due!)}', style: style),
+        if (task.repeatLabel != null) Text(task.repeatLabel!, style: style),
       ],
     );
   }
