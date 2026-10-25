@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../motion/motion.dart';
+import '../theme/design_tokens.dart';
 
 /// Small building blocks for the design center and module pages.
 /// no stock Material list tiles / radio buttons.
@@ -13,22 +14,37 @@ class SectionTitle extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final heading = Semantics(
+      header: true,
+      child: Text(text,
+          style: theme.textTheme.titleMedium?.copyWith(
+              fontWeight: FontWeight.w600, color: theme.colorScheme.onSurface)),
+    );
     return Padding(
-      padding: const EdgeInsets.fromLTRB(4, 26, 4, 10),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(
-              text,
-              style: theme.textTheme.titleMedium?.copyWith(
-                fontWeight: FontWeight.w600,
-                color: theme.colorScheme.onSurface,
-              ),
-            ),
-          ),
-          if (trailing != null) trailing!,
-        ],
-      ),
+      padding: const EdgeInsets.only(
+          top: LayoutTokens.sectionGap, bottom: LayoutTokens.relatedGap),
+      child: LayoutBuilder(builder: (context, constraints) {
+        if (trailing == null) return heading;
+        final enlarged = MediaQuery.textScalerOf(context)
+                .scale(theme.textTheme.titleMedium?.fontSize ?? 16) >
+            24;
+        if (constraints.maxWidth < LayoutTokens.headingInlineMinWidth ||
+            enlarged) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              heading,
+              const SizedBox(height: LayoutTokens.compactGap),
+              trailing!,
+            ],
+          );
+        }
+        return Row(children: [
+          Expanded(child: heading),
+          const SizedBox(width: LayoutTokens.relatedGap),
+          trailing!,
+        ]);
+      }),
     );
   }
 }

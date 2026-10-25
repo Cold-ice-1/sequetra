@@ -1,17 +1,53 @@
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 
 import '../theme/theme_settings.dart';
 
 enum GlassProgramState { idle, loading, ready, failed }
+
+// Surfaces register, unregister and detect backend failures during builds and
+// disposal. Update values immediately, but notify sibling widgets after the
+// current build/layout/unmount pass. These notifiers are shared by all surfaces.
+mixin _FrameSafeNotifications on ChangeNotifier {
+  bool _notificationQueued = false;
+  bool _disposed = false;
+
+  @override
+  void notifyListeners() {
+    if (_disposed) return;
+    if (SchedulerBinding.instance.schedulerPhase !=
+        SchedulerPhase.persistentCallbacks) {
+      super.notifyListeners();
+      return;
+    }
+    if (_notificationQueued) return;
+    _notificationQueued = true;
+    SchedulerBinding.instance.addPostFrameCallback((_) {
+      _notificationQueued = false;
+      if (!_disposed) super.notifyListeners();
+    });
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
+  }
+}
+
+class _GlassProgramNotifier extends ValueNotifier<GlassProgramState>
+    with _FrameSafeNotifications {
+  _GlassProgramNotifier() : super(GlassProgramState.idle);
+}
 
 /// Observable glass-rendering diagnostics. The previous implementation
 /// fell back to plain blur *silently* when the shader program failed to
 /// load, which made a broken Ultra level indistinguishable from a
 /// working one. Every state transition is now recorded here and shown in
 /// the theme center's performance section and the tour log.
-class GlassDiagnostics extends ChangeNotifier {
+class GlassDiagnostics extends ChangeNotifier with _FrameSafeNotifications {
   GlassDiagnostics._();
   static final GlassDiagnostics instance = GlassDiagnostics._();
 
@@ -35,8 +71,7 @@ class GlassDiagnostics extends ChangeNotifier {
 /// flags left already-mounted surfaces stuck on the fallback forever.
 class GlassProgram {
   static ui.FragmentProgram? program;
-  static final ValueNotifier<GlassProgramState> state =
-      ValueNotifier(GlassProgramState.idle);
+  static final ValueNotifier<GlassProgramState> state = _GlassProgramNotifier();
   static int ultraSurfaces = 0;
 
   /// Set when the program loaded but *using* it threw (e.g. an engine

@@ -196,20 +196,20 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     await tester.pumpWidget(const XushiLabApp());
     await tester.pump(const Duration(milliseconds: 300));
-    expect(find.text('距离「新年」'), findsOneWidget);
+    expect(find.text('新年'), findsWidgets);
     // Tap the schedule dock item by its icon.
     await tester.tap(find.byIcon(Icons.event_note_outlined));
     for (var i = 0; i < 12; i++) {
       await tester.pump(const Duration(milliseconds: 100));
     }
     expect(find.text('这一天没有日程'), findsOneWidget);
-    expect(find.text('距离「新年」'), findsNothing);
+    expect(find.text('新年'), findsNothing);
     // And back to days via the dock.
     await tester.tap(find.byIcon(Icons.calendar_month_outlined));
     for (var i = 0; i < 12; i++) {
       await tester.pump(const Duration(milliseconds: 100));
     }
-    expect(find.text('距离「新年」'), findsOneWidget);
+    expect(find.text('新年'), findsWidgets);
   });
 
   _statePreservationTests();

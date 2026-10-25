@@ -4,6 +4,7 @@ import '../motion/motion.dart';
 import '../perf/frame_stats.dart';
 import '../shell.dart' show xushiDockItems;
 import '../theme/scheme_factory.dart';
+import '../theme/design_tokens.dart';
 import '../theme/theme_settings.dart';
 import '../theme/theme_store.dart';
 import '../ui/controls.dart';
@@ -11,6 +12,7 @@ import '../ui/liquid_glass.dart';
 import '../ui/navigation_dock.dart';
 import 'days_page.dart';
 import 'focus_page.dart';
+import 'page_widgets.dart';
 import 'schedule_page.dart';
 import 'study_page.dart';
 
@@ -49,45 +51,54 @@ class ThemeCenterPage extends StatelessWidget {
           animation: store,
           builder: (context, _) {
             final brightness = _brightness(context);
-            return ListView(
-              padding: const EdgeInsets.fromLTRB(20, 6, 20, 48),
+            return ModulePage(
               children: [
-                Row(
+                // Keep the preview and this finite set of settings mounted
+                // while scrolling, rather than resetting them off screen.
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    IconButton(
-                      onPressed: onBack,
-                      icon: const Icon(Icons.arrow_back_ios_new, size: 19),
-                      tooltip: '返回',
+                    Row(
+                      children: [
+                        IconButton(
+                          onPressed: onBack,
+                          icon: const Icon(Icons.arrow_back_ios_new, size: 19),
+                          tooltip: '返回',
+                        ),
+                        Text('设置', style: theme.textTheme.titleMedium),
+                      ],
                     ),
-                    Text('设置', style: theme.textTheme.titleMedium),
+                    const SizedBox(height: 6),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 4),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Semantics(
+                              header: true,
+                              child: Text('主题设计',
+                                  style: theme.textTheme.headlineMedium)),
+                          const SizedBox(height: 6),
+                          Text('颜色、材质与布局，随你喜欢。',
+                              style: theme.textTheme.bodyMedium
+                                  ?.copyWith(color: scheme.onSurfaceVariant)),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 20),
+                    _LivePreview(store: store),
+                    _modeSection(context, brightness),
+                    _pureBlackSection(context, brightness),
+                    _accentSection(context, brightness),
+                    _styleSection(context, brightness),
+                    _navSection(context),
+                    _tabAnimSection(context),
+                    _glassSection(context),
+                    _fontSection(context),
+                    _textScaleSection(context),
+                    _perfSection(context),
                   ],
                 ),
-                const SizedBox(height: 6),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 4),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('主题设计', style: theme.textTheme.headlineMedium),
-                      const SizedBox(height: 6),
-                      Text('颜色、材质与布局，随你喜欢。',
-                          style: theme.textTheme.bodyMedium
-                              ?.copyWith(color: scheme.onSurfaceVariant)),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 20),
-                _LivePreview(store: store),
-                _modeSection(context, brightness),
-                _pureBlackSection(context, brightness),
-                _accentSection(context, brightness),
-                _styleSection(context, brightness),
-                _navSection(context),
-                _tabAnimSection(context),
-                _glassSection(context),
-                _fontSection(context),
-                _textScaleSection(context),
-                _perfSection(context),
               ],
             );
           },
@@ -233,12 +244,13 @@ class ThemeCenterPage extends StatelessWidget {
                     ],
                   ),
                   const SizedBox(height: 12),
-                  Row(
+                  Wrap(
+                    spacing: LayoutTokens.relatedGap,
+                    runSpacing: LayoutTokens.relatedGap,
+                    crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
                       _SchemeChip(label: '浅色主色', color: lightScheme.primary),
-                      const SizedBox(width: 10),
                       _SchemeChip(label: '深色主色', color: darkScheme.primary),
-                      const Spacer(),
                       Text(
                         s.seedColor == null
                             ? '当前：跟随系统'
@@ -333,17 +345,25 @@ class ThemeCenterPage extends StatelessWidget {
               child: Padding(
                 padding:
                     const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-                child: Row(
+                child: Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: LayoutTokens.relatedGap,
+                  runSpacing: LayoutTokens.compactGap,
                   children: [
-                    Expanded(
-                      child: Text('配色风格', style: theme.textTheme.bodyLarge),
+                    Text('配色风格', style: theme.textTheme.bodyLarge),
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(s.colorStyle.label,
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                                color: theme.colorScheme.onSurfaceVariant)),
+                        const SizedBox(width: 4),
+                        Icon(Icons.unfold_more,
+                            size: 18,
+                            color: theme.colorScheme.onSurfaceVariant),
+                      ],
                     ),
-                    Text(s.colorStyle.label,
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                            color: theme.colorScheme.onSurfaceVariant)),
-                    const SizedBox(width: 4),
-                    Icon(Icons.unfold_more,
-                        size: 18, color: theme.colorScheme.onSurfaceVariant),
                   ],
                 ),
               ),
@@ -507,54 +527,63 @@ class ThemeCenterPage extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const SectionTitle('文字缩放'),
-        SettingRow(
-          title: '自定义文字大小',
-          subtitle: '关闭时跟随系统字体大小',
-          trailing: XushiToggle(
-            value: s.textScaleEnabled,
-            onChanged: (v) => store.update(s.copyWith(textScaleEnabled: v)),
-          ),
-        ),
-        Opacity(
-          opacity: s.textScaleEnabled ? 1 : 0.4,
-          child: IgnorePointer(
-            ignoring: !s.textScaleEnabled,
+        _GroupCard(children: [
+          Padding(
+            padding: const EdgeInsets.all(LayoutTokens.cardInset),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Slider(
-                        value: s.textScale,
-                        min: 0.8,
-                        max: 1.4,
-                        divisions: 12,
-                        onChanged: (v) =>
-                            store.update(s.copyWith(textScale: v)),
-                      ),
-                    ),
-                    SizedBox(
-                      width: 44,
-                      child: Text('${s.textScale.toStringAsFixed(2)}×',
-                          style: theme.textTheme.labelLarge),
-                    ),
-                  ],
+                SettingRow(
+                  title: '自定义文字大小',
+                  subtitle: '关闭时跟随系统字体大小',
+                  trailing: XushiToggle(
+                    value: s.textScaleEnabled,
+                    onChanged: (v) =>
+                        store.update(s.copyWith(textScaleEnabled: v)),
+                  ),
                 ),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 4),
-                  child: Text(
-                    '序时，让每一天都有秩序。',
-                    style: theme.textTheme.bodyLarge?.copyWith(
-                      fontSize: (theme.textTheme.bodyLarge?.fontSize ?? 16) *
-                          (s.textScaleEnabled ? s.textScale : 1.0),
+                Opacity(
+                  opacity: s.textScaleEnabled ? 1 : 0.4,
+                  child: IgnorePointer(
+                    ignoring: !s.textScaleEnabled,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Slider(
+                                value: s.textScale,
+                                min: 0.8,
+                                max: 1.4,
+                                divisions: 12,
+                                onChanged: (v) =>
+                                    store.update(s.copyWith(textScale: v)),
+                              ),
+                            ),
+                            Text('${s.textScale.toStringAsFixed(2)}×',
+                                style: theme.textTheme.labelLarge),
+                          ],
+                        ),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 4),
+                          child: Text(
+                            '序时，让每一天都有秩序。',
+                            style: theme.textTheme.bodyLarge?.copyWith(
+                              fontSize:
+                                  (theme.textTheme.bodyLarge?.fontSize ?? 16) *
+                                      (s.textScaleEnabled ? s.textScale : 1.0),
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ),
               ],
             ),
           ),
-        ),
+        ]),
       ],
     );
   }
@@ -587,7 +616,8 @@ class ThemeCenterPage extends StatelessWidget {
                     '${ms(f.avgBuildMs)} / ${ms(f.p95BuildMs)}'),
                 _PerfRow('光栅耗时 平均 / P95',
                     '${ms(f.avgRasterMs)} / ${ms(f.p95RasterMs)}'),
-                _PerfRow('单帧总耗时 P95 / P99', '${ms(f.p95TotalMs)} / ${ms(f.p99TotalMs)}'),
+                _PerfRow('单帧总耗时 P95 / P99',
+                    '${ms(f.p95TotalMs)} / ${ms(f.p99TotalMs)}'),
                 _PerfRow('最差单帧总耗时', ms(f.worstTotalMs)),
                 _PerfRow('超 16.7ms 帧预算占比（60Hz）',
                     '${f.overBudget60.toStringAsFixed(1)}%'),
@@ -626,9 +656,12 @@ class _PerfRow extends StatelessWidget {
     final theme = Theme.of(context);
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 5),
-      child: Row(
+      child: Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        spacing: LayoutTokens.relatedGap,
+        runSpacing: LayoutTokens.compactGap,
         children: [
-          Expanded(child: Text(label, style: theme.textTheme.bodyMedium)),
+          Text(label, style: theme.textTheme.bodyMedium),
           Text(value,
               style: theme.textTheme.bodyMedium
                   ?.copyWith(fontWeight: FontWeight.w600)),
@@ -677,73 +710,84 @@ class _LivePreviewState extends State<_LivePreview> {
                 borderRadius: BorderRadius.circular(22),
                 child: ColoredBox(
                   color: scheme.surface,
-                  child: SizedBox(
-                    height: 380,
-                    child: Column(
-                      children: [
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(14, 10, 14, 2),
-                          child: Row(
-                            children: [
-                              Container(
-                                width: 6,
-                                height: 6,
-                                decoration: BoxDecoration(
-                                  shape: BoxShape.circle,
-                                  color: scheme.primaryContainer,
+                  child: LayoutBuilder(
+                      builder: (context, constraints) => SizedBox(
+                            height: 380,
+                            child: Column(
+                              children: [
+                                Padding(
+                                  padding:
+                                      const EdgeInsets.fromLTRB(14, 10, 14, 2),
+                                  child: Wrap(
+                                    spacing: LayoutTokens.compactGap,
+                                    runSpacing: LayoutTokens.compactGap,
+                                    crossAxisAlignment:
+                                        WrapCrossAlignment.center,
+                                    children: [
+                                      Container(
+                                        width: 6,
+                                        height: 6,
+                                        decoration: BoxDecoration(
+                                          shape: BoxShape.circle,
+                                          color: scheme.primaryContainer,
+                                        ),
+                                      ),
+                                      Text('序时',
+                                          style: theme.textTheme.titleSmall
+                                              ?.copyWith(
+                                                  fontWeight: FontWeight.w600)),
+                                      Text('SEQUETRA',
+                                          style: theme.textTheme.labelSmall
+                                              ?.copyWith(
+                                                  color:
+                                                      scheme.onSurfaceVariant)),
+                                      Icon(Icons.tune_outlined,
+                                          size: 17,
+                                          color: scheme.onSurfaceVariant),
+                                    ],
+                                  ),
                                 ),
-                              ),
-                              const SizedBox(width: 7),
-                              Text('序时',
-                                  style: theme.textTheme.titleSmall
-                                      ?.copyWith(fontWeight: FontWeight.w600)),
-                              const SizedBox(width: 7),
-                              Text('SEQUETRA',
-                                  style: theme.textTheme.labelSmall?.copyWith(
-                                      color: scheme.onSurfaceVariant)),
-                              const Spacer(),
-                              Icon(Icons.tune_outlined,
-                                  size: 17, color: scheme.onSurfaceVariant),
-                            ],
-                          ),
-                        ),
-                        Expanded(
-                          child: ClipRect(
-                            child: OverflowBox(
-                              alignment: Alignment.topCenter,
-                              minWidth: 360,
-                              maxWidth: 360,
-                              minHeight: 640,
-                              maxHeight: 640,
-                              child: Transform.scale(
-                                scale: 300 / 360,
-                                alignment: Alignment.topCenter,
-                                child: SizedBox(
-                                  width: 360,
-                                  height: 640,
-                                  child: IgnorePointer(child: pages[_tab]),
+                                Expanded(
+                                  child: ClipRect(
+                                    child: OverflowBox(
+                                      alignment: Alignment.topCenter,
+                                      minWidth: 360,
+                                      maxWidth: 360,
+                                      minHeight: 640,
+                                      maxHeight: 640,
+                                      child: Transform.scale(
+                                        scale: constraints.maxWidth / 360,
+                                        alignment: Alignment.topCenter,
+                                        child: SizedBox(
+                                          width: 360,
+                                          height: 640,
+                                          child:
+                                              IgnorePointer(child: pages[_tab]),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
                                 ),
-                              ),
+                                Padding(
+                                  padding: settings.navStyle ==
+                                          XushiNavStyle.floating
+                                      ? const EdgeInsets.fromLTRB(12, 4, 12, 10)
+                                      : EdgeInsets.zero,
+                                  child: NavigationDock(
+                                    items: xushiDockItems,
+                                    selectedIndex: _tab,
+                                    onSelect: (i) => setState(() => _tab = i),
+                                    glassLevel: settings.glassLevel,
+                                    floating: settings.navStyle ==
+                                        XushiNavStyle.floating,
+                                    height: 40 +
+                                        MediaQuery.textScalerOf(context)
+                                            .scale(14),
+                                  ),
+                                ),
+                              ],
                             ),
-                          ),
-                        ),
-                        Padding(
-                          padding: settings.navStyle == XushiNavStyle.floating
-                              ? const EdgeInsets.fromLTRB(12, 4, 12, 10)
-                              : EdgeInsets.zero,
-                          child: NavigationDock(
-                            items: xushiDockItems,
-                            selectedIndex: _tab,
-                            onSelect: (i) => setState(() => _tab = i),
-                            glassLevel: settings.glassLevel,
-                            floating:
-                                settings.navStyle == XushiNavStyle.floating,
-                            height: 52,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
+                          )),
                 ),
               ),
             ),
@@ -849,13 +893,19 @@ class _DockThumb extends StatelessWidget {
             ? const EdgeInsets.fromLTRB(10, 0, 10, 8)
             : EdgeInsets.zero,
         child: IgnorePointer(
-          child: NavigationDock(
-            items: xushiDockItems,
-            selectedIndex: 0,
-            onSelect: (_) {},
-            glassLevel: glass,
-            floating: floating,
-            height: 34,
+          child: FittedBox(
+            fit: BoxFit.contain,
+            child: SizedBox(
+              width: 300,
+              child: NavigationDock(
+                items: xushiDockItems,
+                selectedIndex: 0,
+                onSelect: (_) {},
+                glassLevel: glass,
+                floating: floating,
+                height: 40 + MediaQuery.textScalerOf(context).scale(14),
+              ),
+            ),
           ),
         ),
       ),
@@ -976,29 +1026,35 @@ class _ColorDot extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    return GestureDetector(
-      onTap: onTap,
-      onLongPress: onLongPress,
-      child: Container(
-        width: 46,
-        height: 46,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          color: color,
-          gradient: color == null
-              ? LinearGradient(colors: [scheme.primary, scheme.tertiary])
-              : null,
-          border: Border.all(
-            color: selected ? scheme.primary : scheme.outlineVariant,
-            width: selected ? 2.2 : 0.8,
+    return Semantics(
+      label: label,
+      button: true,
+      selected: selected,
+      child: GestureDetector(
+        onTap: onTap,
+        onLongPress: onLongPress,
+        child: Container(
+          width: 46,
+          height: 46,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: color,
+            gradient: color == null
+                ? LinearGradient(colors: [scheme.primary, scheme.tertiary])
+                : null,
+            border: Border.all(
+              color: selected ? scheme.primary : scheme.outlineVariant,
+              width: selected ? 2.2 : 0.8,
+            ),
           ),
+          child: color == null
+              ? Icon(Icons.wallpaper_outlined,
+                  size: 20, color: scheme.onPrimary)
+              : (selected
+                  ? const Icon(Icons.check, size: 19, color: Colors.white)
+                  : null),
+          // label kept for accessibility / future caption use
         ),
-        child: color == null
-            ? Icon(Icons.wallpaper_outlined, size: 20, color: scheme.onPrimary)
-            : (selected
-                ? const Icon(Icons.check, size: 19, color: Colors.white)
-                : null),
-        // label kept for accessibility / future caption use
       ),
     );
   }
@@ -1037,11 +1093,10 @@ class _GroupCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: scheme.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(24),
-      ),
+    return Material(
+      color: scheme.surfaceContainerLow,
+      borderRadius: BorderRadius.circular(LayoutTokens.cardRadius),
+      clipBehavior: Clip.antiAlias,
       child: Column(mainAxisSize: MainAxisSize.min, children: children),
     );
   }
@@ -1071,41 +1126,51 @@ class _OptionRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    return Opacity(
-      opacity: enabled ? 1 : 0.45,
-      child: InkWell(
-        onTap: enabled ? onTap : null,
-        borderRadius: BorderRadius.circular(24),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(14, 9, 16, 9),
-          child: Column(
-            children: [
-              Row(
+    return MergeSemantics(
+      child: Semantics(
+        button: true,
+        selected: selected,
+        enabled: enabled,
+        child: Opacity(
+          opacity: enabled ? 1 : 0.45,
+          child: InkWell(
+            onTap: enabled ? onTap : null,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                  horizontal: LayoutTokens.cardInset,
+                  vertical: LayoutTokens.compactGap),
+              child: Column(
                 children: [
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(9),
-                    child: SizedBox(
-                      width: 56,
-                      height: 40,
-                      child: FittedBox(
-                        fit: BoxFit.cover,
-                        child: SizedBox(width: 84, height: 64, child: thumb),
-                      ),
-                    ),
+                  Row(
+                    children: [
+                      ExcludeSemantics(
+                          child: ClipRRect(
+                        borderRadius: BorderRadius.circular(9),
+                        child: SizedBox(
+                          width: 56,
+                          height: 40,
+                          child: FittedBox(
+                            fit: BoxFit.cover,
+                            child:
+                                SizedBox(width: 84, height: 64, child: thumb),
+                          ),
+                        ),
+                      )),
+                      const SizedBox(width: LayoutTokens.relatedGap),
+                      Expanded(
+                          child: Text(label, style: theme.textTheme.bodyLarge)),
+                      if (selected)
+                        Icon(Icons.check, size: 21, color: scheme.primary),
+                    ],
                   ),
-                  const SizedBox(width: 14),
-                  Expanded(
-                      child: Text(label, style: theme.textTheme.bodyLarge)),
-                  if (selected)
-                    Icon(Icons.check, size: 21, color: scheme.primary),
+                  if (!last)
+                    Padding(
+                      padding: const EdgeInsets.only(left: 70, top: 9),
+                      child: Hairline(),
+                    ),
                 ],
               ),
-              if (!last)
-                Padding(
-                  padding: const EdgeInsets.only(left: 70, top: 9),
-                  child: Hairline(),
-                ),
-            ],
+            ),
           ),
         ),
       ),
