@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../data/models.dart';
 import '../data/repos.dart';
 import '../data/services.dart';
+import '../theme/design_tokens.dart';
 import 'page_widgets.dart';
 
 /// Schedule with real events: a two-week day strip + the selected
@@ -20,96 +21,60 @@ class _SchedulePageState extends State<SchedulePage> {
   @override
   Widget build(BuildContext context) {
     final repo = Services.of(context).schedule;
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
     final today = DateTime.now();
-    final events = repo.forDay(_day);
     return AnimatedBuilder(
       animation: repo,
-      builder: (context, _) => ModulePage(
-        children: [
-          PageHeading(
-            eyebrow: 'SCHEDULE · 日程',
-            title: '日程',
-            description: '${_day.year}年${_day.month}月${_day.day}日 · '
-                '${['周一', '周二', '周三', '周四', '周五', '周六', '周日'][_day.weekday - 1]}',
-            action: IconButton.filledTonal(
-              onPressed: () => _edit(context, repo, null),
-              icon: const Icon(Icons.add),
-              tooltip: '新建日程',
-            ),
-          ),
-          const SizedBox(height: 16),
-          SizedBox(
-            height: 64,
-            child: ListView.builder(
-              scrollDirection: Axis.horizontal,
-              itemCount: 14,
-              itemBuilder: (context, i) {
-                final d = DateTime(today.year, today.month, today.day - 3 + i);
-                final selected = d.year == _day.year &&
-                    d.month == _day.month &&
-                    d.day == _day.day;
-                final isToday = d.year == today.year &&
-                    d.month == today.month &&
-                    d.day == today.day;
-                return Padding(
-                  padding: const EdgeInsets.only(right: 8),
-                  child: ChoiceChip(
-                    label: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text('${d.day}',
-                            style: const TextStyle(
-                                fontWeight: FontWeight.w600)),
-                        Text(isToday ? '今天' : '周${'一二三四五六日'[d.weekday - 1]}',
-                            style: const TextStyle(fontSize: 10)),
-                      ],
-                    ),
-                    selected: selected,
-                    onSelected: (_) => setState(() => _day = d),
-                  ),
-                );
-              },
-            ),
-          ),
-          const SizedBox(height: 14),
-          if (events.isEmpty)
-            EmptyState(
-              icon: Icons.event_note_outlined,
-              title: '这一天没有日程',
-              hint: '给这一天添加课程、会议或安排。',
-              actionLabel: '新建日程',
-              onAction: () => _edit(context, repo, null),
-            )
-          else
-            for (final event in events)
-              Card(
-                elevation: 0,
-                color: scheme.surfaceContainerLow,
-                margin: const EdgeInsets.only(bottom: 10),
-                shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(18)),
-                child: ListTile(
-                  onTap: () => _edit(context, repo, event),
-                  leading: CircleAvatar(
-                    backgroundColor: scheme.primaryContainer,
-                    child: Icon(Icons.event_outlined,
-                        size: 19, color: scheme.onPrimaryContainer),
-                  ),
-                  title: Text(event.title),
-                  subtitle: Text(event.note == null
-                      ? event.timeLabel
-                      : '${event.timeLabel} · ${event.note}'),
-                  trailing: IconButton(
-                    onPressed: () => repo.remove(event.id),
-                    icon: const Icon(Icons.delete_outline, size: 20),
-                    tooltip: '删除',
-                  ),
-                ),
+      builder: (context, _) {
+        // Re-read on repository notifications, including deletion without an
+        // editor result or a change of the selected day.
+        final events = repo.forDay(_day);
+        return ModulePage(
+          children: [
+            PageHeading(
+              eyebrow: 'SCHEDULE · 日程',
+              title: '日程',
+              description: '${_day.year}年${_day.month}月${_day.day}日 · '
+                  '${[
+                '周一',
+                '周二',
+                '周三',
+                '周四',
+                '周五',
+                '周六',
+                '周日'
+              ][_day.weekday - 1]}',
+              action: IconButton.filledTonal(
+                onPressed: () => _edit(context, repo, null),
+                icon: const Icon(Icons.add),
+                tooltip: '新建日程',
               ),
-        ],
-      ),
+            ),
+            const SizedBox(height: LayoutTokens.actionGap),
+            _DateStrip(
+              today: today,
+              day: _day,
+              onSelected: (day) => setState(() => _day = day),
+            ),
+            const SizedBox(height: LayoutTokens.sectionGap),
+            if (events.isEmpty)
+              EmptyState(
+                icon: Icons.event_note_outlined,
+                title: '这一天没有日程',
+                hint: '给这一天添加课程、会议或安排。',
+                actionLabel: '新建日程',
+                onAction: () => _edit(context, repo, null),
+              )
+            else
+              for (final event in events)
+                _EventCard(
+                  key: ValueKey(event.id),
+                  event: event,
+                  onEdit: () => _edit(context, repo, event),
+                  onDelete: () => repo.remove(event.id),
+                ),
+          ],
+        );
+      },
     );
   }
 
@@ -132,6 +97,147 @@ class _SchedulePageState extends State<SchedulePage> {
       await repo.save();
     }
     if (mounted) setState(() => _day = result.date);
+  }
+}
+
+class _DateStrip extends StatelessWidget {
+  const _DateStrip({
+    required this.today,
+    required this.day,
+    required this.onSelected,
+  });
+
+  final DateTime today;
+  final DateTime day;
+  final ValueChanged<DateTime> onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    // Fourteen lightweight chips can size their scroll surface naturally;
+    // a fixed-height viewport clips the labels at larger text scales.
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(
+        children: [
+          for (var i = 0; i < 14; i++)
+            Builder(builder: (context) {
+              final date = DateTime(today.year, today.month, today.day - 3 + i);
+              final selected = DateUtils.isSameDay(date, day);
+              final isToday = DateUtils.isSameDay(date, today);
+              final weekday = '周${'一二三四五六日'[date.weekday - 1]}';
+              return Padding(
+                padding: const EdgeInsets.only(right: LayoutTokens.compactGap),
+                child: ChoiceChip(
+                  key: ValueKey(date),
+                  showCheckmark: false,
+                  selectedColor: scheme.primaryContainer,
+                  backgroundColor: scheme.surfaceContainerLow,
+                  side: BorderSide.none,
+                  shape: RoundedRectangleBorder(
+                      borderRadius:
+                          BorderRadius.circular(LayoutTokens.cardRadius)),
+                  labelPadding: const EdgeInsets.symmetric(
+                    horizontal: LayoutTokens.relatedGap,
+                    vertical: LayoutTokens.compactGap,
+                  ),
+                  label: Semantics(
+                    label: '${fmtDate(date)}，$weekday${isToday ? '，今天' : ''}',
+                    excludeSemantics: true,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text('${date.day}',
+                            style: theme.textTheme.titleMedium?.copyWith(
+                              fontWeight: FontWeight.w600,
+                              color: selected
+                                  ? scheme.onPrimaryContainer
+                                  : scheme.onSurface,
+                            )),
+                        const SizedBox(height: LayoutTokens.compactGap),
+                        Text(isToday ? '今天' : weekday,
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              color: selected
+                                  ? scheme.onPrimaryContainer
+                                  : scheme.onSurfaceVariant,
+                            )),
+                      ],
+                    ),
+                  ),
+                  selected: selected,
+                  onSelected: (_) => onSelected(date),
+                ),
+              );
+            }),
+        ],
+      ),
+    );
+  }
+}
+
+class _EventCard extends StatelessWidget {
+  const _EventCard({
+    super.key,
+    required this.event,
+    required this.onEdit,
+    required this.onDelete,
+  });
+
+  final ScheduleEvent event;
+  final VoidCallback onEdit;
+  final VoidCallback onDelete;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return Card(
+      elevation: 0,
+      color: scheme.surfaceContainerLow,
+      margin: const EdgeInsets.only(bottom: LayoutTokens.relatedGap),
+      shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(LayoutTokens.cardRadius)),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onEdit,
+        child: Padding(
+          padding: const EdgeInsets.all(LayoutTokens.cardInset),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: Text(event.timeLabel,
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          color: scheme.primary,
+                          fontWeight: FontWeight.w600,
+                        )),
+                  ),
+                  IconButton(
+                    onPressed: onDelete,
+                    icon: const Icon(Icons.delete_outline),
+                    tooltip: '删除',
+                  ),
+                ],
+              ),
+              const SizedBox(height: LayoutTokens.compactGap),
+              Text(event.title,
+                  style: theme.textTheme.titleMedium
+                      ?.copyWith(fontWeight: FontWeight.w600)),
+              if (event.note != null && event.note!.isNotEmpty) ...[
+                const SizedBox(height: LayoutTokens.compactGap),
+                Text(event.note!,
+                    style: theme.textTheme.bodyMedium
+                        ?.copyWith(color: scheme.onSurfaceVariant)),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
   }
 }
 
