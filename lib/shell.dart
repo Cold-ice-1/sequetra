@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'data/models.dart';
 import 'data/services.dart';
+import 'theme/design_tokens.dart';
 import 'theme/theme_settings.dart';
 import 'theme/theme_store.dart';
 import 'pages/days_page.dart';
@@ -146,11 +147,19 @@ class _ShellPageState extends State<ShellPage> with TickerProviderStateMixin {
                   ),
                 ),
               ),
-              SnapSheet(
-                key: _sheetKey,
-                detents: const [0.55, 0.92],
-                onClosed: () => setState(() => _sheetOpen = false),
-                builder: (context, scroll) => _SheetQuickAdd(scroll: scroll, onSaved: () => _sheetKey.currentState?.close()),
+              Padding(
+                padding: EdgeInsets.only(
+                    bottom: MediaQuery.viewInsetsOf(context).bottom),
+                child: SnapSheet(
+                  key: _sheetKey,
+                  detents: const [0.55, 0.92],
+                  onClosed: () => setState(() => _sheetOpen = false),
+                  builder: (context, scroll) => _SheetQuickAdd(
+                    scroll: scroll,
+                    onSaved: () => _sheetKey.currentState?.close(),
+                    onCancel: () => _sheetKey.currentState?.close(),
+                  ),
+                ),
               ),
             ],
           ],
@@ -176,14 +185,21 @@ class _BrandBar extends StatelessWidget {
           children: [
             const BrandMark(size: 26),
             const SizedBox(width: 9),
-            Text('序时',
-                style: theme.textTheme.titleMedium
-                    ?.copyWith(fontWeight: FontWeight.w600)),
-            const SizedBox(width: 10),
-            Text('SEQUETRA',
-                style: theme.textTheme.labelSmall
-                    ?.copyWith(color: scheme.onSurfaceVariant)),
-            const Spacer(),
+            Expanded(
+              child: Wrap(
+                spacing: 10,
+                runSpacing: LayoutTokens.compactGap,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Text('序时',
+                      style: theme.textTheme.titleMedium
+                          ?.copyWith(fontWeight: FontWeight.w600)),
+                  Text('SEQUETRA',
+                      style: theme.textTheme.labelSmall
+                          ?.copyWith(color: scheme.onSurfaceVariant)),
+                ],
+              ),
+            ),
             IconButton(
               onPressed: onSettings,
               icon: const Icon(Icons.tune_outlined),
@@ -199,9 +215,14 @@ class _BrandBar extends StatelessWidget {
 /// Quick-add sheet content: a real new-task form writing into the
 /// study repository (the physical sheet arbitrates its scrolling).
 class _SheetQuickAdd extends StatefulWidget {
-  const _SheetQuickAdd({required this.scroll, required this.onSaved});
+  const _SheetQuickAdd({
+    required this.scroll,
+    required this.onSaved,
+    required this.onCancel,
+  });
   final ScrollController scroll;
   final VoidCallback onSaved;
+  final VoidCallback onCancel;
 
   @override
   State<_SheetQuickAdd> createState() => _SheetQuickAddState();
@@ -210,97 +231,276 @@ class _SheetQuickAdd extends StatefulWidget {
 class _SheetQuickAddState extends State<_SheetQuickAdd> {
   final TextEditingController _title = TextEditingController();
   final TextEditingController _sub = TextEditingController();
+  final _titleFocus = FocusNode();
+  final _titleKey = GlobalKey();
+  final _errorKey = GlobalKey();
   DateTime? _due;
+  bool _nameMissing = false;
+  bool _saving = false;
+  bool _saveFailed = false;
 
   @override
   void dispose() {
     _title.dispose();
     _sub.dispose();
+    _titleFocus.dispose();
     super.dispose();
   }
 
+  void _reveal(GlobalKey key) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || key.currentContext == null) return;
+      Scrollable.ensureVisible(
+        key.currentContext!,
+        alignment: 0.1,
+        duration: const Duration(milliseconds: 200),
+        curve: Curves.easeOutCubic,
+      );
+    });
+  }
+
   Future<void> _save() async {
+    if (_saving) return;
     final title = _title.text.trim();
-    if (title.isEmpty) return;
+    if (title.isEmpty) {
+      setState(() => _nameMissing = true);
+      _titleFocus.requestFocus();
+      _reveal(_titleKey);
+      return;
+    }
     final study = Services.of(context).study;
-    await study.add(StudyTask(
+    final task = StudyTask(
       title: title,
       due: _due,
       subtasks: [
         if (_sub.text.trim().isNotEmpty) SubTask(title: _sub.text.trim()),
       ],
-    ));
-    widget.onSaved();
+    );
+    setState(() {
+      _saving = true;
+      _saveFailed = false;
+    });
+    try {
+      await study.add(task);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _saving = false;
+        _saveFailed = true;
+      });
+      _reveal(_errorKey);
+      return;
+    }
+    // Keep saving latched through the close animation. A dismissed form must
+    // never close a new sheet when its pending write eventually completes.
+    if (mounted) widget.onSaved();
+  }
+
+  Future<void> _pickDue() async {
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _due ?? DateTime.now(),
+      firstDate: DateTime(2020),
+      lastDate: DateTime(2100),
+    );
+    if (mounted && picked != null) setState(() => _due = picked);
+  }
+
+  Widget _section(String title, List<Widget> children) {
+    final theme = Theme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Semantics(
+          header: true,
+          child: Text(title, style: theme.textTheme.titleSmall),
+        ),
+        const SizedBox(height: LayoutTokens.relatedGap),
+        Material(
+          color: theme.colorScheme.surfaceContainerLow,
+          borderRadius: BorderRadius.circular(LayoutTokens.cardRadius),
+          clipBehavior: Clip.antiAlias,
+          child: Column(children: children),
+        ),
+      ],
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    return ListView(
-      controller: widget.scroll,
-      physics: const NeverScrollableScrollPhysics(),
-      padding: const EdgeInsets.fromLTRB(24, 6, 24, 32),
-      children: [
-        Text('新建学习任务', style: theme.textTheme.titleLarge),
-        const SizedBox(height: 6),
-        Text('保存后立即写入学习计划，重启应用也不会丢失。',
-            style: theme.textTheme.bodySmall
-                ?.copyWith(color: scheme.onSurfaceVariant)),
-        const SizedBox(height: 20),
-        Text('任务名称', style: theme.textTheme.labelLarge),
-        const SizedBox(height: 8),
-        TextField(
-          controller: _title,
-          autofocus: true,
-          decoration: const InputDecoration(
-            hintText: '例如：完成每日练习',
-            border: OutlineInputBorder(),
+    return Material(
+      color: scheme.surface,
+      child: LayoutBuilder(builder: (context, constraints) {
+        final inset = constraints.maxWidth >
+                LayoutTokens.pageContentMaxWidth + 2 * LayoutTokens.pageInset
+            ? (constraints.maxWidth - LayoutTokens.pageContentMaxWidth) / 2
+            : LayoutTokens.pageInset;
+        return ListView(
+          controller: widget.scroll,
+          physics: const NeverScrollableScrollPhysics(),
+          padding: EdgeInsets.fromLTRB(
+            inset,
+            LayoutTokens.compactGap,
+            inset,
+            LayoutTokens.pageBottomInset + MediaQuery.paddingOf(context).bottom,
           ),
-        ),
-        const SizedBox(height: 16),
-        Text('第一个子任务（选填）', style: theme.textTheme.labelLarge),
-        const SizedBox(height: 8),
-        TextField(
-          controller: _sub,
-          decoration: const InputDecoration(
-            hintText: '例如：先复习昨天的错题',
-            border: OutlineInputBorder(),
-          ),
-        ),
-        const SizedBox(height: 8),
-        ListTile(
-          contentPadding: EdgeInsets.zero,
-          leading: const Icon(Icons.event_outlined),
-          title: const Text('截止日期'),
-          subtitle: Text(_due == null ? '未设置' : fmtDate(_due!)),
-          trailing: const Icon(Icons.chevron_right),
-          onTap: () async {
-            final picked = await showDatePicker(
-              context: context,
-              initialDate: _due ?? DateTime.now(),
-              firstDate: DateTime(2020),
-              lastDate: DateTime(2100),
-            );
-            if (picked != null) setState(() => _due = picked);
-          },
-        ),
-        const SizedBox(height: 16),
-        FilledButton(
-          onPressed: _save,
-          style: FilledButton.styleFrom(
-            minimumSize: const Size.fromHeight(50),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(16),
+          children: [
+            // A finite form stays mounted so validation can reveal any field;
+            // the existing SnapSheet still owns all drag/scroll arbitration.
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Semantics(
+                  header: true,
+                  child: Text('新建学习任务', style: theme.textTheme.titleLarge),
+                ),
+                const SizedBox(height: LayoutTokens.compactGap),
+                Text('把学习目标拆成今天能完成的一小步。',
+                    style: theme.textTheme.bodyMedium
+                        ?.copyWith(color: scheme.onSurfaceVariant)),
+                const SizedBox(height: LayoutTokens.sectionGap),
+                _section('任务信息', [
+                  Padding(
+                    padding: const EdgeInsets.all(LayoutTokens.cardInset),
+                    child: Column(
+                      children: [
+                        TextField(
+                          key: _titleKey,
+                          controller: _title,
+                          focusNode: _titleFocus,
+                          autofocus: true,
+                          readOnly: _saving,
+                          onChanged: (value) {
+                            if (_nameMissing && value.trim().isNotEmpty) {
+                              setState(() => _nameMissing = false);
+                            }
+                          },
+                          decoration: InputDecoration(
+                            labelText: '任务名称',
+                            hintText: '例如：完成每日练习',
+                            errorText: _nameMissing ? '请输入任务名称' : null,
+                            border: const OutlineInputBorder(),
+                          ),
+                        ),
+                        const SizedBox(height: LayoutTokens.relatedGap),
+                        TextField(
+                          controller: _sub,
+                          readOnly: _saving,
+                          decoration: const InputDecoration(
+                            labelText: '子任务（选填）',
+                            hintText: '例如：先复习昨天的错题',
+                            border: OutlineInputBorder(),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ]),
+                const SizedBox(height: LayoutTokens.sectionGap),
+                _section('截止日期', [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: MergeSemantics(
+                          child: Semantics(
+                            label: '截止日期',
+                            button: true,
+                            enabled: !_saving,
+                            child: InkWell(
+                              onTap: _saving ? null : _pickDue,
+                              child: Padding(
+                                padding: const EdgeInsets.all(
+                                    LayoutTokens.cardInset),
+                                child: Row(
+                                  children: [
+                                    Icon(Icons.event_outlined,
+                                        color: scheme.primary),
+                                    const SizedBox(
+                                        width: LayoutTokens.relatedGap),
+                                    Expanded(
+                                      child: Text(
+                                          _due == null ? '未设置' : fmtDate(_due!),
+                                          style: theme.textTheme.bodyLarge),
+                                    ),
+                                    if (_due == null) ...[
+                                      const SizedBox(
+                                          width: LayoutTokens.relatedGap),
+                                      Icon(Icons.chevron_right,
+                                          color: scheme.onSurfaceVariant),
+                                    ],
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                      if (_due != null)
+                        Padding(
+                          padding: const EdgeInsets.only(
+                              right: LayoutTokens.compactGap),
+                          child: IconButton(
+                            onPressed: _saving
+                                ? null
+                                : () => setState(() => _due = null),
+                            icon: const Icon(Icons.clear),
+                            tooltip: '清除截止日期',
+                          ),
+                        ),
+                    ],
+                  ),
+                ]),
+                const SizedBox(height: LayoutTokens.sectionGap),
+                if (_saveFailed) ...[
+                  Semantics(
+                    key: _errorKey,
+                    liveRegion: true,
+                    child: Text('保存失败，请重试。',
+                        style: theme.textTheme.bodyMedium
+                            ?.copyWith(color: scheme.error)),
+                  ),
+                  const SizedBox(height: LayoutTokens.relatedGap),
+                ],
+                LayoutBuilder(builder: (context, constraints) {
+                  final save = FilledButton(
+                    onPressed: _saving ? null : _save,
+                    style: FilledButton.styleFrom(
+                        minimumSize:
+                            const Size(0, LayoutTokens.controlMinHeight)),
+                    child: Text(_saving ? '保存中…' : '保存任务'),
+                  );
+                  final cancel = TextButton(
+                    onPressed: _saving ? null : widget.onCancel,
+                    style: TextButton.styleFrom(
+                        minimumSize:
+                            const Size(0, LayoutTokens.controlMinHeight)),
+                    child: const Text('取消'),
+                  );
+                  if (constraints.maxWidth <
+                          LayoutTokens.headingInlineMinWidth ||
+                      MediaQuery.textScalerOf(context).scale(14) > 24) {
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        save,
+                        const SizedBox(height: LayoutTokens.relatedGap),
+                        cancel,
+                      ],
+                    );
+                  }
+                  return Row(children: [
+                    Expanded(child: cancel),
+                    const SizedBox(width: LayoutTokens.relatedGap),
+                    Expanded(child: save),
+                  ]);
+                }),
+              ],
             ),
-          ),
-          child: const Text('保存任务'),
-        ),
-        const SizedBox(height: 24),
-        Text('继续上滑：Sheet 会先长到最高停靠点，再把剩余位移交给这份表单滚动；下滑时先收回滚动，再缩短 Sheet。',
-            style: theme.textTheme.bodySmall
-                ?.copyWith(color: scheme.onSurfaceVariant)),
-      ],
+          ],
+        );
+      }),
     );
   }
 }
