@@ -1,22 +1,35 @@
 # Codex 开发进度
 
-更新时间：2026-10-26。当前任务：**五阶段视觉重构；阶段一保留设备验收阻断，阶段二已完成共用弹层/页面布局、四模块主要卡片、主题中心基础布局，以及重要日、学习任务、日程编辑表单。** 最新用户允许遇到设备/KVM/网络限制时转向可独立完成的任务，不豁免任一阶段最终验收；不能将代码、构建或 Widget 测试当作真机/视觉通过。每轮有限范围完成、提交推送、记录后主动停止，不读取或猜测额度。
+更新时间：2026-10-26。当前任务：**五阶段视觉重构；阶段一保留设备验收阻断，阶段二已完成共用弹层/页面布局、四模块主要卡片、主题中心基础布局、三个编辑表单及学习任务快捷新增表单的代码与 Widget 回归。** 最新用户允许遇到设备/KVM/网络限制时转向可独立完成的任务，不豁免任一阶段最终验收；不能将代码、构建或 Widget 测试当作真机/视觉通过。每轮有限范围完成、提交推送、记录后主动停止，不读取或猜测额度。
 
 ## 五阶段状态与本轮起点
 
 | 阶段 | 状态 | 下一项验收 |
 | --- | --- | --- |
 | 1 启动图标 | 代码、Release 构建、DEX/JNI 和 APK 图标资源 PASS；整体未完成 | Android 启动器普通/主题图标与系统遮罩真实截图 |
-| 2 四模块与主题中心 UI | IN_PROGRESS：基础布局、主要卡片及三个编辑表单通过回归；视觉待验收 | 下一模块为学习任务快捷新增表单；目标/详情视图及设备验收仍待完成 |
+| 2 四模块与主题中心 UI | IN_PROGRESS：基础布局、主要卡片、三个编辑表单及快捷新增通过回归；视觉待验收 | 下一模块为学习目标编辑 Dialog；详情视图及设备验收仍待完成 |
 | 3 Dock、手势与动画 | NOT_STARTED | 触点/跟手/可中断动画与真实交互录屏 |
 | 4 Liquid Glass | NOT_STARTED | 真实渲染环境中的折射截图、位置变化录屏及回退验证 |
 | 5 性能、全局回归与 Beta | NOT_STARTED | 实测性能、Release/JNI、数据与真机体验；用户反馈前不得宣布正式完成 |
 
-- 本轮 Fetch 全部远程分支与 PR head refs；main 仍为 `bac8a5883acac65852b35dc58c3c38f8890c842c`，beta-candidate / PR #20 head 仍为 `d36dbd36e3d7c910efa37b1afa9c991007e4a56b`。上一轮学习表单分支 HEAD 为 `4f8e67feaa1c95b357e9bbadd67cb955a523594c`；没有额外上游变更需重复集成。
-- 当前源分支：`codex/visual-stage2-schedule-editor`；拟议 Draft PR 目标：`codex/visual-stage2-study-editor`。直接继承上述 HEAD，main 及前序分支均为祖先；代码提交 **`b891c27c4207cb81c3b16719afae8e62baf0eb32`**。后续文档提交保存本进度，最终 HEAD 与推送核对见任务报告；未改 main、前序分支或其他 PR。
+- 本轮 Fetch 全部远程分支与 PR head refs；main 仍为 `bac8a5883acac65852b35dc58c3c38f8890c842c`，beta-candidate / PR #20 head 仍为 `d36dbd36e3d7c910efa37b1afa9c991007e4a56b`。上一轮日程编辑分支 HEAD 为 `9b102aab7420e82e947d276c7cdd4f66e3d71e18`，没有额外上游变更需重复集成。
+- 当前源分支：`codex/visual-stage2-quick-add`；拟议 Draft PR 目标：`codex/visual-stage2-schedule-editor`。直接继承上述 HEAD，main 及前序分支均为祖先；代码提交 **`833e29cd304f538c872a21de8be8d03579fdb201`**。后续文档提交保存本进度，最终 HEAD 与推送核对见任务报告；未改 main、前序分支或其他 PR。
 - 当前工具无 GitHub PR/Actions/Artifact API 连接，未重试已知 CONNECT 403；Git refs 不能确认 PR 开放状态或 CI 结果。没有本轮 SHA 的 CI、APK 或 Android 运行证据；外部连接应先按 head/base 查询，再复用或创建 Draft PR。
 
-## 本轮唯一模块：日程编辑表单分组与日期时间操作（代码/Widget 回归完成）
+## 本轮唯一模块：学习任务快捷新增表单（代码/Widget 回归完成）
+
+- 真实 ShellPage 基线确认：320×568、280px 模拟键盘下，旧 Sheet 仍位于 y=304–568，低于键盘顶部 y=288；延迟写入期间连续点击产生两次真实平台模拟写入；写入返回 false 时异常未在表单内处理。旧日期 ListTile 还触发“有色 DecoratedBox 遮住 Material ink”框架断言。新测试另定位 2× 字号时入口品牌栏横向溢出 49px，没有将这些 Widget 证据冒充 Android 实测。
+- `lib/shell.dart`：快捷新增按任务信息/截止日期分组，复用 Design Tokens，提供任务名校验聚焦、可独立清除的日期、明确取消和自适应操作区。使用局部 Material 承载控件，Sheet 外侧避让键盘，保留原 SnapSheet 控制器、停靠点及拖动/滚动算法；有限表单保持挂载，错误可滚动定位。
+- 保存前同步锁定并快照任务，阻止快速重复提交；写入异常或 false 导致的仓库失败显示通用错误，保留输入并允许重试，不输出原始异常或用户数据。成功锁持续到关闭动画；异步返回检查 mounted，已销毁表单的旧写入不能关闭后来打开的新表单。控制器/FocusNode 正常销毁，日期范围、trim、可选子任务和 JSON/Key 不变。
+- 必要的入口适配仅将 `_BrandBar` 两段文字放入受约束 Wrap：窄屏大字可换行，保留真实系统文字缩放、Logo 和设置按钮。没有修改 Dock、Sheet 手势算法、数据仓库或其他业务模块。
+- `test/quick_add_test.dart` 新增 **10/10 PASS**：空名纠正、取消不落盘/重开重置、日期取消/选择/清除及字段重读、false/异常失败保留原存储并重试、延迟写入双击防重、旧表单待写入时关闭重开不误关新表单、320×568/280px 键盘下 1×/2× 字号实际指针拖动可达、品牌缩放与设置命中边界、浅/深/纯黑主题继承。使用真实 Services/仓库/SharedPreferences 缓存及平台边界模拟磁盘，未直接调用生产回调、屏蔽异常或跳过测试。
+- 既有 sheet、dock、study_page、repos、repos_persistence、app 测试 **44/44 PASS**；共 **54 项不同测试通过**。品牌栏修改后额外重跑其中 dock/app **13/13 PASS**，不重复计数。最终 `flutter analyze --no-pub`：**No issues found**。独立只读复查无阻塞，差异空白、新增文本隐私模式及仓库本地身份检查通过。
+- 本轮文件仅 `lib/shell.dart`、`test/quick_add_test.dart`、本进度。证据保存在忽略目录 `check_out/quick-add/`：`baseline.log`、`baseline-keyboard.log`、`shell-2x-diagnostic.log`、`final-tests.log`、`existing-regressions.log`、`shell-regressions-final.log`、`analyze-final.log`。未改依赖、Android、CI、Release 或版本。
+- **未运行 Android 模拟器/真机，未产生真实 UI 截图、录屏、性能数据或本轮 APK。** 真实键盘过渡、触摸/TalkBack 和视觉仍待验收；没有重复受阻的软件引导。现存阶段一 APK 不含阶段二 UI；启动器验收与既有番茄钟跨进程多键结算风险继续保留，阶段二及最终 Beta 未完成。
+- 保存按钮触发后，既有返回/拖动关闭仍可关闭表单，已提交写入可能继续完成；本轮只保证不误关新表单，不声称可取消底层写入。真实设备体验与异步失败时关闭后的反馈仍需后续验收。
+- 下一轮从本分支最终 HEAD 继续，先 Fetch 防重复，仅处理阶段二**学习目标编辑 Dialog**一个小模块，核对 `lib/pages/study_page.dart` 的目标保存/取消与窄屏大字号行为；之后继续详情及设备验收。当前线性继承无合并冲突；未来修改 shell 或进度时须保留本轮保存防重、键盘适配及既有 P0 修复，不覆盖未合并分支。
+
+## 前轮模块：日程编辑表单分组与日期时间操作（代码/Widget 回归完成）
 
 - 修改前真实页面基线 **2/2 PASS**：新建/编辑表单在 320×568、2× 文字、280px 模拟键盘下控件与保存可达；实际时间选择器输入相同/更早结束时间后，保存禁用且原 JSON 不变，改为较晚时间可保存。没有复现旧布局溢出或失效的时间校验，不宣称修复不存在的缺陷。
 - `lib/pages/schedule_page.dart`：仅 `_EventEditorState` 改动，按“日程信息 / 日期与时间”分组，复用卡片圆角、间距和按钮高度 Tokens。日期/时间条目分层显示标签与值，提供合并按钮语义；结束时间清除按钮独立命中并命名。备注支持 2–4 行输入，保存仍 trim，空白备注仍写 null。
