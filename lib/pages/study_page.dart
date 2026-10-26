@@ -304,134 +304,274 @@ class _TaskEditor extends StatefulWidget {
 class _TaskEditorState extends State<_TaskEditor> {
   late final TextEditingController _title =
       TextEditingController(text: widget.task.title);
+  final _titleFocus = FocusNode();
+  final _titleKey = GlobalKey();
+  bool _nameMissing = false;
   late DateTime? _due = widget.task.due;
   late String? _repeat = widget.task.repeatLabel;
-  late final List<TextEditingController> _subs = [
-    for (final s in widget.task.subtasks)
-      TextEditingController(text: s.title),
+  // Detached drafts keep completion attached to its own row through removals.
+  // Cancelling the sheet must not mutate the repository's SubTask objects.
+  late final List<SubTask> _subs = [
+    for (final sub in widget.task.subtasks)
+      SubTask(title: sub.title, done: sub.done),
   ];
 
   @override
   void dispose() {
     _title.dispose();
-    for (final c in _subs) {
-      c.dispose();
-    }
+    _titleFocus.dispose();
     super.dispose();
   }
+
+  void _save() {
+    final title = _title.text.trim();
+    if (title.isEmpty) {
+      setState(() => _nameMissing = true);
+      _titleFocus.requestFocus();
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        Scrollable.ensureVisible(
+          _titleKey.currentContext!,
+          alignment: 0.1,
+          duration: const Duration(milliseconds: 200),
+          curve: Curves.easeOutCubic,
+        );
+      });
+      return;
+    }
+    Navigator.pop(
+      context,
+      StudyTask(
+        title: title,
+        due: _due,
+        repeatLabel: _repeat,
+        subtasks: [
+          for (final sub in _subs)
+            if (sub.title.trim().isNotEmpty)
+              SubTask(title: sub.title.trim(), done: sub.done),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _pickDue() async {
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _due ?? DateTime.now(),
+      firstDate: DateTime(2020),
+      lastDate: DateTime(2100),
+    );
+    if (mounted && picked != null) setState(() => _due = picked);
+  }
+
+  Widget _section(String title, List<Widget> children) {
+    final theme = Theme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Semantics(
+          header: true,
+          child: Text(title, style: theme.textTheme.titleSmall),
+        ),
+        const SizedBox(height: LayoutTokens.relatedGap),
+        Material(
+          color: theme.colorScheme.surfaceContainerLow,
+          borderRadius: BorderRadius.circular(LayoutTokens.cardRadius),
+          clipBehavior: Clip.antiAlias,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: children,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _subtaskRow(SubTask sub, int number) => Padding(
+        key: ObjectKey(sub),
+        padding: const EdgeInsets.all(LayoutTokens.cardInset),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              // The field owns its controller. Its stable parent key keeps
+              // text/focus with this draft and disposes removed rows safely.
+              child: TextFormField(
+                initialValue: sub.title,
+                onChanged: (value) => sub.title = value,
+                decoration: InputDecoration(
+                  labelText: '子任务 $number',
+                  helperText: sub.done ? '已完成' : null,
+                  border: const OutlineInputBorder(),
+                ),
+              ),
+            ),
+            const SizedBox(width: LayoutTokens.compactGap),
+            IconButton(
+              onPressed: () => setState(() => _subs.remove(sub)),
+              icon: const Icon(Icons.remove_circle_outline),
+              tooltip: '删除子任务 $number',
+            ),
+          ],
+        ),
+      );
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('编辑任务', style: theme.textTheme.titleLarge),
-        const SizedBox(height: 16),
-        TextField(
-          controller: _title,
-          autofocus: true,
-          decoration: const InputDecoration(
-            labelText: '任务名称',
-            border: OutlineInputBorder(),
-          ),
+        Semantics(
+          header: true,
+          child: Text('编辑任务', style: theme.textTheme.titleLarge),
         ),
-        const SizedBox(height: 12),
-        ListTile(
-          contentPadding: EdgeInsets.zero,
-          leading: const Icon(Icons.event_outlined),
-          title: const Text('截止日期'),
-          subtitle: Text(_due == null ? '未设置' : fmtDate(_due!)),
-          trailing: _due == null
-              ? const Icon(Icons.chevron_right)
-              : IconButton(
-                  onPressed: () => setState(() => _due = null),
-                  icon: const Icon(Icons.clear),
-                ),
-          onTap: () async {
-            final picked = await showDatePicker(
-              context: context,
-              initialDate: _due ?? DateTime.now(),
-              firstDate: DateTime(2020),
-              lastDate: DateTime(2100),
-            );
-            if (picked != null) setState(() => _due = picked);
-          },
-        ),
-        const SizedBox(height: 4),
-        Wrap(
-          spacing: 8,
-          children: [
-            for (final r in [null, '每天', '每周'])
-              ChoiceChip(
-                label: Text(r ?? '不重复'),
-                selected: _repeat == r,
-                onSelected: (_) => setState(() => _repeat = r),
-              ),
-          ],
-        ),
-        const SizedBox(height: 14),
-        Text('子任务', style: theme.textTheme.titleSmall),
-        const SizedBox(height: 8),
-        for (var i = 0; i < _subs.length; i++)
+        const SizedBox(height: LayoutTokens.compactGap),
+        Text('安排截止日期，把目标拆成具体步骤。',
+            style: theme.textTheme.bodyMedium
+                ?.copyWith(color: scheme.onSurfaceVariant)),
+        const SizedBox(height: LayoutTokens.sectionGap),
+        _section('任务信息', [
           Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: Row(
-              children: [
-                Expanded(
-                  child: TextField(
-                    controller: _subs[i],
-                    decoration: InputDecoration(
-                      hintText: '子任务 ${i + 1}',
-                      border: const OutlineInputBorder(),
-                      isDense: true,
+            padding: const EdgeInsets.all(LayoutTokens.cardInset),
+            child: TextField(
+              key: _titleKey,
+              controller: _title,
+              focusNode: _titleFocus,
+              autofocus: true,
+              onChanged: (value) {
+                if (_nameMissing && value.trim().isNotEmpty) {
+                  setState(() => _nameMissing = false);
+                }
+              },
+              decoration: InputDecoration(
+                labelText: '任务名称',
+                errorText: _nameMissing ? '请输入任务名称' : null,
+                border: const OutlineInputBorder(),
+              ),
+            ),
+          ),
+          Divider(height: 1, color: scheme.outlineVariant),
+          Row(
+            children: [
+              Expanded(
+                child: MergeSemantics(
+                  child: Semantics(
+                    button: true,
+                    child: InkWell(
+                      onTap: _pickDue,
+                      child: Padding(
+                        padding: const EdgeInsets.all(LayoutTokens.cardInset),
+                        child: Row(
+                          children: [
+                            Icon(Icons.event_outlined, color: scheme.primary),
+                            const SizedBox(width: LayoutTokens.relatedGap),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text('截止日期',
+                                      style: theme.textTheme.titleSmall),
+                                  const SizedBox(
+                                      height: LayoutTokens.compactGap),
+                                  Text(_due == null ? '未设置' : fmtDate(_due!),
+                                      style: theme.textTheme.bodyLarge),
+                                ],
+                              ),
+                            ),
+                            if (_due == null) ...[
+                              const SizedBox(width: LayoutTokens.relatedGap),
+                              Icon(Icons.chevron_right,
+                                  color: scheme.onSurfaceVariant),
+                            ],
+                          ],
+                        ),
+                      ),
                     ),
                   ),
                 ),
-                IconButton(
-                  onPressed: () => setState(() {
-                    _subs.removeAt(i).dispose();
-                  }),
-                  icon: const Icon(Icons.remove_circle_outline),
+              ),
+              if (_due != null)
+                Padding(
+                  padding:
+                      const EdgeInsets.only(right: LayoutTokens.compactGap),
+                  child: IconButton(
+                    onPressed: () => setState(() => _due = null),
+                    icon: const Icon(Icons.clear),
+                    tooltip: '清除截止日期',
+                  ),
                 ),
+            ],
+          ),
+        ]),
+        const SizedBox(height: LayoutTokens.sectionGap),
+        _section('重复规则', [
+          Padding(
+            padding: const EdgeInsets.all(LayoutTokens.cardInset),
+            child: Wrap(
+              spacing: LayoutTokens.relatedGap,
+              runSpacing: LayoutTokens.compactGap,
+              children: [
+                for (final repeat in [null, '每天', '每周'])
+                  ChoiceChip(
+                    label: Text(repeat ?? '不重复'),
+                    selected: _repeat == repeat,
+                    showCheckmark: false,
+                    onSelected: (_) => setState(() => _repeat = repeat),
+                  ),
               ],
             ),
           ),
-        TextButton.icon(
-          onPressed: () =>
-              setState(() => _subs.add(TextEditingController())),
-          icon: const Icon(Icons.add, size: 18),
-          label: const Text('添加子任务'),
-        ),
-        const SizedBox(height: 14),
-        FilledButton(
-          onPressed: () {
-            final title = _title.text.trim();
-            if (title.isEmpty) return;
-            Navigator.pop(
-              context,
-              StudyTask(
-                title: title,
-                due: _due,
-                repeatLabel: _repeat,
-                subtasks: [
-                  for (var i = 0; i < _subs.length; i++)
-                    if (_subs[i].text.trim().isNotEmpty)
-                      SubTask(
-                        title: _subs[i].text.trim(),
-                        done: i < widget.task.subtasks.length
-                            ? widget.task.subtasks[i].done
-                            : false,
-                      ),
-                ],
-              ),
+        ]),
+        const SizedBox(height: LayoutTokens.sectionGap),
+        _section('子任务', [
+          if (_subs.isEmpty)
+            Padding(
+              padding: const EdgeInsets.all(LayoutTokens.cardInset),
+              child: Text('添加具体步骤，逐项完成。',
+                  style: theme.textTheme.bodyMedium
+                      ?.copyWith(color: scheme.onSurfaceVariant)),
+            ),
+          for (var i = 0; i < _subs.length; i++) _subtaskRow(_subs[i], i + 1),
+          TextButton.icon(
+            onPressed: () => setState(() => _subs.add(SubTask(title: ''))),
+            icon: const Icon(Icons.add, size: 18),
+            label: const Text('添加子任务'),
+          ),
+        ]),
+        const SizedBox(height: LayoutTokens.sectionGap),
+        LayoutBuilder(builder: (context, constraints) {
+          final save = FilledButton(
+            onPressed: _save,
+            style: FilledButton.styleFrom(
+                minimumSize: const Size(0, LayoutTokens.controlMinHeight)),
+            child: const Text('保存'),
+          );
+          final cancel = TextButton(
+            onPressed: () => Navigator.pop(context),
+            style: TextButton.styleFrom(
+                minimumSize: const Size(0, LayoutTokens.controlMinHeight)),
+            child: const Text('取消'),
+          );
+          if (constraints.maxWidth < LayoutTokens.headingInlineMinWidth ||
+              MediaQuery.textScalerOf(context).scale(14) > 24) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                save,
+                const SizedBox(height: LayoutTokens.relatedGap),
+                cancel,
+              ],
             );
-          },
-          style:
-              FilledButton.styleFrom(minimumSize: const Size.fromHeight(50)),
-          child: const Text('保存'),
-        ),
+          }
+          return Row(children: [
+            Expanded(child: cancel),
+            const SizedBox(width: LayoutTokens.relatedGap),
+            Expanded(child: save),
+          ]);
+        }),
       ],
     );
   }
