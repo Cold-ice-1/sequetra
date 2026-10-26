@@ -1,22 +1,34 @@
 # Codex 开发进度
 
-更新时间：2026-10-26。当前任务：**五阶段视觉重构；阶段一保留设备验收阻断，阶段二已完成共用弹层/页面布局、四模块主要卡片、主题中心基础布局、重要日及学习任务编辑表单。** 最新用户允许遇到设备/KVM/网络限制时转向可独立完成的任务，不豁免任一阶段最终验收；不能将代码、构建或 Widget 测试当作真机/视觉通过。每轮有限范围完成、提交推送、记录后主动停止，不读取或猜测额度。
+更新时间：2026-10-26。当前任务：**五阶段视觉重构；阶段一保留设备验收阻断，阶段二已完成共用弹层/页面布局、四模块主要卡片、主题中心基础布局，以及重要日、学习任务、日程编辑表单。** 最新用户允许遇到设备/KVM/网络限制时转向可独立完成的任务，不豁免任一阶段最终验收；不能将代码、构建或 Widget 测试当作真机/视觉通过。每轮有限范围完成、提交推送、记录后主动停止，不读取或猜测额度。
 
 ## 五阶段状态与本轮起点
 
 | 阶段 | 状态 | 下一项验收 |
 | --- | --- | --- |
 | 1 启动图标 | 代码、Release 构建、DEX/JNI 和 APK 图标资源 PASS；整体未完成 | Android 启动器普通/主题图标与系统遮罩真实截图 |
-| 2 四模块与主题中心 UI | IN_PROGRESS：基础分组/布局、主要卡片及重要日/学习编辑表单通过回归；视觉待验收 | 下一模块为日程编辑表单；快捷新增、目标/详情视图及设备验收仍待完成 |
+| 2 四模块与主题中心 UI | IN_PROGRESS：基础布局、主要卡片及三个编辑表单通过回归；视觉待验收 | 下一模块为学习任务快捷新增表单；目标/详情视图及设备验收仍待完成 |
 | 3 Dock、手势与动画 | NOT_STARTED | 触点/跟手/可中断动画与真实交互录屏 |
 | 4 Liquid Glass | NOT_STARTED | 真实渲染环境中的折射截图、位置变化录屏及回退验证 |
 | 5 性能、全局回归与 Beta | NOT_STARTED | 实测性能、Release/JNI、数据与真机体验；用户反馈前不得宣布正式完成 |
 
-- 本轮正常 Fetch 全部远程分支与 PR head refs；main 仍为 `bac8a5883acac65852b35dc58c3c38f8890c842c`，beta-candidate / PR #20 head 仍为 `d36dbd36e3d7c910efa37b1afa9c991007e4a56b`。上一轮重要日表单分支 HEAD 为 `622663b0aa1ce58025cc2d35b0f3f9163aa278aa`；没有额外上游变更需重复集成。
-- 当前源分支：`codex/visual-stage2-study-editor`；拟议 Draft PR 目标：`codex/visual-stage2-days-editor`。直接继承上述 HEAD，main 及前序分支均为祖先；代码提交 **`6042543599fe636e0e688df2611f4363104917b9`**。后续文档提交保存本进度，最终 HEAD 与推送核对见任务报告；未改 main、前序分支或其他 PR。
-- 当前工具无 GitHub PR/Actions/Artifact API 连接，没有重试已知 CONNECT 403；Git refs 不能确认 PR 开放状态或 CI 结果。没有本轮 SHA 的 CI、APK 或 Android 运行证据；外部连接应先按 head/base 查询，再复用或创建 Draft PR。
+- 本轮 Fetch 全部远程分支与 PR head refs；main 仍为 `bac8a5883acac65852b35dc58c3c38f8890c842c`，beta-candidate / PR #20 head 仍为 `d36dbd36e3d7c910efa37b1afa9c991007e4a56b`。上一轮学习表单分支 HEAD 为 `4f8e67feaa1c95b357e9bbadd67cb955a523594c`；没有额外上游变更需重复集成。
+- 当前源分支：`codex/visual-stage2-schedule-editor`；拟议 Draft PR 目标：`codex/visual-stage2-study-editor`。直接继承上述 HEAD，main 及前序分支均为祖先；代码提交 **`b891c27c4207cb81c3b16719afae8e62baf0eb32`**。后续文档提交保存本进度，最终 HEAD 与推送核对见任务报告；未改 main、前序分支或其他 PR。
+- 当前工具无 GitHub PR/Actions/Artifact API 连接，未重试已知 CONNECT 403；Git refs 不能确认 PR 开放状态或 CI 结果。没有本轮 SHA 的 CI、APK 或 Android 运行证据；外部连接应先按 head/base 查询，再复用或创建 Draft PR。
 
-## 本轮唯一模块：学习任务编辑表单与子任务状态保留（代码/Widget 回归完成）
+## 本轮唯一模块：日程编辑表单分组与日期时间操作（代码/Widget 回归完成）
+
+- 修改前真实页面基线 **2/2 PASS**：新建/编辑表单在 320×568、2× 文字、280px 模拟键盘下控件与保存可达；实际时间选择器输入相同/更早结束时间后，保存禁用且原 JSON 不变，改为较晚时间可保存。没有复现旧布局溢出或失效的时间校验，不宣称修复不存在的缺陷。
+- `lib/pages/schedule_page.dart`：仅 `_EventEditorState` 改动，按“日程信息 / 日期与时间”分组，复用卡片圆角、间距和按钮高度 Tokens。日期/时间条目分层显示标签与值，提供合并按钮语义；结束时间清除按钮独立命中并命名。备注支持 2–4 行输入，保存仍 trim，空白备注仍写 null。
+- 增加明确取消入口、空标题“请输入标题”错误及聚焦/滚动定位；有效输入清除错误。窄屏/大字号纵向放置操作按钮，较宽视口并排。时间错误继续禁用保存，另提供 liveRegion 反馈；严格结束时间 > 开始时间、默认 09:00、未设结束时间、2020 年至 `DateTime(2100)` 的日期范围均保留。新增 FocusNode 正常销毁，日期/时间异步选择和帧后定位检查 mounted。
+- EventEditorState 之前的页面、日期导航、事件卡片和保存回调逐字不变；未改模型、数据仓库、存储 Key/JSON、ID 或排序，没有新增跨日/冲突处理规则。
+- `test/schedule_editor_test.dart` 新增 **9/9 PASS**：新建/编辑窄屏大字号键盘操作和保存取消；相同/更早结束时间禁用且不落盘，再修正保存；日期选择取消/确认及边界；开始/结束选择取消/确认/独立清除；取消保持原 JSON，保存保留 ID/其他记录并重读多行备注；空名错误可见且获焦；浅/深/纯黑主题字体与颜色。均从真实页面操作，使用合成夹具，无直接调用回调、异常屏蔽或跳过测试。
+- 既有 editor_sheet、schedule_page、repos、repos_persistence、app 测试 **37/37 PASS**；共 **46 项不同测试通过**。最终 `flutter analyze --no-pub`：**No issues found**。独立只读复查无阻塞，差异空白/新增文本隐私模式/仓库身份检查通过。
+- 本轮文件仅 `lib/pages/schedule_page.dart`、`test/schedule_editor_test.dart`、本进度。证据仅在忽略目录 `check_out/schedule-editor/`：`agent-baseline.log`、`agent-final-first.log`、`existing-regressions.log`、`analyze-final.log`。未改其他模块、依赖、Android、CI、Release 或版本。
+- **未运行 Android 模拟器/真机，未产生真实 UI 截图、录屏、性能数据或本轮 APK。** 真正键盘动画、触摸/TalkBack、选择器大字号与视觉仍待设备验收；没有重复已知受阻的软件引导。现存阶段一 APK 不含阶段二 UI；图标启动器与既有番茄钟跨进程多键结算风险继续保留。阶段二及最终 Beta 尚未完成。
+- 下一轮从本分支最终 HEAD 继续，先 Fetch 防重复，处理阶段二**学习任务快捷新增表单**一个小模块，核对 `lib/shell.dart` 的 `_SheetQuickAdd`，保留既有任务/子任务/日期保存与物理 Sheet 的手势归属；之后补学习目标/详情及设备验收。当前线性继承无合并冲突；未来修改 schedule_page 或进度时保留本轮及 P0 修复，不覆盖未合并分支。
+
+## 前轮模块：学习任务编辑表单与子任务状态保留（代码/Widget 回归完成）
 
 - 修改前用真实 StudyPage → 编辑弹层复现数据缺陷：三个子任务完成状态为 `[true, false, true]`，删除第一项并保存，剩余状态应为 `[false, true]`，旧代码实际写成 `[true, false]`，基线测试 1/1 FAIL。原因是只删除文字控制器，保存时仍按原列表索引取完成状态。没有把静态推测或布局代码存在当作验证证据。
 - `lib/pages/study_page.dart`：仅 `_TaskEditorState` 改动。为每个子任务创建独立的文字/完成状态副本，保存按各自副本取值，取消不修改仓库对象。稳定行 key 与引用副本的回调避免删除后输入状态错位；TextFormField 自行管理并销毁控制器，不再在删除回调中提前 dispose 仍挂载的输入框控制器。新增子任务默认未完成，空子任务仍按原规则过滤，保持存储 Key/JSON 不变。
