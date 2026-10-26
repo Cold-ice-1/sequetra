@@ -255,6 +255,9 @@ class _EventEditorState extends State<_EventEditor> {
       TextEditingController(text: widget.event?.title ?? '');
   late final TextEditingController _note =
       TextEditingController(text: widget.event?.note ?? '');
+  final _titleFocus = FocusNode();
+  final _titleKey = GlobalKey();
+  bool _nameMissing = false;
   late DateTime _date = widget.event?.date ?? widget.day;
   late TimeOfDay _start = TimeOfDay(
     hour: (widget.event?.startMinutes ?? 9 * 60) ~/ 60,
@@ -267,11 +270,56 @@ class _EventEditorState extends State<_EventEditor> {
           minute: widget.event!.endMinutes! % 60,
         );
 
+  int get _startMinutes => _start.hour * 60 + _start.minute;
+  int? get _endMinutes => _end == null ? null : _end!.hour * 60 + _end!.minute;
+  bool get _invalidRange =>
+      _endMinutes != null && _endMinutes! <= _startMinutes;
+
   @override
   void dispose() {
     _title.dispose();
     _note.dispose();
+    _titleFocus.dispose();
     super.dispose();
+  }
+
+  void _save() {
+    if (_invalidRange) return;
+    final title = _title.text.trim();
+    if (title.isEmpty) {
+      setState(() => _nameMissing = true);
+      _titleFocus.requestFocus();
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        Scrollable.ensureVisible(
+          _titleKey.currentContext!,
+          alignment: 0.1,
+          duration: const Duration(milliseconds: 200),
+          curve: Curves.easeOutCubic,
+        );
+      });
+      return;
+    }
+    Navigator.pop(
+      context,
+      ScheduleEvent(
+        title: title,
+        date: _date,
+        startMinutes: _startMinutes,
+        endMinutes: _endMinutes,
+        note: _note.text.trim().isEmpty ? null : _note.text.trim(),
+      ),
+    );
+  }
+
+  Future<void> _pickDate() async {
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _date,
+      firstDate: DateTime(2020),
+      lastDate: DateTime(2100),
+    );
+    if (mounted && picked != null) setState(() => _date = picked);
   }
 
   Future<void> _pickTime(bool isStart) async {
@@ -279,7 +327,7 @@ class _EventEditorState extends State<_EventEditor> {
       context: context,
       initialTime: isStart ? _start : (_end ?? _start),
     );
-    if (picked != null) {
+    if (mounted && picked != null) {
       setState(() {
         if (isStart) {
           _start = picked;
@@ -290,107 +338,209 @@ class _EventEditorState extends State<_EventEditor> {
     }
   }
 
+  Widget _section(String title, List<Widget> children) {
+    final theme = Theme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Semantics(
+          header: true,
+          child: Text(title, style: theme.textTheme.titleSmall),
+        ),
+        const SizedBox(height: LayoutTokens.relatedGap),
+        Material(
+          color: theme.colorScheme.surfaceContainerLow,
+          borderRadius: BorderRadius.circular(LayoutTokens.cardRadius),
+          clipBehavior: Clip.antiAlias,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: children,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _pickerRow({
+    required String label,
+    required String value,
+    required IconData icon,
+    required VoidCallback onTap,
+    VoidCallback? onClear,
+  }) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return Row(
+      children: [
+        Expanded(
+          child: MergeSemantics(
+            child: Semantics(
+              button: true,
+              child: InkWell(
+                onTap: onTap,
+                child: Padding(
+                  padding: const EdgeInsets.all(LayoutTokens.cardInset),
+                  child: Row(
+                    children: [
+                      Icon(icon, color: scheme.primary),
+                      const SizedBox(width: LayoutTokens.relatedGap),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(label, style: theme.textTheme.titleSmall),
+                            const SizedBox(height: LayoutTokens.compactGap),
+                            Text(value, style: theme.textTheme.bodyLarge),
+                          ],
+                        ),
+                      ),
+                      if (onClear == null) ...[
+                        const SizedBox(width: LayoutTokens.relatedGap),
+                        Icon(Icons.chevron_right,
+                            color: scheme.onSurfaceVariant),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+        if (onClear != null)
+          Padding(
+            padding: const EdgeInsets.only(right: LayoutTokens.compactGap),
+            child: IconButton(
+              onPressed: onClear,
+              icon: const Icon(Icons.clear),
+              tooltip: '清除$label',
+            ),
+          ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
     String fmt(TimeOfDay t) =>
         '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(widget.event == null ? '新建日程' : '编辑日程',
-            style: theme.textTheme.titleLarge),
-        const SizedBox(height: 16),
-        TextField(
-          controller: _title,
-          autofocus: true,
-          decoration: const InputDecoration(
-            labelText: '标题',
-            hintText: '例如：高等数学课',
-            border: OutlineInputBorder(),
-          ),
+        Semantics(
+          header: true,
+          child: Text(widget.event == null ? '新建日程' : '编辑日程',
+              style: theme.textTheme.titleLarge),
         ),
-        const SizedBox(height: 12),
-        TextField(
-          controller: _note,
-          decoration: const InputDecoration(
-            labelText: '备注（选填）',
-            border: OutlineInputBorder(),
-          ),
-        ),
-        const SizedBox(height: 8),
-        ListTile(
-          contentPadding: EdgeInsets.zero,
-          leading: const Icon(Icons.event_outlined),
-          title: const Text('日期'),
-          subtitle: Text(fmtDate(_date)),
-          trailing: const Icon(Icons.chevron_right),
-          onTap: () async {
-            final picked = await showDatePicker(
-              context: context,
-              initialDate: _date,
-              firstDate: DateTime(2020),
-              lastDate: DateTime(2100),
-            );
-            if (picked != null) setState(() => _date = picked);
-          },
-        ),
-        ListTile(
-          contentPadding: EdgeInsets.zero,
-          leading: const Icon(Icons.schedule_outlined),
-          title: const Text('开始时间'),
-          subtitle: Text(fmt(_start)),
-          trailing: const Icon(Icons.chevron_right),
-          onTap: () => _pickTime(true),
-        ),
-        ListTile(
-          contentPadding: EdgeInsets.zero,
-          leading: const Icon(Icons.schedule_outlined),
-          title: const Text('结束时间'),
-          subtitle: Text(_end == null ? '未设置' : fmt(_end!)),
-          trailing: _end == null
-              ? const Icon(Icons.chevron_right)
-              : IconButton(
-                  onPressed: () => setState(() => _end = null),
-                  icon: const Icon(Icons.clear),
-                ),
-          onTap: () => _pickTime(false),
-        ),
-        if (_end != null &&
-            _end!.hour * 60 + _end!.minute <=
-                _start.hour * 60 + _start.minute)
+        const SizedBox(height: LayoutTokens.compactGap),
+        Text('安排时间，也留下一点提醒自己的细节。',
+            style: theme.textTheme.bodyMedium
+                ?.copyWith(color: scheme.onSurfaceVariant)),
+        const SizedBox(height: LayoutTokens.sectionGap),
+        _section('日程信息', [
           Padding(
-            padding: const EdgeInsets.only(top: 4),
-            child: Text('结束时间需晚于开始时间',
-                style: TextStyle(color: theme.colorScheme.error)),
+            padding: const EdgeInsets.all(LayoutTokens.cardInset),
+            child: Column(
+              children: [
+                TextField(
+                  key: _titleKey,
+                  controller: _title,
+                  focusNode: _titleFocus,
+                  autofocus: true,
+                  onChanged: (value) {
+                    if (_nameMissing && value.trim().isNotEmpty) {
+                      setState(() => _nameMissing = false);
+                    }
+                  },
+                  decoration: InputDecoration(
+                    labelText: '标题',
+                    hintText: '例如：高等数学课',
+                    errorText: _nameMissing ? '请输入标题' : null,
+                    border: const OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: LayoutTokens.relatedGap),
+                TextField(
+                  controller: _note,
+                  minLines: 2,
+                  maxLines: 4,
+                  keyboardType: TextInputType.multiline,
+                  decoration: const InputDecoration(
+                    labelText: '备注（选填）',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+              ],
+            ),
           ),
-        const SizedBox(height: 14),
-        FilledButton(
-          onPressed: (_end != null &&
-                  _end!.hour * 60 + _end!.minute <=
-                      _start.hour * 60 + _start.minute)
-              ? null
-              : () {
-            final title = _title.text.trim();
-            if (title.isEmpty) return;
-            Navigator.pop(
-              context,
-              ScheduleEvent(
-                title: title,
-                date: _date,
-                startMinutes: _start.hour * 60 + _start.minute,
-                endMinutes: _end == null
-                    ? null
-                    : _end!.hour * 60 + _end!.minute,
-                note: _note.text.trim().isEmpty ? null : _note.text.trim(),
+        ]),
+        const SizedBox(height: LayoutTokens.sectionGap),
+        _section('日期与时间', [
+          _pickerRow(
+            label: '日期',
+            value: fmtDate(_date),
+            icon: Icons.event_outlined,
+            onTap: _pickDate,
+          ),
+          Divider(height: 1, color: scheme.outlineVariant),
+          _pickerRow(
+            label: '开始时间',
+            value: fmt(_start),
+            icon: Icons.schedule_outlined,
+            onTap: () => _pickTime(true),
+          ),
+          Divider(height: 1, color: scheme.outlineVariant),
+          _pickerRow(
+            label: '结束时间',
+            value: _end == null ? '未设置' : fmt(_end!),
+            icon: Icons.schedule_outlined,
+            onTap: () => _pickTime(false),
+            onClear: _end == null ? null : () => setState(() => _end = null),
+          ),
+          if (_invalidRange)
+            Padding(
+              padding: const EdgeInsets.all(LayoutTokens.cardInset),
+              child: Semantics(
+                liveRegion: true,
+                child: Text('结束时间需晚于开始时间',
+                    style: theme.textTheme.bodyMedium
+                        ?.copyWith(color: scheme.error)),
               ),
+            ),
+        ]),
+        const SizedBox(height: LayoutTokens.sectionGap),
+        LayoutBuilder(builder: (context, constraints) {
+          final save = FilledButton(
+            onPressed: _invalidRange ? null : _save,
+            style: FilledButton.styleFrom(
+                minimumSize: const Size(0, LayoutTokens.controlMinHeight)),
+            child: const Text('保存'),
+          );
+          final cancel = TextButton(
+            onPressed: () => Navigator.pop(context),
+            style: TextButton.styleFrom(
+                minimumSize: const Size(0, LayoutTokens.controlMinHeight)),
+            child: const Text('取消'),
+          );
+          if (constraints.maxWidth < LayoutTokens.headingInlineMinWidth ||
+              MediaQuery.textScalerOf(context).scale(14) > 24) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                save,
+                const SizedBox(height: LayoutTokens.relatedGap),
+                cancel,
+              ],
             );
-          },
-          style:
-              FilledButton.styleFrom(minimumSize: const Size.fromHeight(50)),
-          child: const Text('保存'),
-        ),
+          }
+          return Row(children: [
+            Expanded(child: cancel),
+            const SizedBox(width: LayoutTokens.relatedGap),
+            Expanded(child: save),
+          ]);
+        }),
       ],
     );
   }
