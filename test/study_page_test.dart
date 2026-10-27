@@ -342,10 +342,17 @@ void main() {
       expect(tester.widget<TextField>(find.byType(TextField)).controller!.text,
           original);
       await tester.enterText(find.byType(TextField), entry.input);
-      await tester.tap(find.widgetWithText(TextButton, entry.action));
+      await tester.tap(find.widgetWithText(
+          entry.action == '保存' ? FilledButton : TextButton, entry.action));
       await tester.pumpAndSettle();
       expect(_reload(prefs).goalTitle, entry.expected);
       expect(find.text(entry.expected), findsOneWidget);
+      if (entry.input.trim().isEmpty) {
+        expect(find.byType(AlertDialog), findsOneWidget);
+        expect(find.text('请输入学习目标'), findsOneWidget);
+        await tester.tap(find.widgetWithText(TextButton, '取消'));
+        await tester.pumpAndSettle();
+      }
       expect(find.byType(AlertDialog), findsNothing);
       expect(tester.takeException(), isNull);
     }

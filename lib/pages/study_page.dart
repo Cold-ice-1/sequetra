@@ -125,28 +125,10 @@ class StudyPage extends StatelessWidget {
   }
 
   Future<void> _editGoal(BuildContext context, StudyRepo repo) async {
-    final controller = TextEditingController(text: repo.goalTitle);
-    final result = await showDialog<String>(
+    await showDialog<void>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('学习目标'),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          decoration: const InputDecoration(hintText: '例如：本学期通过英语四级'),
-        ),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('取消')),
-          TextButton(
-            onPressed: () => Navigator.pop(context, controller.text.trim()),
-            child: const Text('保存'),
-          ),
-        ],
-      ),
+      builder: (context) => _GoalEditorDialog(repo: repo),
     );
-    if (result != null && result.isNotEmpty) await repo.setGoal(result);
   }
 
   Future<void> _editTask(
@@ -164,6 +146,154 @@ class StudyPage extends StatelessWidget {
       ..clear()
       ..addAll(result.subtasks);
     await repo.save();
+  }
+}
+
+class _GoalEditorDialog extends StatefulWidget {
+  const _GoalEditorDialog({required this.repo});
+
+  final StudyRepo repo;
+
+  @override
+  State<_GoalEditorDialog> createState() => _GoalEditorDialogState();
+}
+
+class _GoalEditorDialogState extends State<_GoalEditorDialog> {
+  late final _title = TextEditingController(text: widget.repo.goalTitle);
+  final _focus = FocusNode();
+  final _fieldKey = GlobalKey();
+  final _errorKey = GlobalKey();
+  bool _nameMissing = false;
+  bool _saving = false;
+  bool _saveFailed = false;
+
+  @override
+  void dispose() {
+    _title.dispose();
+    _focus.dispose();
+    super.dispose();
+  }
+
+  void _reveal(GlobalKey key) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || key.currentContext == null) return;
+      Scrollable.ensureVisible(
+        key.currentContext!,
+        alignment: 0.1,
+        duration: const Duration(milliseconds: 200),
+        curve: Curves.easeOutCubic,
+      );
+    });
+  }
+
+  Future<void> _save() async {
+    if (_saving) return;
+    final title = _title.text.trim();
+    if (title.isEmpty) {
+      setState(() => _nameMissing = true);
+      _focus.requestFocus();
+      _reveal(_fieldKey);
+      return;
+    }
+    setState(() {
+      _saving = true;
+      _saveFailed = false;
+    });
+    try {
+      await widget.repo.setGoal(title);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _saving = false;
+        _saveFailed = true;
+      });
+      _reveal(_errorKey);
+      return;
+    }
+    // Keep the save lock through the exit animation. A replaced route must
+    // not pop whichever page or dialog is now on top.
+    if (mounted && ModalRoute.of(context)?.isCurrent == true) {
+      Navigator.of(context).pop();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return PopScope(
+      canPop: !_saving,
+      child: AlertDialog(
+        scrollable: true,
+        insetPadding: const EdgeInsets.all(LayoutTokens.pageInset),
+        shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(LayoutTokens.featuredCardRadius)),
+        titlePadding: const EdgeInsets.fromLTRB(
+          LayoutTokens.featuredCardInset,
+          LayoutTokens.featuredCardInset,
+          LayoutTokens.featuredCardInset,
+          LayoutTokens.relatedGap,
+        ),
+        title: const Text('学习目标'),
+        contentPadding: const EdgeInsets.symmetric(
+            horizontal: LayoutTokens.featuredCardInset),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('写下这一阶段最想完成的事。',
+                style: theme.textTheme.bodyMedium
+                    ?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
+            const SizedBox(height: LayoutTokens.relatedGap),
+            TextField(
+              key: _fieldKey,
+              controller: _title,
+              focusNode: _focus,
+              autofocus: true,
+              readOnly: _saving,
+              minLines: 2,
+              maxLines: 4,
+              onChanged: (value) {
+                if (_nameMissing && value.trim().isNotEmpty) {
+                  setState(() => _nameMissing = false);
+                }
+              },
+              decoration: InputDecoration(
+                labelText: '目标名称',
+                hintText: '例如：本学期通过英语四级',
+                errorText: _nameMissing ? '请输入学习目标' : null,
+                border: const OutlineInputBorder(),
+              ),
+            ),
+            if (_saveFailed) ...[
+              const SizedBox(height: LayoutTokens.relatedGap),
+              Semantics(
+                key: _errorKey,
+                liveRegion: true,
+                child: Text('保存失败，请重试。',
+                    style: theme.textTheme.bodyMedium
+                        ?.copyWith(color: theme.colorScheme.error)),
+              ),
+            ],
+          ],
+        ),
+        actionsPadding: const EdgeInsets.all(LayoutTokens.featuredCardInset),
+        actionsOverflowButtonSpacing: LayoutTokens.compactGap,
+        actions: [
+          TextButton(
+            onPressed: _saving ? null : () => Navigator.of(context).pop(),
+            style: TextButton.styleFrom(
+                minimumSize: const Size(0, LayoutTokens.controlMinHeight)),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            onPressed: _saving ? null : _save,
+            style: FilledButton.styleFrom(
+                minimumSize: const Size(0, LayoutTokens.controlMinHeight)),
+            child: Text(_saving ? '保存中…' : '保存'),
+          ),
+        ],
+      ),
+    );
   }
 }
 
