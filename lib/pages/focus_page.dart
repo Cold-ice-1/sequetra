@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../data/repos.dart';
 import '../data/services.dart';
 import '../theme/design_tokens.dart';
 import 'page_widgets.dart';
@@ -30,6 +31,47 @@ class _FocusPageState extends State<FocusPage> {
   Timer? _ticker;
   bool _bound = false;
   int _sessionRevision = 0;
+  int _settingsRevision = 0;
+  bool _settingsSaving = false;
+  bool _settingsFailed = false;
+  final _settingsErrorKey = GlobalKey();
+
+  Future<void> _saveSettings(FocusRepo repo) async {
+    final revision = ++_settingsRevision;
+    setState(() {
+      _settingsSaving = true;
+      _settingsFailed = false;
+    });
+    try {
+      // The repository queues a complete snapshot. A partial failure cannot
+      // safely be rolled back in memory; retain the choice for a full retry.
+      await repo.saveSettings();
+    } catch (_) {
+      if (!mounted || revision != _settingsRevision) return;
+      setState(() {
+        _settingsSaving = false;
+        _settingsFailed = true;
+      });
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || revision != _settingsRevision || !_settingsFailed) return;
+        final target = _settingsErrorKey.currentContext;
+        if (target == null) return;
+        // Scroll only this module's list, never an enclosing page navigator.
+        Scrollable.of(target).position.ensureVisible(
+              target.findRenderObject()!,
+              alignment: 1,
+              duration: const Duration(milliseconds: 200),
+              curve: Curves.easeOutCubic,
+            );
+      });
+      return;
+    }
+    if (!mounted || revision != _settingsRevision) return;
+    setState(() {
+      _settingsSaving = false;
+      _settingsFailed = false;
+    });
+  }
 
   int _phaseMinutes(dynamic repo) => switch (_phase) {
         _Phase.focus => repo.focusMinutes as int,
@@ -329,34 +371,76 @@ class _FocusPageState extends State<FocusPage> {
             ),
           ),
           const SizedBox(height: 18),
-          Text('时长设置（分钟）', style: theme.textTheme.titleMedium),
-          const SizedBox(height: 8),
-          _StepperRow(
-            label: '专注时长',
-            value: repo.focusMinutes,
-            onChanged: _run == _Run.idle
-                ? (v) {
-                    repo.focusMinutes = v;
-                    repo.saveSettings();
-                    if (_phase == _Phase.focus) _reset(repo);
-                  }
-                : null,
-          ),
-          _StepperRow(
-            label: '短休息',
-            value: repo.shortBreakMinutes,
-            onChanged: (v) {
-              repo.shortBreakMinutes = v;
-              repo.saveSettings();
-            },
-          ),
-          _StepperRow(
-            label: '长休息',
-            value: repo.longBreakMinutes,
-            onChanged: (v) {
-              repo.longBreakMinutes = v;
-              repo.saveSettings();
-            },
+          // Keep the small settings group mounted together so a failure can
+          // reveal its feedback even when the final stepper is off-screen.
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text('时长设置（分钟）', style: theme.textTheme.titleMedium),
+              const SizedBox(height: 8),
+              _StepperRow(
+                label: '专注时长',
+                value: repo.focusMinutes,
+                onChanged: _run == _Run.idle
+                    ? (v) {
+                        repo.focusMinutes = v;
+                        unawaited(_saveSettings(repo));
+                        if (_phase == _Phase.focus) _reset(repo);
+                      }
+                    : null,
+              ),
+              _StepperRow(
+                label: '短休息',
+                value: repo.shortBreakMinutes,
+                onChanged: (v) {
+                  repo.shortBreakMinutes = v;
+                  unawaited(_saveSettings(repo));
+                },
+              ),
+              _StepperRow(
+                label: '长休息',
+                value: repo.longBreakMinutes,
+                onChanged: (v) {
+                  repo.longBreakMinutes = v;
+                  unawaited(_saveSettings(repo));
+                },
+              ),
+              if (_settingsSaving) ...[
+                const SizedBox(height: LayoutTokens.relatedGap),
+                Semantics(
+                  liveRegion: true,
+                  child: Text('正在保存时长设置…',
+                      style: theme.textTheme.bodyMedium
+                          ?.copyWith(color: scheme.onSurfaceVariant)),
+                ),
+              ],
+              if (_settingsFailed) ...[
+                const SizedBox(height: LayoutTokens.relatedGap),
+                Semantics(
+                  key: _settingsErrorKey,
+                  liveRegion: true,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text('时长设置未能全部保存，请重试。',
+                          style: theme.textTheme.bodyMedium
+                              ?.copyWith(color: scheme.error)),
+                      const SizedBox(height: LayoutTokens.compactGap),
+                      TextButton.icon(
+                        onPressed: () {
+                          if (!_settingsSaving) unawaited(_saveSettings(repo));
+                        },
+                        style: TextButton.styleFrom(
+                            minimumSize:
+                                const Size(0, LayoutTokens.controlMinHeight)),
+                        icon: const Icon(Icons.refresh),
+                        label: const Text('重试保存'),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ],
           ),
         ],
       ),
