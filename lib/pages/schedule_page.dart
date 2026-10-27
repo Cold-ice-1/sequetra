@@ -70,12 +70,25 @@ class _SchedulePageState extends State<SchedulePage> {
                   key: ValueKey(event.id),
                   event: event,
                   onEdit: () => _edit(context, repo, event),
+                  onDetails: () => _showDetails(context, repo, event.id),
                   onDelete: () => repo.remove(event.id),
                 ),
           ],
         );
       },
     );
+  }
+
+  Future<void> _showDetails(
+      BuildContext context, ScheduleRepo repo, String id) async {
+    if (ModalRoute.of(context)?.isCurrent != true) return;
+    final edit = await showEditorSheet<bool>(
+      context,
+      _EventDetails(repo: repo, id: id),
+    );
+    if (!context.mounted || edit != true) return;
+    final event = repo.items.where((event) => event.id == id).firstOrNull;
+    if (event != null) await _edit(context, repo, event);
   }
 
   Future<void> _edit(
@@ -97,6 +110,130 @@ class _SchedulePageState extends State<SchedulePage> {
       await repo.save();
     }
     if (mounted) setState(() => _day = result.date);
+  }
+}
+
+class _EventDetails extends StatelessWidget {
+  const _EventDetails({required this.repo, required this.id});
+
+  final ScheduleRepo repo;
+  final String id;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return AnimatedBuilder(
+      animation: repo,
+      builder: (context, _) {
+        // Follow identity rather than the selected day: an event can move to
+        // another date, or be removed, while its details are open.
+        final event = repo.items.where((event) => event.id == id).firstOrNull;
+        final close = TextButton(
+          onPressed: () => Navigator.of(context).pop(false),
+          style: TextButton.styleFrom(
+              minimumSize: const Size(0, LayoutTokens.controlMinHeight)),
+          child: const Text('关闭'),
+        );
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Semantics(
+              header: true,
+              child: Text('日程详情', style: theme.textTheme.titleLarge),
+            ),
+            const SizedBox(height: LayoutTokens.sectionGap),
+            if (event == null) ...[
+              Semantics(
+                liveRegion: true,
+                child: Text('这条日程已不存在。', style: theme.textTheme.bodyLarge),
+              ),
+              const SizedBox(height: LayoutTokens.sectionGap),
+              close,
+            ] else ...[
+              Container(
+                padding: const EdgeInsets.all(LayoutTokens.featuredCardInset),
+                decoration: BoxDecoration(
+                  color: scheme.primaryContainer,
+                  borderRadius:
+                      BorderRadius.circular(LayoutTokens.featuredCardRadius),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(event.title,
+                        style: theme.textTheme.headlineSmall?.copyWith(
+                            color: scheme.onPrimaryContainer,
+                            fontWeight: FontWeight.w600)),
+                    const SizedBox(height: LayoutTokens.actionGap),
+                    Text(event.timeLabel,
+                        style: theme.textTheme.titleLarge
+                            ?.copyWith(color: scheme.onPrimaryContainer)),
+                    if (event.endMinutes == null) ...[
+                      const SizedBox(height: LayoutTokens.compactGap),
+                      Text('未设置结束时间',
+                          style: theme.textTheme.bodySmall
+                              ?.copyWith(color: scheme.onPrimaryContainer)),
+                    ],
+                    const SizedBox(height: LayoutTokens.relatedGap),
+                    Text(fmtDate(event.date),
+                        style: theme.textTheme.bodyMedium
+                            ?.copyWith(color: scheme.onPrimaryContainer)),
+                  ],
+                ),
+              ),
+              const SizedBox(height: LayoutTokens.sectionGap),
+              Semantics(
+                header: true,
+                child: Text('备注', style: theme.textTheme.titleSmall),
+              ),
+              const SizedBox(height: LayoutTokens.relatedGap),
+              Container(
+                padding: const EdgeInsets.all(LayoutTokens.cardInset),
+                decoration: BoxDecoration(
+                  color: scheme.surfaceContainerLow,
+                  borderRadius: BorderRadius.circular(LayoutTokens.cardRadius),
+                ),
+                child: Text(
+                  event.note?.isNotEmpty == true ? event.note! : '暂无备注',
+                  style: theme.textTheme.bodyLarge?.copyWith(
+                      color: event.note?.isNotEmpty == true
+                          ? scheme.onSurface
+                          : scheme.onSurfaceVariant),
+                ),
+              ),
+              const SizedBox(height: LayoutTokens.sectionGap),
+              LayoutBuilder(builder: (context, constraints) {
+                final edit = FilledButton(
+                  onPressed: () => Navigator.of(context).pop(true),
+                  style: FilledButton.styleFrom(
+                      minimumSize:
+                          const Size(0, LayoutTokens.controlMinHeight)),
+                  child: const Text('编辑日程'),
+                );
+                if (constraints.maxWidth < LayoutTokens.headingInlineMinWidth ||
+                    MediaQuery.textScalerOf(context).scale(14) > 24) {
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      edit,
+                      const SizedBox(height: LayoutTokens.relatedGap),
+                      close,
+                    ],
+                  );
+                }
+                return Row(children: [
+                  Expanded(child: close),
+                  const SizedBox(width: LayoutTokens.relatedGap),
+                  Expanded(child: edit),
+                ]);
+              }),
+            ],
+          ],
+        );
+      },
+    );
   }
 }
 
@@ -181,11 +318,13 @@ class _EventCard extends StatelessWidget {
     super.key,
     required this.event,
     required this.onEdit,
+    required this.onDetails,
     required this.onDelete,
   });
 
   final ScheduleEvent event;
   final VoidCallback onEdit;
+  final VoidCallback onDetails;
   final VoidCallback onDelete;
 
   @override
@@ -215,6 +354,11 @@ class _EventCard extends StatelessWidget {
                           color: scheme.primary,
                           fontWeight: FontWeight.w600,
                         )),
+                  ),
+                  IconButton(
+                    onPressed: onDetails,
+                    icon: const Icon(Icons.info_outline),
+                    tooltip: '查看详情',
                   ),
                   IconButton(
                     onPressed: onDelete,
