@@ -1,22 +1,34 @@
 # Codex 开发进度
 
-更新时间：2026-10-27。当前任务：**五阶段视觉重构；阶段一保留设备验收阻断，阶段二已完成共用布局、主要卡片、主题中心基础布局、编辑/快捷新增表单、学习目标弹窗及重要日/日程详情的代码与 Widget 回归。** 用户允许遇到设备/KVM/网络限制时推进独立任务，但最终设备/视觉验收不能豁免。每轮有限范围完成、提交推送、记录后主动停止，不读取或猜测额度。
+更新时间：2026-10-27。当前任务：**五阶段视觉重构；阶段一保留设备验收阻断，阶段二已有共用布局、主要卡片、主题中心基础布局、表单/详情及番茄钟时长保存反馈的代码与 Widget 回归。** 用户允许遇到设备/KVM/网络限制时推进独立任务，但最终设备/视觉验收不能豁免。每轮有限范围完成、提交推送、记录后主动停止，不读取或猜测额度。
 
 ## 五阶段状态与本轮起点
 
 | 阶段 | 状态 | 下一项验收 |
 | --- | --- | --- |
 | 1 启动图标 | 代码、Release 构建、DEX/JNI 和 APK 图标资源 PASS；整体未完成 | Android 启动器普通/主题图标与系统遮罩真实截图 |
-| 2 四模块与主题中心 UI | IN_PROGRESS：主要布局、卡片、表单及详情通过回归；反馈和视觉待验收 | 下一模块为番茄钟时长设置保存反馈；整体设备验收仍待完成 |
+| 2 四模块与主题中心 UI | IN_PROGRESS：主要布局、表单/详情及时长保存反馈通过回归；其他保存反馈和视觉待验收 | 下一模块为重要日编辑保存失败反馈；整体设备验收仍待完成 |
 | 3 Dock、手势与动画 | NOT_STARTED | 触点/跟手/可中断动画与真实交互录屏 |
 | 4 Liquid Glass | NOT_STARTED | 真实渲染环境中的折射截图、位置变化录屏及回退验证 |
 | 5 性能、全局回归与 Beta | NOT_STARTED | 实测性能、Release/JNI、数据与真机体验；用户反馈前不得宣布正式完成 |
 
-- 本轮 Fetch 全部远程分支与 PR head refs；main 仍为 `bac8a5883acac65852b35dc58c3c38f8890c842c`，beta-candidate / PR #20 head 仍为 `d36dbd36e3d7c910efa37b1afa9c991007e4a56b`。上一轮重要日详情分支 HEAD 为 `a65a20715bfa181949d779921e4d94e2e994b004`；没有新上游代码需重复集成。
-- 当前源分支：`codex/visual-stage2-schedule-detail`；拟议 Draft PR 目标：`codex/visual-stage2-days-detail`。直接继承上述 HEAD，main 和前序分支为祖先；代码提交 **`43dcdf92439585e8af1c749bf289b0286216d34b`**。后续文档提交保存本进度，最终 HEAD 与推送核对见任务报告；未改 main、其他开发分支或既有 PR。
+- 本轮 Fetch 全部远程分支与 PR head refs；main 仍为 `bac8a5883acac65852b35dc58c3c38f8890c842c`，beta-candidate / PR #20 head 仍为 `d36dbd36e3d7c910efa37b1afa9c991007e4a56b`。上一轮日程详情分支 HEAD 为 `429fa1cfbb08b5378bb275870caf54cc15838785`；没有新上游代码需重复集成。
+- 当前源分支：`codex/visual-stage2-focus-settings`；拟议 Draft PR 目标：`codex/visual-stage2-schedule-detail`。直接继承上述 HEAD，main 和前序分支为祖先；代码提交 **`c18855f37d7c90b3dc7e79a22c3b119e4a7a51d4`**。后续文档提交保存本进度，最终 HEAD 与推送核对见任务报告；未改 main、其他开发分支或既有 PR。
 - 可用工具仍无 GitHub PR/Actions/Artifact API 连接；未重试已知 CONNECT 403。Git refs 无法确认 PR 开放状态或 CI 结果，本轮 SHA 没有 CI/APK/Android 运行证据。外部连接应先按 head/base 查询，再复用或创建 Draft PR。
 
-## 本轮唯一模块：日程只读详情（代码/Widget 回归完成）
+## 本轮唯一模块：番茄钟时长设置保存反馈（代码/Widget 回归完成）
+
+- 旧版真实 FocusPage 基线 **1/1 FAIL**：点击“增加短休息”，平台在第二个设置键返回 false，产生未处理 StateError，页面没有保存失败提示或重试入口。基线日志仅证明 false 路径；最终测试另覆盖异常路径。
+- `lib/pages/focus_page.dart` 三个设置回调改用捕获失败的异步保存方法，保留当前选择；显示“正在保存时长设置…”或“时长设置未能全部保存，请重试。”。重试沿用现有 `saveSettings()` 保存四个键的完整当前快照，不将部分写入伪装成成功或在内存中假装整体回滚。既有仓库排队机制、存储 Key/格式及 API 不变。
+- 新请求递增版本，只由最新请求更新反馈；连续调整仍可操作，旧失败/成功不能盖掉新请求的等待状态。重试入口有同步防重检查。异步返回与帧后错误定位检查 mounted/版本，设置小分组保持挂载，错误仅滚动当前列表，避免推动外层页面导航。
+- 计时引擎、开始/暂停/恢复/重置、会话结算、时长 1–180 边界及运行时专注时长锁定均保持；原专注空闲改值后的 `_reset` 调用不变。控制器/计时器绘制及设置行布局未重做，仅增加保存反馈并将设置区作为一个列表项。
+- `test/focus_settings_feedback_test.dart` **8/8 PASS**：平台 false/异常保留选择并重试；最后一个键失败且前三键真实落盘；完整四键重试/等待最后写入及重复点击；三个时长连续修改的排队顺序和最新状态；页面销毁后的成功/失败无异步 UI 异常；320×568/2× 字号错误与重试可达；运行/暂停会话和历史不被休息时长修改重置。使用真实 Services/仓库/SharedPreferences 缓存和独立的平台模拟磁盘，无异常屏蔽或直接调用生产私有回调。
+- 既有 focus_page_layout、focus_restore_ownership、focus_recovery、focus_session_persistence、focus_persistence_integration、focus_session_load、focus_settlement、focus_completion、focus_clear_retry、repos_persistence、repos、app 测试 **78/78 PASS**；共 **86 项不同测试通过**。最终 `flutter analyze --no-pub`：**No issues found**。独立只读复查无新增阻塞，计时引擎和控件代码逐字比对、差异空白、新增文本隐私模式及仓库本地身份检查通过。
+- 本轮文件仅 `lib/pages/focus_page.dart`、`test/focus_settings_feedback_test.dart`、本进度。证据在忽略目录 `check_out/focus-settings/`：`baseline.log`、`feedback-tests-final.log`、`existing-regressions.log`、`analyze-final.log`。首次新测试误把 Tooltip 当 IconButton，已修正定位后全数通过，未修改生产逻辑来迎合测试。复用现有环境，未改依赖、Android、CI 或版本，未构建/发布 APK。
+- **限制：四键写入不是原子事务，重试前可能部分落盘；页面真正销毁后，本地保存错误提示不保留，但已入队写入继续执行。不能据此保证进程终止后的完整设置恢复。** 既有番茄钟跨进程多键结算风险仍未解决。Android 启动器、真实触摸/TalkBack、视觉/录屏、性能及真机仍 **UNVERIFIED**；现存阶段一 APK 不含本轮 UI，阶段二及最终 Beta 未完成。
+- 下一轮从本分支最终 HEAD 继续，先 Fetch 防重复，仅处理阶段二遗留的**重要日编辑保存失败反馈**：当前 `DaysPage._edit` 在表单关闭后才写入，失败时无法在原表单重试；先以平台 false/异常复现，再最小处理草稿、失败反馈及编辑内存状态，保留已完成的表单/详情布局和日期规则，不重做仓库架构。其他表单反馈及设备验收继续保留。当前线性继承无合并冲突；后续改 focus_page/进度时须保留本轮反馈和 P0 修复。
+
+## 前轮模块：日程只读详情（代码/Widget 回归完成）
 
 - 原代码只有日程卡片点击编辑，没有独立详情。本轮补齐既定阶段二视图，不声称修复未复现的旧布局问题。`lib/pages/schedule_page.dart` 每张卡片新增具名“查看详情”按钮，原卡片点击编辑和删除按钮保持。
 - 详情沿用共用可滚动 Sheet 与统一 Tokens，展示标题、原有 `timeLabel`、日期及完整备注，保留换行和原空格；空备注显示“暂无备注”，无结束时间明确显示“未设置结束时间”，不推算不存在的结束时间、时长或跨日规则。窄屏大字号纵向排列操作，沿用浅/深/纯黑主题、字体与标题语义。
