@@ -1,22 +1,33 @@
 # Codex 开发进度
 
-更新时间：2026-10-26。当前任务：**五阶段视觉重构；阶段一保留设备验收阻断，阶段二已完成共用弹层/页面布局、四模块主要卡片、主题中心基础布局、三个编辑表单及学习任务快捷新增表单的代码与 Widget 回归。** 最新用户允许遇到设备/KVM/网络限制时转向可独立完成的任务，不豁免任一阶段最终验收；不能将代码、构建或 Widget 测试当作真机/视觉通过。每轮有限范围完成、提交推送、记录后主动停止，不读取或猜测额度。
+更新时间：2026-10-27。当前任务：**五阶段视觉重构；阶段一保留设备验收阻断，阶段二已完成共用弹层/页面布局、四模块主要卡片、主题中心基础布局、三个编辑表单、快捷新增及学习目标编辑弹窗的代码与 Widget 回归。** 用户允许遇到设备/KVM/网络限制时推进独立任务，但最终设备/视觉验收不能豁免。每轮有限范围完成、提交推送、记录后主动停止，不读取或猜测额度。
 
 ## 五阶段状态与本轮起点
 
 | 阶段 | 状态 | 下一项验收 |
 | --- | --- | --- |
 | 1 启动图标 | 代码、Release 构建、DEX/JNI 和 APK 图标资源 PASS；整体未完成 | Android 启动器普通/主题图标与系统遮罩真实截图 |
-| 2 四模块与主题中心 UI | IN_PROGRESS：基础布局、主要卡片、三个编辑表单及快捷新增通过回归；视觉待验收 | 下一模块为学习目标编辑 Dialog；详情视图及设备验收仍待完成 |
+| 2 四模块与主题中心 UI | IN_PROGRESS：主要布局、卡片、表单及学习目标弹窗通过回归；视觉待验收 | 下一模块为重要日详情视图；日程详情及整体设备验收仍待完成 |
 | 3 Dock、手势与动画 | NOT_STARTED | 触点/跟手/可中断动画与真实交互录屏 |
 | 4 Liquid Glass | NOT_STARTED | 真实渲染环境中的折射截图、位置变化录屏及回退验证 |
 | 5 性能、全局回归与 Beta | NOT_STARTED | 实测性能、Release/JNI、数据与真机体验；用户反馈前不得宣布正式完成 |
 
-- 本轮 Fetch 全部远程分支与 PR head refs；main 仍为 `bac8a5883acac65852b35dc58c3c38f8890c842c`，beta-candidate / PR #20 head 仍为 `d36dbd36e3d7c910efa37b1afa9c991007e4a56b`。上一轮日程编辑分支 HEAD 为 `9b102aab7420e82e947d276c7cdd4f66e3d71e18`，没有额外上游变更需重复集成。
-- 当前源分支：`codex/visual-stage2-quick-add`；拟议 Draft PR 目标：`codex/visual-stage2-schedule-editor`。直接继承上述 HEAD，main 及前序分支均为祖先；代码提交 **`833e29cd304f538c872a21de8be8d03579fdb201`**。后续文档提交保存本进度，最终 HEAD 与推送核对见任务报告；未改 main、前序分支或其他 PR。
-- 当前工具无 GitHub PR/Actions/Artifact API 连接，未重试已知 CONNECT 403；Git refs 不能确认 PR 开放状态或 CI 结果。没有本轮 SHA 的 CI、APK 或 Android 运行证据；外部连接应先按 head/base 查询，再复用或创建 Draft PR。
+- 本轮 Fetch 全部远程分支与 PR head refs；main 仍为 `bac8a5883acac65852b35dc58c3c38f8890c842c`，beta-candidate / PR #20 head 仍为 `d36dbd36e3d7c910efa37b1afa9c991007e4a56b`。上一轮快捷新增分支 HEAD 为 `fecc492082a0e4244b27d3c1da41083af8c2c82a`；没有新上游代码需重复集成。
+- 当前源分支：`codex/visual-stage2-study-goal`；拟议 Draft PR 目标：`codex/visual-stage2-quick-add`。直接继承上述 HEAD，main 和前序分支为祖先；代码提交 **`dbd42932dcbfc963951a8409a381d7c5f2fd3159`**。后续文档提交保存本进度，最终 HEAD 与推送核对见任务报告。未改 main、其他开发分支或既有 PR。
+- 可用工具仍无 GitHub PR/Actions/Artifact API 连接；未重试已知 CONNECT 403。Git refs 无法确认 PR 开放状态或 CI 结果，本轮 SHA 没有 CI/APK/Android 运行证据。外部连接应先按 head/base 查询，再复用或创建 Draft PR。
 
-## 本轮唯一模块：学习任务快捷新增表单（代码/Widget 回归完成）
+## 本轮唯一模块：学习目标编辑弹窗（代码/Widget 回归完成）
+
+- 修改前从真实 StudyPage 打开弹窗，空白保存会关闭弹窗而不是提示修改；期望保留输入的基线 **1/1 FAIL**，记录在 `baseline.log`。代码检查另发现旧实现先关闭再 await 写入，失败不能在原表单重试，临时控制器没有销毁。没有把修改后的失败模拟日志当作旧版复现证据。
+- `lib/pages/study_page.dart`：仅替换学习目标弹窗入口并新增私有状态组件。复用现有卡片圆角、边距和 52dp 控件 Tokens；可滚动标题/内容、多行目标输入、主题字体/色彩继承，操作区沿用原生自适应 OverflowBar。保留原提示、trim/非空规则、`seq.study.goal` 存储格式与仓库 API。
+- 空名显示“请输入学习目标”，保留弹窗并聚焦定位；有效输入清除错误。保存先同步锁定及快照，再等待仓库成功才关闭，期间禁用编辑/按钮并阻止返回或遮罩取消；false/异常显示通用“保存失败，请重试。”，保留草稿供重试，不暴露原始错误。未开始保存时取消、返回、遮罩仍不写入。控制器与 FocusNode 随组件销毁，mounted/current-route 检查避免旧异步完成关闭替代页面。
+- `test/study_goal_editor_test.dart` **8/8 PASS**：空名纠正与 trim 重读；取消/返回/遮罩不落盘及重开还原；平台 false/异常保持原始磁盘与内存并重试；延迟双击仅一次写入、保存期间退出受阻；销毁后的异步完成不误关替代 UI；320×568/2× 字号/280px 键盘下真实指针滚动可达输入、错误和操作，包括延迟“保存中…”状态；浅/深/纯黑与 serif 字体。使用真实 Services/仓库/SharedPreferences 缓存和平台边界模拟磁盘，任务 JSON 保持不变；无异常屏蔽、直接调用生产回调或跳过测试。
+- `test/study_page_test.dart` 仅更新保存按钮类型及空白保持弹窗的断言，保留取消、存储与重读验证。study_page、study_editor、repos_persistence、repos、app 既有测试 **39/39 PASS**；共 **47 项不同测试通过**。最终 `flutter analyze --no-pub`：**No issues found**。独立只读复查无阻塞；确认目标弹窗以外的生产代码逐字不变，差异空白、新增文本隐私模式与仓库本地身份检查通过。
+- 本轮文件仅 `lib/pages/study_page.dart`、上述两个测试、本进度。证据在忽略目录 `check_out/study-goal/`：`baseline.log`、`goal-tests-final.log`、`existing-regressions.log`、`analyze-final.log`；`false-after.log` 是新代码的检查，不是旧版基线。复用已配置 Flutter 环境，没有安装依赖、改工作流、构建 APK 或发布版本。
+- **Android 启动器、真实键盘过渡、触摸/TalkBack、UI 截图/录屏及性能仍 UNVERIFIED。** 未重复受阻模拟器引导，现存阶段一 APK 不包含本轮 UI。阶段二和最终 Beta 尚未完成；既有番茄钟跨进程多键结算风险未解决。已提交的写入不会因外部强制销毁页面而取消，本轮仅防止完成回调误关替代页面。
+- 下一轮从本分支最终 HEAD 继续，先 Fetch 防重复，仅推进阶段二**重要日详情视图**一个小模块：当前卡片点击直接编辑，尚无独立详情；保留原编辑/删除入口、周年/农历计算、ID 和数据持久化，不重做已完成卡片/编辑器。随后补日程详情及设备验收。当前线性继承无合并冲突；未来修改 study_page 或进度时须保留既有 P0 和本轮保存反馈，不能覆盖未合并分支。
+
+## 前轮模块：学习任务快捷新增表单（代码/Widget 回归完成）
 
 - 真实 ShellPage 基线确认：320×568、280px 模拟键盘下，旧 Sheet 仍位于 y=304–568，低于键盘顶部 y=288；延迟写入期间连续点击产生两次真实平台模拟写入；写入返回 false 时异常未在表单内处理。旧日期 ListTile 还触发“有色 DecoratedBox 遮住 Material ink”框架断言。新测试另定位 2× 字号时入口品牌栏横向溢出 49px，没有将这些 Widget 证据冒充 Android 实测。
 - `lib/shell.dart`：快捷新增按任务信息/截止日期分组，复用 Design Tokens，提供任务名校验聚焦、可独立清除的日期、明确取消和自适应操作区。使用局部 Material 承载控件，Sheet 外侧避让键盘，保留原 SnapSheet 控制器、停靠点及拖动/滚动算法；有限表单保持挂载，错误可滚动定位。
