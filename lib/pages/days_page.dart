@@ -54,17 +54,30 @@ class DaysPage extends StatelessWidget {
                   day: day,
                   now: now,
                   onTap: () => _edit(context, repo, day),
+                  onDetails: () => _showDetails(context, repo, day.id),
                   onDelete: () => repo.remove(day.id),
                 ),
             ],
             const SizedBox(height: 8),
-            Text('点按卡片编辑，点按删除按钮移除；农历重复按农历月日逐年计算。',
+            Text('点按卡片编辑，信息按钮查看详情，删除按钮移除；农历重复按农历月日逐年计算。',
                 style: theme.textTheme.bodySmall
                     ?.copyWith(color: scheme.onSurfaceVariant)),
           ],
         );
       },
     );
+  }
+
+  Future<void> _showDetails(
+      BuildContext context, DaysRepo repo, String id) async {
+    if (ModalRoute.of(context)?.isCurrent != true) return;
+    final edit = await showEditorSheet<bool>(
+      context,
+      _DayDetails(repo: repo, id: id),
+    );
+    if (!context.mounted || edit != true) return;
+    final day = repo.items.where((day) => day.id == id).firstOrNull;
+    if (day != null) await _edit(context, repo, day);
   }
 
   Future<void> _edit(
@@ -84,6 +97,133 @@ class DaysPage extends StatelessWidget {
         ..lunarRepeat = result.lunarRepeat;
       await repo.save();
     }
+  }
+}
+
+class _DayDetails extends StatelessWidget {
+  const _DayDetails({required this.repo, required this.id});
+
+  final DaysRepo repo;
+  final String id;
+
+  Widget _field(BuildContext context, String label, String value) {
+    final theme = Theme.of(context);
+    return MergeSemantics(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(label,
+              style: theme.textTheme.labelLarge
+                  ?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
+          const SizedBox(height: LayoutTokens.compactGap),
+          Text(value, style: theme.textTheme.bodyLarge),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return AnimatedBuilder(
+      animation: repo,
+      builder: (context, _) {
+        // Resolve by identity so another repository update cannot leave a
+        // removed or replaced record editable from this read-only view.
+        final day = repo.items.where((day) => day.id == id).firstOrNull;
+        final now = DateTime.now();
+        final lunar = day == null ? null : LunarCalendar.fromSolar(day.date);
+        final close = TextButton(
+          onPressed: () => Navigator.of(context).pop(false),
+          style: TextButton.styleFrom(
+              minimumSize: const Size(0, LayoutTokens.controlMinHeight)),
+          child: const Text('关闭'),
+        );
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Semantics(
+              header: true,
+              child: Text('重要日详情', style: theme.textTheme.titleLarge),
+            ),
+            const SizedBox(height: LayoutTokens.sectionGap),
+            if (day == null) ...[
+              Semantics(
+                liveRegion: true,
+                child: Text('这条重要日已不存在。', style: theme.textTheme.bodyLarge),
+              ),
+              const SizedBox(height: LayoutTokens.sectionGap),
+              close,
+            ] else ...[
+              _Hero(day: day, now: now),
+              const SizedBox(height: LayoutTokens.sectionGap),
+              Semantics(
+                header: true,
+                child: Text('日期信息', style: theme.textTheme.titleSmall),
+              ),
+              const SizedBox(height: LayoutTokens.relatedGap),
+              Container(
+                padding: const EdgeInsets.all(LayoutTokens.cardInset),
+                decoration: BoxDecoration(
+                  color: theme.colorScheme.surfaceContainerLow,
+                  borderRadius: BorderRadius.circular(LayoutTokens.cardRadius),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _field(context, '原始日期', fmtDate(day.date)),
+                    if (lunar != null) ...[
+                      const SizedBox(height: LayoutTokens.actionGap),
+                      _field(context, '原始农历', lunar.label),
+                    ],
+                    const SizedBox(height: LayoutTokens.actionGap),
+                    _field(
+                        context,
+                        '重复方式',
+                        !day.yearlyRepeat
+                            ? '不重复'
+                            : day.lunarRepeat
+                                ? '每年（农历）'
+                                : '每年（公历）'),
+                    if (day.yearlyRepeat) ...[
+                      const SizedBox(height: LayoutTokens.actionGap),
+                      _field(context, '下次日期', fmtDate(day.nextOccurrence(now))),
+                    ],
+                  ],
+                ),
+              ),
+              const SizedBox(height: LayoutTokens.sectionGap),
+              LayoutBuilder(builder: (context, constraints) {
+                final edit = FilledButton(
+                  onPressed: () => Navigator.of(context).pop(true),
+                  style: FilledButton.styleFrom(
+                      minimumSize:
+                          const Size(0, LayoutTokens.controlMinHeight)),
+                  child: const Text('编辑重要日'),
+                );
+                if (constraints.maxWidth < LayoutTokens.headingInlineMinWidth ||
+                    MediaQuery.textScalerOf(context).scale(14) > 24) {
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      edit,
+                      const SizedBox(height: LayoutTokens.relatedGap),
+                      close,
+                    ],
+                  );
+                }
+                return Row(children: [
+                  Expanded(child: close),
+                  const SizedBox(width: LayoutTokens.relatedGap),
+                  Expanded(child: edit),
+                ]);
+              }),
+            ],
+          ],
+        );
+      },
+    );
   }
 }
 
@@ -216,12 +356,14 @@ class _DayRow extends StatelessWidget {
     required this.day,
     required this.now,
     required this.onTap,
+    required this.onDetails,
     required this.onDelete,
   });
 
   final ImportantDay day;
   final DateTime now;
   final VoidCallback onTap;
+  final VoidCallback onDetails;
   final VoidCallback onDelete;
 
   @override
@@ -259,6 +401,11 @@ class _DayRow extends StatelessWidget {
                             fontWeight: FontWeight.w600)),
                   ),
                   const SizedBox(width: LayoutTokens.relatedGap),
+                  IconButton(
+                    onPressed: onDetails,
+                    icon: const Icon(Icons.info_outline, size: 20),
+                    tooltip: '查看详情',
+                  ),
                   IconButton(
                     onPressed: onDelete,
                     icon: const Icon(Icons.delete_outline, size: 20),
