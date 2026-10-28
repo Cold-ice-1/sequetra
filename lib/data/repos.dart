@@ -165,6 +165,11 @@ class StudyRepo extends JsonRepo<StudyTask> {
   StudyRepo(SharedPreferences prefs) : super(prefs, 'seq.study.v1');
 
   String goalTitle = '本学期学习目标';
+  final _pendingUpdates = <String, int>{};
+
+  // A dismissed editor can leave a write queued. Prevent card actions from
+  // mutating the old task while that edit is replacing it.
+  bool isUpdating(String id) => _pendingUpdates.containsKey(id);
 
   @override
   Map<String, dynamic> encode(StudyTask e) => e.toJson();
@@ -194,6 +199,27 @@ class StudyRepo extends JsonRepo<StudyTask> {
   int get doneCount => items.where((e) => e.done).length;
 
   Future<void> add(StudyTask task) => _changeItems((next) => next.add(task));
+
+  Future<void> update(StudyTask task) async {
+    final snapshot = StudyTask.fromJson(task.toJson());
+    _pendingUpdates[snapshot.id] = (_pendingUpdates[snapshot.id] ?? 0) + 1;
+    notifyListeners();
+    try {
+      await _changeItems((next) {
+        final index = next.indexWhere((item) => item.id == snapshot.id);
+        if (index < 0) throw StateError('Cannot update a missing study task');
+        next[index] = snapshot;
+      });
+    } finally {
+      final remaining = _pendingUpdates[snapshot.id]! - 1;
+      if (remaining == 0) {
+        _pendingUpdates.remove(snapshot.id);
+      } else {
+        _pendingUpdates[snapshot.id] = remaining;
+      }
+      notifyListeners();
+    }
+  }
 
   Future<void> remove(String id) =>
       _changeItems((next) => next.removeWhere((e) => e.id == id));

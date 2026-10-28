@@ -114,6 +114,9 @@ class StudyPage extends StatelessWidget {
                 _TaskCard(
                   key: ValueKey(task.id),
                   task: task,
+                  // Old callbacks can survive until the replacement is built.
+                  canInteract: () =>
+                      !repo.isUpdating(task.id) && repo.items.contains(task),
                   onChanged: repo.save,
                   onEdit: () => _editTask(context, repo, task),
                   onDelete: () => repo.remove(task.id),
@@ -133,19 +136,11 @@ class StudyPage extends StatelessWidget {
 
   Future<void> _editTask(
       BuildContext context, StudyRepo repo, StudyTask task) async {
-    final result = await showEditorSheet<StudyTask>(
+    if (repo.isUpdating(task.id)) return;
+    await showEditorSheet<void>(
       context,
-      _TaskEditor(task: task),
+      _TaskEditor(repo: repo, task: task),
     );
-    if (result == null) return;
-    task
-      ..title = result.title
-      ..due = result.due
-      ..repeatLabel = result.repeatLabel;
-    task.subtasks
-      ..clear()
-      ..addAll(result.subtasks);
-    await repo.save();
   }
 }
 
@@ -301,12 +296,14 @@ class _TaskCard extends StatelessWidget {
   const _TaskCard({
     super.key,
     required this.task,
+    required this.canInteract,
     required this.onChanged,
     required this.onEdit,
     required this.onDelete,
   });
 
   final StudyTask task;
+  final bool Function() canInteract;
   final Future<void> Function() onChanged;
   final VoidCallback onEdit;
   final VoidCallback onDelete;
@@ -315,6 +312,7 @@ class _TaskCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final enabled = canInteract();
     TextStyle? titleStyle(TextStyle? base, bool done) => base?.copyWith(
           decoration: done ? TextDecoration.lineThrough : TextDecoration.none,
           color: done ? scheme.onSurfaceVariant : scheme.onSurface,
@@ -335,10 +333,13 @@ class _TaskCard extends StatelessWidget {
               contentPadding: EdgeInsets.zero,
               controlAffinity: ListTileControlAffinity.leading,
               value: task.done,
-              onChanged: (v) {
-                task.done = v ?? false;
-                onChanged();
-              },
+              onChanged: !enabled
+                  ? null
+                  : (v) {
+                      if (!canInteract()) return;
+                      task.done = v ?? false;
+                      onChanged();
+                    },
               title: Text(task.title,
                   style: titleStyle(
                       theme.textTheme.titleMedium
@@ -349,17 +350,32 @@ class _TaskCard extends StatelessWidget {
               const SizedBox(height: LayoutTokens.compactGap),
               _meta(theme),
             ],
+            if (!enabled) ...[
+              const SizedBox(height: LayoutTokens.compactGap),
+              Semantics(
+                liveRegion: true,
+                child: Text('正在保存任务…', style: theme.textTheme.bodySmall),
+              ),
+            ],
             const SizedBox(height: LayoutTokens.compactGap),
             Row(
               mainAxisAlignment: MainAxisAlignment.end,
               children: [
                 IconButton(
-                  onPressed: onEdit,
+                  onPressed: !enabled
+                      ? null
+                      : () {
+                          if (canInteract()) onEdit();
+                        },
                   icon: const Icon(Icons.edit_outlined),
                   tooltip: '编辑',
                 ),
                 IconButton(
-                  onPressed: onDelete,
+                  onPressed: !enabled
+                      ? null
+                      : () {
+                          if (canInteract()) onDelete();
+                        },
                   icon: const Icon(Icons.delete_outline),
                   tooltip: '删除',
                 ),
@@ -379,10 +395,13 @@ class _TaskCard extends StatelessWidget {
                   contentPadding: EdgeInsets.zero,
                   controlAffinity: ListTileControlAffinity.leading,
                   value: sub.done,
-                  onChanged: (v) {
-                    sub.done = v ?? false;
-                    onChanged();
-                  },
+                  onChanged: !enabled
+                      ? null
+                      : (v) {
+                          if (!canInteract()) return;
+                          sub.done = v ?? false;
+                          onChanged();
+                        },
                   title: Text(sub.title,
                       style: titleStyle(theme.textTheme.bodyMedium, sub.done)),
                 ),
@@ -424,7 +443,8 @@ class _TaskCard extends StatelessWidget {
 /// Editor used both for page-level edits; the shell's quick-add sheet
 /// writes tasks directly without this editor.
 class _TaskEditor extends StatefulWidget {
-  const _TaskEditor({required this.task});
+  const _TaskEditor({required this.repo, required this.task});
+  final StudyRepo repo;
   final StudyTask task;
 
   @override
@@ -436,7 +456,11 @@ class _TaskEditorState extends State<_TaskEditor> {
       TextEditingController(text: widget.task.title);
   final _titleFocus = FocusNode();
   final _titleKey = GlobalKey();
+  final _errorKey = GlobalKey();
   bool _nameMissing = false;
+  bool _saving = false;
+  bool _saveFailed = false;
+  bool _missing = false;
   late DateTime? _due = widget.task.due;
   late String? _repeat = widget.task.repeatLabel;
   // Detached drafts keep completion attached to its own row through removals.
@@ -453,45 +477,71 @@ class _TaskEditorState extends State<_TaskEditor> {
     super.dispose();
   }
 
-  void _save() {
+  void _reveal(GlobalKey key) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || key.currentContext == null) return;
+      Scrollable.ensureVisible(
+        key.currentContext!,
+        alignment: 0.1,
+        duration: const Duration(milliseconds: 200),
+        curve: Curves.easeOutCubic,
+      );
+    });
+  }
+
+  Future<void> _save() async {
+    if (_saving || _missing) return;
     final title = _title.text.trim();
     if (title.isEmpty) {
       setState(() => _nameMissing = true);
       _titleFocus.requestFocus();
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted) return;
-        Scrollable.ensureVisible(
-          _titleKey.currentContext!,
-          alignment: 0.1,
-          duration: const Duration(milliseconds: 200),
-          curve: Curves.easeOutCubic,
-        );
-      });
+      _reveal(_titleKey);
       return;
     }
-    Navigator.pop(
-      context,
-      StudyTask(
-        title: title,
-        due: _due,
-        repeatLabel: _repeat,
-        subtasks: [
-          for (final sub in _subs)
-            if (sub.title.trim().isNotEmpty)
-              SubTask(title: sub.title.trim(), done: sub.done),
-        ],
-      ),
+    final draft = StudyTask(
+      id: widget.task.id,
+      title: title,
+      done: widget.task.done,
+      due: _due,
+      repeatLabel: _repeat,
+      subtasks: [
+        for (final sub in _subs)
+          if (sub.title.trim().isNotEmpty)
+            SubTask(title: sub.title.trim(), done: sub.done),
+      ],
     );
+    setState(() {
+      _saving = true;
+      _saveFailed = false;
+    });
+    try {
+      await widget.repo.update(draft);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _saving = false;
+        _saveFailed = true;
+        _missing = !widget.repo.items.any((item) => item.id == widget.task.id);
+      });
+      _reveal(_errorKey);
+      return;
+    }
+    // Native sheet dismissal may outlive a pending write. Keep the save lock
+    // through closing and never pop a replacement route when it finishes.
+    if (mounted && ModalRoute.of(context)?.isCurrent == true) {
+      Navigator.of(context).pop();
+    }
   }
 
   Future<void> _pickDue() async {
+    if (_saving) return;
     final picked = await showDatePicker(
       context: context,
       initialDate: _due ?? DateTime.now(),
       firstDate: DateTime(2020),
       lastDate: DateTime(2100),
     );
-    if (mounted && picked != null) setState(() => _due = picked);
+    if (mounted && !_saving && picked != null) setState(() => _due = picked);
   }
 
   Widget _section(String title, List<Widget> children) {
@@ -528,6 +578,7 @@ class _TaskEditorState extends State<_TaskEditor> {
               // text/focus with this draft and disposes removed rows safely.
               child: TextFormField(
                 initialValue: sub.title,
+                readOnly: _saving,
                 onChanged: (value) => sub.title = value,
                 decoration: InputDecoration(
                   labelText: '子任务 $number',
@@ -538,7 +589,8 @@ class _TaskEditorState extends State<_TaskEditor> {
             ),
             const SizedBox(width: LayoutTokens.compactGap),
             IconButton(
-              onPressed: () => setState(() => _subs.remove(sub)),
+              onPressed:
+                  _saving ? null : () => setState(() => _subs.remove(sub)),
               icon: const Icon(Icons.remove_circle_outline),
               tooltip: '删除子任务 $number',
             ),
@@ -571,6 +623,7 @@ class _TaskEditorState extends State<_TaskEditor> {
               controller: _title,
               focusNode: _titleFocus,
               autofocus: true,
+              readOnly: _saving,
               onChanged: (value) {
                 if (_nameMissing && value.trim().isNotEmpty) {
                   setState(() => _nameMissing = false);
@@ -590,8 +643,9 @@ class _TaskEditorState extends State<_TaskEditor> {
                 child: MergeSemantics(
                   child: Semantics(
                     button: true,
+                    enabled: !_saving,
                     child: InkWell(
-                      onTap: _pickDue,
+                      onTap: _saving ? null : _pickDue,
                       child: Padding(
                         padding: const EdgeInsets.all(LayoutTokens.cardInset),
                         child: Row(
@@ -628,7 +682,8 @@ class _TaskEditorState extends State<_TaskEditor> {
                   padding:
                       const EdgeInsets.only(right: LayoutTokens.compactGap),
                   child: IconButton(
-                    onPressed: () => setState(() => _due = null),
+                    onPressed:
+                        _saving ? null : () => setState(() => _due = null),
                     icon: const Icon(Icons.clear),
                     tooltip: '清除截止日期',
                   ),
@@ -649,7 +704,9 @@ class _TaskEditorState extends State<_TaskEditor> {
                     label: Text(repeat ?? '不重复'),
                     selected: _repeat == repeat,
                     showCheckmark: false,
-                    onSelected: (_) => setState(() => _repeat = repeat),
+                    onSelected: _saving
+                        ? null
+                        : (_) => setState(() => _repeat = repeat),
                   ),
               ],
             ),
@@ -666,21 +723,34 @@ class _TaskEditorState extends State<_TaskEditor> {
             ),
           for (var i = 0; i < _subs.length; i++) _subtaskRow(_subs[i], i + 1),
           TextButton.icon(
-            onPressed: () => setState(() => _subs.add(SubTask(title: ''))),
+            onPressed: _saving
+                ? null
+                : () => setState(() => _subs.add(SubTask(title: ''))),
             icon: const Icon(Icons.add, size: 18),
             label: const Text('添加子任务'),
           ),
         ]),
         const SizedBox(height: LayoutTokens.sectionGap),
+        if (_saveFailed) ...[
+          Semantics(
+            key: _errorKey,
+            liveRegion: true,
+            child: Text(
+              _missing ? '这条学习任务已不存在，请取消后重新打开。' : '保存失败，请重试。',
+              style: theme.textTheme.bodyMedium?.copyWith(color: scheme.error),
+            ),
+          ),
+          const SizedBox(height: LayoutTokens.relatedGap),
+        ],
         LayoutBuilder(builder: (context, constraints) {
           final save = FilledButton(
-            onPressed: _save,
+            onPressed: _saving || _missing ? null : _save,
             style: FilledButton.styleFrom(
                 minimumSize: const Size(0, LayoutTokens.controlMinHeight)),
-            child: const Text('保存'),
+            child: Text(_saving ? '保存中…' : '保存'),
           );
           final cancel = TextButton(
-            onPressed: () => Navigator.pop(context),
+            onPressed: _saving ? null : () => Navigator.pop(context),
             style: TextButton.styleFrom(
                 minimumSize: const Size(0, LayoutTokens.controlMinHeight)),
             child: const Text('取消'),
