@@ -1,22 +1,36 @@
 # Codex 开发进度
 
-更新时间：2026-10-27。当前任务：**五阶段视觉重构；阶段一保留设备验收阻断，阶段二已有共用布局、主要卡片、主题中心基础布局、表单/详情及番茄钟时长保存反馈的代码与 Widget 回归。** 用户允许遇到设备/KVM/网络限制时推进独立任务，但最终设备/视觉验收不能豁免。每轮有限范围完成、提交推送、记录后主动停止，不读取或猜测额度。
+更新时间：2026-10-28。当前任务：**五阶段视觉重构；阶段一保留设备验收阻断，阶段二继续收敛编辑与保存反馈，本轮完成重要日新增/编辑的保存失败处理。** 用户允许设备/KVM/网络受限时推进独立任务，最终设备与视觉验收仍不可豁免。每轮有限范围完成、提交推送、记录后主动停止，不读取或猜测额度。
 
 ## 五阶段状态与本轮起点
 
 | 阶段 | 状态 | 下一项验收 |
 | --- | --- | --- |
 | 1 启动图标 | 代码、Release 构建、DEX/JNI 和 APK 图标资源 PASS；整体未完成 | Android 启动器普通/主题图标与系统遮罩真实截图 |
-| 2 四模块与主题中心 UI | IN_PROGRESS：主要布局、表单/详情及时长保存反馈通过回归；其他保存反馈和视觉待验收 | 下一模块为重要日编辑保存失败反馈；整体设备验收仍待完成 |
+| 2 四模块与主题中心 UI | IN_PROGRESS：已有布局、表单/详情、番茄钟时长与重要日保存反馈回归；视觉待验收 | 学习任务编辑保存失败反馈；整体设备验收仍待完成 |
 | 3 Dock、手势与动画 | NOT_STARTED | 触点/跟手/可中断动画与真实交互录屏 |
 | 4 Liquid Glass | NOT_STARTED | 真实渲染环境中的折射截图、位置变化录屏及回退验证 |
 | 5 性能、全局回归与 Beta | NOT_STARTED | 实测性能、Release/JNI、数据与真机体验；用户反馈前不得宣布正式完成 |
 
-- 本轮 Fetch 全部远程分支与 PR head refs；main 仍为 `bac8a5883acac65852b35dc58c3c38f8890c842c`，beta-candidate / PR #20 head 仍为 `d36dbd36e3d7c910efa37b1afa9c991007e4a56b`。上一轮日程详情分支 HEAD 为 `429fa1cfbb08b5378bb275870caf54cc15838785`；没有新上游代码需重复集成。
-- 当前源分支：`codex/visual-stage2-focus-settings`；拟议 Draft PR 目标：`codex/visual-stage2-schedule-detail`。直接继承上述 HEAD，main 和前序分支为祖先；代码提交 **`c18855f37d7c90b3dc7e79a22c3b119e4a7a51d4`**。后续文档提交保存本进度，最终 HEAD 与推送核对见任务报告；未改 main、其他开发分支或既有 PR。
-- 可用工具仍无 GitHub PR/Actions/Artifact API 连接；未重试已知 CONNECT 403。Git refs 无法确认 PR 开放状态或 CI 结果，本轮 SHA 没有 CI/APK/Android 运行证据。外部连接应先按 head/base 查询，再复用或创建 Draft PR。
+- 本轮已 Fetch 全部远程分支与 PR head refs；main 为 `bac8a5883acac65852b35dc58c3c38f8890c842c`，beta-candidate / PR #20 head 为 `d36dbd36e3d7c910efa37b1afa9c991007e4a56b`。上一轮番茄钟设置分支 HEAD 为 `8a12a83be4c1db27730480b77ec91cf45804b067`，无新上游代码需要重复集成。
+- 当前源分支：`codex/visual-stage2-days-save-feedback`；拟议 Draft PR 目标：`codex/visual-stage2-focus-settings`。直接继承上述 HEAD，main 与前序分支均为祖先。代码提交 **`5538dcefe2354ac13d2761a1fb42889702c37ee0`**；后续文档提交保存本进度，最终 HEAD 与实际推送核对见任务报告。未修改 main、其他开发分支或既有 PR。
+- 可用工具仍无 GitHub PR/Actions/Artifact API 连接，未重试已知 CONNECT 403。Git refs 不能确认 PR 开放状态或 CI 结果，本轮 SHA 没有 CI/APK/Android 运行证据。外部连接应先按源/目标分支查询，再复用或创建 Draft PR，避免重复。
 
-## 本轮唯一模块：番茄钟时长设置保存反馈（代码/Widget 回归完成）
+## 本轮唯一模块：重要日新增/编辑保存失败反馈（代码/Widget 回归完成）
+
+- 旧版真实 DaysPage 基线 **1/1 FAIL**：编辑后平台写入返回 false，出现未处理 StateError，表单已关闭，内存标题被失败草稿修改，而磁盘仍为原记录。基线只证明 false 路径；最终回归同时覆盖返回 false 和抛出异常。
+- `lib/data/repos.dart` 仅增加 9 行 `DaysRepo.update`：先冻结编辑快照，沿用现有串行写入队列，在执行时按 ID 查找并替换，落盘成功后才发布内存状态。保留排在前面的新增/删除，拒绝重新创建已删除记录；调用方后续修改草稿不改变已排队快照。未改共用仓库实现、原存储键/JSON 或其他模块 API。
+- `lib/pages/days_page.dart` 的编辑器等待新增/更新成功后再关闭，失败显示“保存失败，请重试。”并保留草稿。移除先关闭表单再修改原记录/保存的路径；保留记录 ID、日期与周年/农历规则。缺失记录提示重新打开并禁用保存，避免复活已删除数据。
+- 保存期间同步锁定重复提交、名称/日期/重复开关与保存/取消按钮；异步返回检查挂载与当前路由，旧请求不会关闭替代表单。错误区域提供 liveRegion 并滚动到可见位置。原卡片、详情、倒计时、日期计算、日期范围及既有表单布局保持，没有调整共用 Sheet 的退出手势。
+- **明确限制：系统返回、遮罩和拖动仍可主动关闭待保存表单；已入队写入继续执行，关闭后的草稿及本地错误提示不保留。** 失败不会污染原记录内存或磁盘；这不等于阻止退出、取消写入或保证进程终止后的保存。
+- `test/days_save_feedback_test.dart` **9/9 PASS**：新增/编辑的 false 与异常、草稿重试及字段/其他记录不变、等待期间重复触摸与控件锁定、返回/遮罩/真实拖动关闭后旧请求成功或失败不影响新表单、取消、已删除记录保护、320×568/2× 字号/键盘下错误和操作可达。
+- `test/days_update_test.dart` **5/5 PASS**：false/异常保留原内存与磁盘并可重试、队列中的新增/更新/删除、调用方快照隔离、删除后拒绝旧编辑且队列可继续使用、快速连续更新最终值及落盘重读。平台夹具有独立缓存与模拟磁盘，全部使用合成数据。
+- 既有 days_page、days_editor、days_detail、editor_sheet、lunar、repos、repos_persistence、app **58/58 PASS**；共 **72 项不同测试通过**。最终 `flutter analyze --no-pub`：**No issues found**。独立只读复查无新增阻塞，差异空白、新增文本隐私模式和仓库本地身份检查通过。未以屏蔽异常、跳过断言或直接调用生产私有回调取得通过结果。
+- 本轮文件：`lib/data/repos.dart`、`lib/pages/days_page.dart`、`test/days_save_feedback_test.dart`、`test/days_update_test.dart`、本进度。日志保存在忽略目录 `check_out/days-save/`：`baseline.log`、`feedback-tests-final.log`、`repo-tests.log`、`existing-regressions.log`、`analyze-final.log`。复用现有环境，未修改依赖、Android、CI 或版本，没有构建/发布 APK。
+- **Android 模拟器/真机、真实触摸/TalkBack、UI 截图/录屏、性能和本轮 Release 启动仍 UNVERIFIED。** 现存阶段一 APK 不含阶段二修改；阶段二及最终 Beta 未完成。既有番茄钟跨进程多键结算风险保留。当前线性继承无合并冲突；历史分支共享 `repos.dart`，未来集成须保留本轮 DaysRepo 更新方法及已有 P0 修复，不能覆盖文件解决冲突。
+- 下一轮从本分支最终 HEAD 继续，先 Fetch 防重复，仅处理阶段二**学习任务编辑保存失败反馈**：`StudyPage._editTask` 仍在编辑器关闭后修改原任务并调用 `repo.save()`。先用平台 false/异常复现，再最小处理草稿与失败反馈；保留完成状态与子任务对应关系、ID、日期/重复规则和现有布局。日程编辑保存反馈、设备验收与后续三阶段仍待完成，本轮不继续扩展。
+
+## 前轮模块：番茄钟时长设置保存反馈（代码/Widget 回归完成）
 
 - 旧版真实 FocusPage 基线 **1/1 FAIL**：点击“增加短休息”，平台在第二个设置键返回 false，产生未处理 StateError，页面没有保存失败提示或重试入口。基线日志仅证明 false 路径；最终测试另覆盖异常路径。
 - `lib/pages/focus_page.dart` 三个设置回调改用捕获失败的异步保存方法，保留当前选择；显示“正在保存时长设置…”或“时长设置未能全部保存，请重试。”。重试沿用现有 `saveSettings()` 保存四个键的完整当前快照，不将部分写入伪装成成功或在内存中假装整体回滚。既有仓库排队机制、存储 Key/格式及 API 不变。
