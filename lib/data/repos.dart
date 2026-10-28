@@ -249,6 +249,15 @@ class ScheduleRepo extends JsonRepo<ScheduleEvent> {
   Future<void> add(ScheduleEvent event) =>
       _changeItems((next) => next.add(event));
 
+  Future<void> update(ScheduleEvent event) {
+    final snapshot = ScheduleEvent.fromJson(event.toJson());
+    return _changeItems((next) {
+      final index = next.indexWhere((item) => item.id == snapshot.id);
+      if (index < 0) throw StateError('Cannot update a missing schedule event');
+      next[index] = snapshot;
+    });
+  }
+
   Future<void> remove(String id) =>
       _changeItems((next) => next.removeWhere((e) => e.id == id));
 }

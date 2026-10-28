@@ -93,23 +93,17 @@ class _SchedulePageState extends State<SchedulePage> {
 
   Future<void> _edit(
       BuildContext context, ScheduleRepo repo, ScheduleEvent? event) async {
-    final result = await showEditorSheet<ScheduleEvent>(
+    if (ModalRoute.of(context)?.isCurrent != true) return;
+    // A card callback can outlive its object until the next rebuild.
+    final current = event == null
+        ? null
+        : repo.items.where((item) => item.id == event.id).firstOrNull;
+    if (event != null && current == null) return;
+    final savedDay = await showEditorSheet<DateTime>(
       context,
-      _EventEditor(event: event, day: _day),
+      _EventEditor(repo: repo, event: current, day: _day),
     );
-    if (result == null) return;
-    if (event == null) {
-      await repo.add(result);
-    } else {
-      event
-        ..title = result.title
-        ..date = result.date
-        ..startMinutes = result.startMinutes
-        ..endMinutes = result.endMinutes
-        ..note = result.note;
-      await repo.save();
-    }
-    if (mounted) setState(() => _day = result.date);
+    if (mounted && savedDay != null) setState(() => _day = savedDay);
   }
 }
 
@@ -386,7 +380,8 @@ class _EventCard extends StatelessWidget {
 }
 
 class _EventEditor extends StatefulWidget {
-  const _EventEditor({this.event, required this.day});
+  const _EventEditor({required this.repo, this.event, required this.day});
+  final ScheduleRepo repo;
   final ScheduleEvent? event;
   final DateTime day;
 
@@ -401,7 +396,11 @@ class _EventEditorState extends State<_EventEditor> {
       TextEditingController(text: widget.event?.note ?? '');
   final _titleFocus = FocusNode();
   final _titleKey = GlobalKey();
+  final _errorKey = GlobalKey();
   bool _nameMissing = false;
+  bool _saving = false;
+  bool _saveFailed = false;
+  bool _missing = false;
   late DateTime _date = widget.event?.date ?? widget.day;
   late TimeOfDay _start = TimeOfDay(
     hour: (widget.event?.startMinutes ?? 9 * 60) ~/ 60,
@@ -427,51 +426,81 @@ class _EventEditorState extends State<_EventEditor> {
     super.dispose();
   }
 
-  void _save() {
-    if (_invalidRange) return;
+  void _reveal(GlobalKey key) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || key.currentContext == null) return;
+      Scrollable.ensureVisible(
+        key.currentContext!,
+        alignment: 0.1,
+        duration: const Duration(milliseconds: 200),
+        curve: Curves.easeOutCubic,
+      );
+    });
+  }
+
+  Future<void> _save() async {
+    if (_saving || _missing || _invalidRange) return;
     final title = _title.text.trim();
     if (title.isEmpty) {
       setState(() => _nameMissing = true);
       _titleFocus.requestFocus();
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted) return;
-        Scrollable.ensureVisible(
-          _titleKey.currentContext!,
-          alignment: 0.1,
-          duration: const Duration(milliseconds: 200),
-          curve: Curves.easeOutCubic,
-        );
-      });
+      _reveal(_titleKey);
       return;
     }
-    Navigator.pop(
-      context,
-      ScheduleEvent(
-        title: title,
-        date: _date,
-        startMinutes: _startMinutes,
-        endMinutes: _endMinutes,
-        note: _note.text.trim().isEmpty ? null : _note.text.trim(),
-      ),
+    final draft = ScheduleEvent(
+      id: widget.event?.id,
+      title: title,
+      date: _date,
+      startMinutes: _startMinutes,
+      endMinutes: _endMinutes,
+      note: _note.text.trim().isEmpty ? null : _note.text.trim(),
     );
+    setState(() {
+      _saving = true;
+      _saveFailed = false;
+    });
+    try {
+      if (widget.event == null) {
+        await widget.repo.add(draft);
+      } else {
+        await widget.repo.update(draft);
+      }
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _saving = false;
+        _saveFailed = true;
+        _missing = widget.event != null &&
+            !widget.repo.items.any((item) => item.id == widget.event!.id);
+      });
+      _reveal(_errorKey);
+      return;
+    }
+    // Explicit dismissal leaves the queued write running, but must not close
+    // a replacement route or change the day the user is now viewing.
+    if (mounted && ModalRoute.of(context)?.isCurrent == true) {
+      Navigator.of(context).pop(draft.date);
+    }
   }
 
   Future<void> _pickDate() async {
+    if (_saving) return;
     final picked = await showDatePicker(
       context: context,
       initialDate: _date,
       firstDate: DateTime(2020),
       lastDate: DateTime(2100),
     );
-    if (mounted && picked != null) setState(() => _date = picked);
+    if (mounted && !_saving && picked != null) setState(() => _date = picked);
   }
 
   Future<void> _pickTime(bool isStart) async {
+    if (_saving) return;
     final picked = await showTimePicker(
       context: context,
       initialTime: isStart ? _start : (_end ?? _start),
     );
-    if (mounted && picked != null) {
+    if (mounted && !_saving && picked != null) {
       setState(() {
         if (isStart) {
           _start = picked;
@@ -520,8 +549,9 @@ class _EventEditorState extends State<_EventEditor> {
           child: MergeSemantics(
             child: Semantics(
               button: true,
+              enabled: !_saving,
               child: InkWell(
-                onTap: onTap,
+                onTap: _saving ? null : onTap,
                 child: Padding(
                   padding: const EdgeInsets.all(LayoutTokens.cardInset),
                   child: Row(
@@ -554,7 +584,7 @@ class _EventEditorState extends State<_EventEditor> {
           Padding(
             padding: const EdgeInsets.only(right: LayoutTokens.compactGap),
             child: IconButton(
-              onPressed: onClear,
+              onPressed: _saving ? null : onClear,
               icon: const Icon(Icons.clear),
               tooltip: '清除$label',
             ),
@@ -593,6 +623,7 @@ class _EventEditorState extends State<_EventEditor> {
                   controller: _title,
                   focusNode: _titleFocus,
                   autofocus: true,
+                  readOnly: _saving,
                   onChanged: (value) {
                     if (_nameMissing && value.trim().isNotEmpty) {
                       setState(() => _nameMissing = false);
@@ -608,6 +639,7 @@ class _EventEditorState extends State<_EventEditor> {
                 const SizedBox(height: LayoutTokens.relatedGap),
                 TextField(
                   controller: _note,
+                  readOnly: _saving,
                   minLines: 2,
                   maxLines: 4,
                   keyboardType: TextInputType.multiline,
@@ -655,15 +687,26 @@ class _EventEditorState extends State<_EventEditor> {
             ),
         ]),
         const SizedBox(height: LayoutTokens.sectionGap),
+        if (_saveFailed) ...[
+          Semantics(
+            key: _errorKey,
+            liveRegion: true,
+            child: Text(
+              _missing ? '这条日程已不存在，请取消后重新打开。' : '保存失败，请重试。',
+              style: theme.textTheme.bodyMedium?.copyWith(color: scheme.error),
+            ),
+          ),
+          const SizedBox(height: LayoutTokens.relatedGap),
+        ],
         LayoutBuilder(builder: (context, constraints) {
           final save = FilledButton(
-            onPressed: _invalidRange ? null : _save,
+            onPressed: _saving || _missing || _invalidRange ? null : _save,
             style: FilledButton.styleFrom(
                 minimumSize: const Size(0, LayoutTokens.controlMinHeight)),
-            child: const Text('保存'),
+            child: Text(_saving ? '保存中…' : '保存'),
           );
           final cancel = TextButton(
-            onPressed: () => Navigator.pop(context),
+            onPressed: _saving ? null : () => Navigator.pop(context),
             style: TextButton.styleFrom(
                 minimumSize: const Size(0, LayoutTokens.controlMinHeight)),
             child: const Text('取消'),
