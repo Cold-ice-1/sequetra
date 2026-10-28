@@ -82,21 +82,10 @@ class DaysPage extends StatelessWidget {
 
   Future<void> _edit(
       BuildContext context, DaysRepo repo, ImportantDay? day) async {
-    final result = await showEditorSheet<ImportantDay>(
+    await showEditorSheet<void>(
       context,
-      _DayEditor(day: day),
+      _DayEditor(repo: repo, day: day),
     );
-    if (result == null) return;
-    if (day == null) {
-      await repo.add(result);
-    } else {
-      day
-        ..title = result.title
-        ..date = result.date
-        ..yearlyRepeat = result.yearlyRepeat
-        ..lunarRepeat = result.lunarRepeat;
-      await repo.save();
-    }
   }
 }
 
@@ -422,7 +411,8 @@ class _DayRow extends StatelessWidget {
 }
 
 class _DayEditor extends StatefulWidget {
-  const _DayEditor({this.day});
+  const _DayEditor({required this.repo, this.day});
+  final DaysRepo repo;
   final ImportantDay? day;
 
   @override
@@ -434,7 +424,11 @@ class _DayEditorState extends State<_DayEditor> {
       TextEditingController(text: widget.day?.title ?? '');
   final _titleFocus = FocusNode();
   final _titleKey = GlobalKey();
+  final _errorKey = GlobalKey();
   bool _nameMissing = false;
+  bool _saving = false;
+  bool _saveFailed = false;
+  bool _missing = false;
   late DateTime _date = widget.day?.date ?? DateTime.now();
   late bool _repeat = widget.day?.yearlyRepeat ?? false;
   late bool _lunar = widget.day?.lunarRepeat ?? false;
@@ -446,43 +440,71 @@ class _DayEditorState extends State<_DayEditor> {
     super.dispose();
   }
 
-  void _save() {
+  void _reveal(GlobalKey key) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || key.currentContext == null) return;
+      Scrollable.ensureVisible(
+        key.currentContext!,
+        alignment: 0.1,
+        duration: const Duration(milliseconds: 200),
+        curve: Curves.easeOutCubic,
+      );
+    });
+  }
+
+  Future<void> _save() async {
+    if (_saving || _missing) return;
     final title = _title.text.trim();
     if (title.isEmpty) {
       setState(() => _nameMissing = true);
       _titleFocus.requestFocus();
-      // The save action can be far below the name on a small screen. Reveal
-      // the validation feedback after the field has laid out its error text.
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted) return;
-        Scrollable.ensureVisible(
-          _titleKey.currentContext!,
-          alignment: 0.1,
-          duration: const Duration(milliseconds: 200),
-          curve: Curves.easeOutCubic,
-        );
-      });
+      _reveal(_titleKey);
       return;
     }
-    Navigator.pop(
-      context,
-      ImportantDay(
-        title: title,
-        date: _date,
-        yearlyRepeat: _repeat,
-        lunarRepeat: _repeat && _lunar,
-      ),
+    final draft = ImportantDay(
+      id: widget.day?.id,
+      title: title,
+      date: _date,
+      yearlyRepeat: _repeat,
+      lunarRepeat: _repeat && _lunar,
     );
+    setState(() {
+      _saving = true;
+      _saveFailed = false;
+    });
+    try {
+      if (widget.day == null) {
+        await widget.repo.add(draft);
+      } else {
+        await widget.repo.update(draft);
+      }
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _saving = false;
+        _saveFailed = true;
+        _missing = widget.day != null &&
+            !widget.repo.items.any((item) => item.id == widget.day!.id);
+      });
+      _reveal(_errorKey);
+      return;
+    }
+    // Native sheet dismissal may outlive a pending write. Keep the save lock
+    // through closing and never pop a replacement route when it finishes.
+    if (mounted && ModalRoute.of(context)?.isCurrent == true) {
+      Navigator.of(context).pop();
+    }
   }
 
   Future<void> _pickDate() async {
+    if (_saving) return;
     final picked = await showDatePicker(
       context: context,
       initialDate: _date,
       firstDate: DateTime(1920),
       lastDate: DateTime(2100),
     );
-    if (mounted && picked != null) setState(() => _date = picked);
+    if (mounted && !_saving && picked != null) setState(() => _date = picked);
   }
 
   Widget _section(String title, List<Widget> children) {
@@ -532,6 +554,7 @@ class _DayEditorState extends State<_DayEditor> {
               controller: _title,
               focusNode: _titleFocus,
               autofocus: true,
+              readOnly: _saving,
               onChanged: (value) {
                 if (_nameMissing && value.trim().isNotEmpty) {
                   setState(() => _nameMissing = false);
@@ -549,8 +572,9 @@ class _DayEditorState extends State<_DayEditor> {
           MergeSemantics(
             child: Semantics(
               button: true,
+              enabled: !_saving,
               child: InkWell(
-                onTap: _pickDate,
+                onTap: _saving ? null : _pickDate,
                 child: Padding(
                   padding: const EdgeInsets.all(LayoutTokens.cardInset),
                   child: Row(
@@ -591,7 +615,7 @@ class _DayEditorState extends State<_DayEditor> {
                 vertical: LayoutTokens.compactGap),
             title: const Text('每年重复'),
             value: _repeat,
-            onChanged: (v) => setState(() => _repeat = v),
+            onChanged: _saving ? null : (v) => setState(() => _repeat = v),
           ),
           if (_repeat) ...[
             Divider(height: 1, color: scheme.outlineVariant),
@@ -602,20 +626,31 @@ class _DayEditorState extends State<_DayEditor> {
               title: const Text('按农历重复'),
               subtitle: const Text('按所选日期对应的农历月日逐年计算'),
               value: _lunar,
-              onChanged: (v) => setState(() => _lunar = v),
+              onChanged: _saving ? null : (v) => setState(() => _lunar = v),
             ),
           ],
         ]),
         const SizedBox(height: LayoutTokens.sectionGap),
+        if (_saveFailed) ...[
+          Semantics(
+            key: _errorKey,
+            liveRegion: true,
+            child: Text(
+              _missing ? '这条重要日已不存在，请取消后重新打开。' : '保存失败，请重试。',
+              style: theme.textTheme.bodyMedium?.copyWith(color: scheme.error),
+            ),
+          ),
+          const SizedBox(height: LayoutTokens.relatedGap),
+        ],
         LayoutBuilder(builder: (context, constraints) {
           final save = FilledButton(
-            onPressed: _save,
+            onPressed: _saving || _missing ? null : _save,
             style: FilledButton.styleFrom(
                 minimumSize: const Size(0, LayoutTokens.controlMinHeight)),
-            child: const Text('保存'),
+            child: Text(_saving ? '保存中…' : '保存'),
           );
           final cancel = TextButton(
-            onPressed: () => Navigator.pop(context),
+            onPressed: _saving ? null : () => Navigator.pop(context),
             style: TextButton.styleFrom(
                 minimumSize: const Size(0, LayoutTokens.controlMinHeight)),
             child: const Text('取消'),

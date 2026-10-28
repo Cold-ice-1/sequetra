@@ -140,6 +140,15 @@ class DaysRepo extends JsonRepo<ImportantDay> {
 
   Future<void> add(ImportantDay day) => _changeItems((next) => next.add(day));
 
+  Future<void> update(ImportantDay day) {
+    final snapshot = ImportantDay.fromJson(day.toJson());
+    return _changeItems((next) {
+      final index = next.indexWhere((item) => item.id == snapshot.id);
+      if (index < 0) throw StateError('Cannot update a missing important day');
+      next[index] = snapshot;
+    });
+  }
+
   Future<void> remove(String id) =>
       _changeItems((next) => next.removeWhere((e) => e.id == id));
 
