@@ -56,8 +56,8 @@ enum _DockPhase { idle, pressed, dragging, settling }
 /// * While dragging, the lens position is written *directly* from the
 ///   finger position (center-based mapping) — no simulation in the loop,
 ///   so follow latency is zero and fast direction changes cannot desync.
-/// * Release commits the cell under the *release* position (tap) or the
-///   nearest cell (drag), then a single spring settle runs, seeded with
+/// * Release commits the cell under the *release* position, then a
+///   spring settle runs, seeded with
 ///   the tracked release velocity. Cancel never commits.
 class NavigationDock extends StatefulWidget {
   const NavigationDock({
@@ -168,9 +168,12 @@ class _NavigationDockState extends State<NavigationDock>
     if (e.pointer != _activePointer) return;
     _activePointer = null;
     _press.reverse();
-    final commit = _phase == _DockPhase.dragging
-        ? _position.value.round().clamp(0, widget.items.length - 1).toInt()
-        : g.indexForDx(e.localPosition.dx);
+    // Up may have a newer position than the last move; the dock may also
+    // have resized. Resolve the final hit and lens using the current geometry.
+    if (_phase == _DockPhase.dragging) {
+      _position.value = g.fractionalForDx(e.localPosition.dx);
+    }
+    final commit = g.indexForDx(e.localPosition.dx);
     _settleTo(commit.toDouble());
     setState(() {});
     if (commit != widget.selectedIndex) {
