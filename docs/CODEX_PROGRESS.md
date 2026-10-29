@@ -1,22 +1,34 @@
 # Codex 开发进度
 
-更新时间：2026-10-29。当前任务：**五阶段视觉重构；阶段一保留设备验收阻断，阶段二继续收敛保存反馈，本轮完成学习任务删除失败处理。** 用户允许设备/KVM/网络受限时推进独立任务，最终设备与视觉验收不可豁免。每轮完成有限模块、测试提交推送、记录后主动停止，不读取或猜测额度。
+更新时间：2026-10-29。当前任务：**五阶段视觉重构；阶段一保留设备验收阻断，阶段二继续收敛保存反馈，本轮完成重要日删除失败处理。** 用户允许设备/KVM/网络受限时推进独立任务，最终设备与视觉验收不可豁免。每轮完成有限模块、测试提交推送、记录后主动停止，不读取或猜测额度。
 
 ## 五阶段状态与本轮起点
 
 | 阶段 | 状态 | 下一项验收 |
 | --- | --- | --- |
 | 1 启动图标 | 代码、Release 构建、DEX/JNI 和 APK 图标资源 PASS；整体未完成 | Android 启动器普通/主题图标与系统遮罩真实截图 |
-| 2 四模块与主题中心 UI | IN_PROGRESS：已有布局、表单/详情、主要编辑及学习完成/删除反馈回归；视觉待验收 | 重要日删除失败反馈；整体设备验收仍待完成 |
+| 2 四模块与主题中心 UI | IN_PROGRESS：已有布局、表单/详情、主要编辑及学习/重要日删除反馈回归；视觉待验收 | 日程删除失败反馈；整体设备验收仍待完成 |
 | 3 Dock、手势与动画 | NOT_STARTED | 触点/跟手/可中断动画与真实交互录屏 |
 | 4 Liquid Glass | NOT_STARTED | 真实渲染环境中的折射截图、位置变化录屏及回退验证 |
 | 5 性能、全局回归与 Beta | NOT_STARTED | 实测性能、Release/JNI、数据与真机体验；用户反馈前不得宣布正式完成 |
 
-- 本轮已 Fetch 全部远程分支与 PR head refs；main 为 `bac8a5883acac65852b35dc58c3c38f8890c842c`，beta-candidate / PR #20 head 为 `d36dbd36e3d7c910efa37b1afa9c991007e4a56b`。上一轮学习完成反馈分支 HEAD 为 `80c7bd376a291af7e9e84d887d7e4b82f7eb413a`，无新上游代码需要重复集成。
-- 当前源分支：`codex/visual-stage2-study-delete-feedback`；拟议 Draft PR 目标：`codex/visual-stage2-study-completion-feedback`。直接继承上述 HEAD，main 与前序分支均为祖先。代码提交 **`beea777ba3e03b19cc921a16c25a6f76997f5880`**；后续文档提交保存本进度，最终 HEAD 与实际推送核对见任务报告。未修改 main、其他开发分支或既有 PR。
+- 本轮已 Fetch 全部远程分支与 PR head refs；main 为 `bac8a5883acac65852b35dc58c3c38f8890c842c`，beta-candidate / PR #20 head 为 `d36dbd36e3d7c910efa37b1afa9c991007e4a56b`。上一轮学习删除反馈分支 HEAD 为 `0b57c69e1a256d2ac58289f6eec080721cf20dbf`，无新上游代码需要重复集成。
+- 当前源分支：`codex/visual-stage2-days-delete-feedback`；拟议 Draft PR 目标：`codex/visual-stage2-study-delete-feedback`。直接继承上述 HEAD，main 与前序分支均为祖先。代码提交 **`7e3a41eae2c9b4e0805df8d49a3fb8669368f757`**；后续文档提交保存本进度，最终 HEAD 与实际推送核对见任务报告。未修改 main、其他开发分支或既有 PR。
 - 可用工具仍无 GitHub PR/Actions/Artifact API 连接，未重试已知 CONNECT 403。Git refs 不能确认 PR 开放状态或 CI 结果，本轮 SHA 没有 CI/APK/Android 运行证据。外部连接应先按源/目标分支查询，再复用或创建 Draft PR，避免重复。
 
-## 本轮唯一模块：学习任务删除失败反馈（代码/Widget 回归完成）
+## 本轮唯一模块：重要日删除失败反馈（代码/Widget 回归完成）
+
+- 旧版真实 DaysPage 删除基线 **1/1 FAIL**：平台返回 false 后，原记录及模拟磁盘已由既有仓库正确保留，但页面未处理 StateError，也没有错误提示或重试入口。没有将其误报为现有仓库删除数据丢失。
+- `lib/pages/days_page.dart` 仅将重要日列表行改为保存少量删除状态的 StatefulWidget，并提供按 ID 读取当前记录的私有回调。等待既有 `repo.remove` 时显示“正在删除重要日…”，同步锁定本行编辑、详情和删除，重复触摸只提交一次；其他记录保持可用。失败保留原数据，显示“删除失败，请重试。”和“重试删除”。
+- 初次删除和重试实时核对当前对象身份，记录编辑/替换后旧按钮不能删除新版记录。删除失败绑定当时仓库中仍存在的版本：若之前排队的编辑已成功替换原对象，删除随后失败，错误与重试仍跟随已保存的新版本；更晚的编辑或同 ID 替换才撤销旧重试。保留原队列规则，没有引入仓库待更新表或改变数据模型。
+- 待删除或失败行通过 keepAlive 保留本地反馈，滚出列表返回后可重试。错误定位仅滚动最近列表，保留 mounted、当前对象、RenderBox/attached/hasSize 检查，离屏未布局时不强制滚动。页面销毁后不更新 UI，已入队删除继续执行。
+- `test/days_delete_feedback_test.dart` **10/10 PASS**：false/异常保留 ID、日期、公历/农历重复、其他记录及磁盘并重试；最近日期主卡/最后记录空态更新；本行锁定/重复实际触摸/其他记录排队编辑；主动关闭编辑器后编辑成功或失败再删除；两次独立阻塞验证编辑成功替换对象、随后删除失败仍可重试；成功编辑清除旧重试；重建前旧删除/重试及同 ID 替换保护；销毁成功/失败；离屏往返；320×568/2× 字号可达。全为合成数据，无异常屏蔽、跳过断言或直接调用生产私有回调。
+- 既有 days_page、days_editor、days_detail、days_save_feedback、days_update、lunar、editor_sheet、repos、repos_persistence、app **72/72 PASS**；最终共 **82 项不同测试通过**。`flutter analyze --no-pub`：**No issues found**。独立只读复查无新增阻塞，差异空白、新增文本隐私模式和仓库本地身份检查通过。
+- 本轮文件仅 `lib/pages/days_page.dart`、`test/days_delete_feedback_test.dart`、本进度。Hero、日期/农历、倒计时、详情和编辑器逐字保持；父页面仅增加当前记录读取回调，仓库、存储 Key/JSON、排序/重复规则不变。日志仅存忽略目录 `check_out/days-delete/`：`baseline.log`、`feedback-tests-final.log`、`existing-regressions.log`、`analyze-final.log`。复用现有 Flutter 环境，未改依赖、Android、CI、版本或环境配置，没有构建/发布 APK。
+- **限制：页面真正销毁后，本地删除失败提示和重试意图不保留，但已入队删除继续；失败时既有仓库保留原记录。** 不保证进程终止后的操作，keepAlive 成本尚未设备测量。日程删除失败反馈与既有番茄钟跨进程多键结算风险保留。Android 模拟器/真机、真实触摸/TalkBack、UI 截图/录屏、性能和本轮 Release 启动均 **UNVERIFIED**；现存阶段一 APK 不含阶段二代码，不交付最终 Beta。
+- 当前线性继承无合并冲突；后续修改 days_page/进度须保留本轮删除反馈及先前编辑/详情/P0 保护，不覆盖未合并分支。下一轮从本分支最终 HEAD 继续，先 Fetch 防重复，只处理阶段二**日程删除失败反馈**：先以平台 false/异常复现原删除回调，再增加明确错误和安全重试，保留日期导航、详情、时间校验及已有保存行为；覆盖先排队编辑、再删除的完成顺序。之后核对阶段二剩余验收，不跳过设备验证。
+
+## 前轮模块：学习任务删除失败反馈（代码/Widget 回归完成）
 
 - 旧版真实 StudyPage 删除基线 **1/1 FAIL**：平台返回 false 后，原任务、子任务及模拟磁盘已由现有仓库正确保留，但页面未处理 StateError，也没有失败提示/重试入口。没有将其误报为现有仓库删除数据丢失。
 - `lib/pages/study_page.dart` 的任务卡现在等待既有 `repo.remove`，删除期间显示“正在删除任务…”并同步锁定当前任务的勾选、编辑、删除，重复实际触摸只发出一次删除。其他任务仍可操作，其写入沿用原队列，删除成功或失败后均能继续。
