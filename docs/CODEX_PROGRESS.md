@@ -1,22 +1,35 @@
 # Codex 开发进度
 
-更新时间：2026-10-29。当前任务：**五阶段视觉重构；阶段一保留设备验收阻断，阶段二继续收敛保存反馈，本轮完成重要日删除失败处理。** 用户允许设备/KVM/网络受限时推进独立任务，最终设备与视觉验收不可豁免。每轮完成有限模块、测试提交推送、记录后主动停止，不读取或猜测额度。
+更新时间：2026-10-29。当前任务：**五阶段视觉重构；阶段一保留设备验收阻断，阶段二继续收敛保存反馈，本轮完成日程删除失败处理。** 用户允许设备/KVM/网络受限时推进独立任务，最终设备与视觉验收不可豁免。每轮完成有限模块、测试提交推送、记录后主动停止，不读取或猜测额度。
 
 ## 五阶段状态与本轮起点
 
 | 阶段 | 状态 | 下一项验收 |
 | --- | --- | --- |
 | 1 启动图标 | 代码、Release 构建、DEX/JNI 和 APK 图标资源 PASS；整体未完成 | Android 启动器普通/主题图标与系统遮罩真实截图 |
-| 2 四模块与主题中心 UI | IN_PROGRESS：已有布局、表单/详情、主要编辑及学习/重要日删除反馈回归；视觉待验收 | 日程删除失败反馈；整体设备验收仍待完成 |
+| 2 四模块与主题中心 UI | IN_PROGRESS：已有布局、表单/详情、主要编辑及学习/重要日/日程删除反馈回归；视觉待验收 | 核对阶段二剩余界面与验收项；整体设备验收仍待完成 |
 | 3 Dock、手势与动画 | NOT_STARTED | 触点/跟手/可中断动画与真实交互录屏 |
 | 4 Liquid Glass | NOT_STARTED | 真实渲染环境中的折射截图、位置变化录屏及回退验证 |
 | 5 性能、全局回归与 Beta | NOT_STARTED | 实测性能、Release/JNI、数据与真机体验；用户反馈前不得宣布正式完成 |
 
-- 本轮已 Fetch 全部远程分支与 PR head refs；main 为 `bac8a5883acac65852b35dc58c3c38f8890c842c`，beta-candidate / PR #20 head 为 `d36dbd36e3d7c910efa37b1afa9c991007e4a56b`。上一轮学习删除反馈分支 HEAD 为 `0b57c69e1a256d2ac58289f6eec080721cf20dbf`，无新上游代码需要重复集成。
-- 当前源分支：`codex/visual-stage2-days-delete-feedback`；拟议 Draft PR 目标：`codex/visual-stage2-study-delete-feedback`。直接继承上述 HEAD，main 与前序分支均为祖先。代码提交 **`7e3a41eae2c9b4e0805df8d49a3fb8669368f757`**；后续文档提交保存本进度，最终 HEAD 与实际推送核对见任务报告。未修改 main、其他开发分支或既有 PR。
+- 本轮已 Fetch 全部远程分支与 PR head refs；main 为 `bac8a5883acac65852b35dc58c3c38f8890c842c`，beta-candidate / PR #20 head 为 `d36dbd36e3d7c910efa37b1afa9c991007e4a56b`。上一轮重要日删除反馈分支 HEAD 为 `b6abc1e1ff4ea25ab276c49e66d8078554008849`，无新上游代码需要重复集成。
+- 当前源分支：`codex/visual-stage2-schedule-delete-feedback`；拟议 Draft PR 目标：`codex/visual-stage2-days-delete-feedback`。直接继承上述 HEAD，main 与前序分支均为祖先。代码提交 **`0c2fc1a31e07c29517e73712358391541072f9cf`**；后续文档提交保存本进度，最终 HEAD 与实际推送核对见任务报告。未修改 main、其他开发分支或既有 PR。
 - 可用工具仍无 GitHub PR/Actions/Artifact API 连接，未重试已知 CONNECT 403。Git refs 不能确认 PR 开放状态或 CI 结果，本轮 SHA 没有 CI/APK/Android 运行证据。外部连接应先按源/目标分支查询，再复用或创建 Draft PR，避免重复。
 
-## 本轮唯一模块：重要日删除失败反馈（代码/Widget 回归完成）
+## 本轮唯一模块：日程删除失败反馈（代码/Widget 回归完成）
+
+- 旧版真实 SchedulePage 删除基线 **1/1 FAIL**：平台返回 false 后，原对象、完整字段及模拟磁盘均保持，但页面没有错误提示或重试入口。本次基线只证明反馈缺失，不将其误报为数据已丢失或日志已确认异常外抛。
+- `lib/pages/schedule_page.dart` 等待既有 `repo.remove`；删除期间显示“正在删除日程…”，锁定该日程的编辑、详情与删除，重复实际触摸仅提交一次；其他记录仍可操作。失败显示“删除失败，请重试。”和“重试删除”，不修改仓库、存储 Key/JSON、日期/时间规则或原数据。
+- 日程按日期过滤会移除卡片，因此 pending ID 与失败记录对象保存在现有页面 State。切换日期再回来仍保持待删除锁定或可重试错误；离屏重建也不丢状态，不需要卡片 keepAlive。初次删除和重试实时核对对象身份，后续编辑或同 ID 替换使旧重试失效。错误清理检查全部仓库记录，不仅当前日期。
+- 先排队的编辑可能更改日期或替换对象；删除随后失败时绑定实际剩余的已保存版本，不自动切换选中日期。用户选择该记录的新日期后可重试。编辑/详情仅限制待删除状态，保留旧卡片回调按 ID 读取最新记录的原有行为。
+- 卡片仅增加状态展示与错误区域，错误到达已挂载卡片时按 mounted、当前错误、RenderBox/attached/hasSize 检查滚动最近列表；离屏或切日返回时错误仍可访问，不推动外层 PageView。页面真正销毁后不更新 UI，已入队写入继续执行。
+- `test/schedule_delete_feedback_test.dart` **12/12 PASS**：false/异常保留完整事件/其他记录/模拟磁盘并重试和空态；本行锁定/重复实际触摸/其他记录排队编辑；主动关闭编辑后再删除的队列顺序；先编辑替换或移动日期、再删除失败仍可重试；成功编辑清除旧失败；重建前旧删除/重试与同 ID 替换保护；页面销毁成功/失败；离屏往返；320×568/2× 字号；跨日期 pending/错误保留与其他日期不受影响。全部使用合成数据，无异常屏蔽、断言跳过或调用生产私有回调。
+- 新测试首次 **11 PASS / 1 FAIL** 为测试辅助方法试图纵向寻找横向日期栏外的首个 chip；改为定位实际目标日期 chip 后真实点击，最终 **12 PASS**，未为此调整生产代码。既有 schedule_page、schedule_editor、schedule_detail、schedule_save_feedback、schedule_update、editor_sheet、repos、repos_persistence、app **69/69 PASS**，最终共 **81 项不同测试通过**。`flutter analyze --no-pub`：**No issues found**。独立只读复查无新增阻塞，差异空白、新增文本隐私模式和仓库本地身份检查通过。
+- 本轮文件仅 `lib/pages/schedule_page.dart`、`test/schedule_delete_feedback_test.dart`、本进度。详情、日期条、编辑入口和完整编辑器逐字保持；卡片时间/标题/备注样式保持。日志仅存忽略目录 `check_out/schedule-delete/`：`baseline.log`、`feedback-tests-first.log`、`feedback-tests-final.log`、`existing-regressions.log`、`analyze-final.log`。复用现有 Flutter 环境，未修改依赖、Android、CI、版本或环境配置，没有构建/发布 APK。
+- **限制：整页真正销毁后，本地错误和重试意图不保留；已入队写入继续，失败时既有仓库保留原记录。** 不保证进程终止后的操作。既有番茄钟跨进程多键结算风险保留。Android 模拟器/真机、真实触摸/TalkBack、UI 截图/录屏、性能和本轮 Release 启动均 **UNVERIFIED**；现存阶段一 APK 不含阶段二代码，不交付最终 Beta。
+- 当前线性继承无合并冲突；未来修改 schedule_page/进度须保留本轮跨日期反馈及既有编辑/详情/P0 保护，不覆盖未合并分支。下一轮从本分支最终 HEAD 继续，先 Fetch 防重复，进行**阶段二收尾核对**：对照本文件已完成的四模块与主题中心内容、现有代码/测试核对剩余设计与验收项，只补实际缺口，不重复已完成的编辑/删除反馈。设备条件未变时不重复软件模拟器引导，保留图标/UI 真机验收阻断；确认没有可独立推进的阶段二缺口后，再按既定顺序进入阶段三 Dock 点击命中与索引映射，不能据此宣布阶段一/二视觉验收通过。
+
+## 前轮模块：重要日删除失败反馈（代码/Widget 回归完成）
 
 - 旧版真实 DaysPage 删除基线 **1/1 FAIL**：平台返回 false 后，原记录及模拟磁盘已由既有仓库正确保留，但页面未处理 StateError，也没有错误提示或重试入口。没有将其误报为现有仓库删除数据丢失。
 - `lib/pages/days_page.dart` 仅将重要日列表行改为保存少量删除状态的 StatefulWidget，并提供按 ID 读取当前记录的私有回调。等待既有 `repo.remove` 时显示“正在删除重要日…”，同步锁定本行编辑、详情和删除，重复触摸只提交一次；其他记录保持可用。失败保留原数据，显示“删除失败，请重试。”和“重试删除”。
