@@ -1,22 +1,34 @@
 # Codex 开发进度
 
-更新时间：2026-10-29。当前任务：**五阶段视觉重构；阶段一保留设备验收阻断，阶段二继续收敛保存反馈，本轮完成学习主任务与子任务勾选保存失败处理。** 用户允许设备/KVM/网络受限时推进独立任务，最终设备与视觉验收不可豁免。每轮完成有限模块、测试提交推送、记录后主动停止，不读取或猜测额度。
+更新时间：2026-10-29。当前任务：**五阶段视觉重构；阶段一保留设备验收阻断，阶段二继续收敛保存反馈，本轮完成学习任务删除失败处理。** 用户允许设备/KVM/网络受限时推进独立任务，最终设备与视觉验收不可豁免。每轮完成有限模块、测试提交推送、记录后主动停止，不读取或猜测额度。
 
 ## 五阶段状态与本轮起点
 
 | 阶段 | 状态 | 下一项验收 |
 | --- | --- | --- |
 | 1 启动图标 | 代码、Release 构建、DEX/JNI 和 APK 图标资源 PASS；整体未完成 | Android 启动器普通/主题图标与系统遮罩真实截图 |
-| 2 四模块与主题中心 UI | IN_PROGRESS：已有布局、表单/详情、主要编辑及学习完成状态保存反馈回归；视觉待验收 | 学习任务删除失败反馈；整体设备验收仍待完成 |
+| 2 四模块与主题中心 UI | IN_PROGRESS：已有布局、表单/详情、主要编辑及学习完成/删除反馈回归；视觉待验收 | 重要日删除失败反馈；整体设备验收仍待完成 |
 | 3 Dock、手势与动画 | NOT_STARTED | 触点/跟手/可中断动画与真实交互录屏 |
 | 4 Liquid Glass | NOT_STARTED | 真实渲染环境中的折射截图、位置变化录屏及回退验证 |
 | 5 性能、全局回归与 Beta | NOT_STARTED | 实测性能、Release/JNI、数据与真机体验；用户反馈前不得宣布正式完成 |
 
-- 本轮已 Fetch 全部远程分支与 PR head refs；main 为 `bac8a5883acac65852b35dc58c3c38f8890c842c`，beta-candidate / PR #20 head 为 `d36dbd36e3d7c910efa37b1afa9c991007e4a56b`。上一轮日程反馈分支 HEAD 为 `e7670d83e405245244fdab311f546f41ed026797`，无新上游代码需要重复集成。
-- 当前源分支：`codex/visual-stage2-study-completion-feedback`；拟议 Draft PR 目标：`codex/visual-stage2-schedule-save-feedback`。直接继承上述 HEAD，main 与前序分支均为祖先。代码提交 **`948a4e64d5737c8fb8be67543ffbaec93420ed16`**；后续文档提交保存本进度，最终 HEAD 与实际推送核对见任务报告。未修改 main、其他开发分支或既有 PR。
+- 本轮已 Fetch 全部远程分支与 PR head refs；main 为 `bac8a5883acac65852b35dc58c3c38f8890c842c`，beta-candidate / PR #20 head 为 `d36dbd36e3d7c910efa37b1afa9c991007e4a56b`。上一轮学习完成反馈分支 HEAD 为 `80c7bd376a291af7e9e84d887d7e4b82f7eb413a`，无新上游代码需要重复集成。
+- 当前源分支：`codex/visual-stage2-study-delete-feedback`；拟议 Draft PR 目标：`codex/visual-stage2-study-completion-feedback`。直接继承上述 HEAD，main 与前序分支均为祖先。代码提交 **`beea777ba3e03b19cc921a16c25a6f76997f5880`**；后续文档提交保存本进度，最终 HEAD 与实际推送核对见任务报告。未修改 main、其他开发分支或既有 PR。
 - 可用工具仍无 GitHub PR/Actions/Artifact API 连接，未重试已知 CONNECT 403。Git refs 不能确认 PR 开放状态或 CI 结果，本轮 SHA 没有 CI/APK/Android 运行证据。外部连接应先按源/目标分支查询，再复用或创建 Draft PR，避免重复。
 
-## 本轮唯一模块：学习完成状态保存反馈（代码/Widget 回归完成）
+## 本轮唯一模块：学习任务删除失败反馈（代码/Widget 回归完成）
+
+- 旧版真实 StudyPage 删除基线 **1/1 FAIL**：平台返回 false 后，原任务、子任务及模拟磁盘已由现有仓库正确保留，但页面未处理 StateError，也没有失败提示/重试入口。没有将其误报为现有仓库删除数据丢失。
+- `lib/pages/study_page.dart` 的任务卡现在等待既有 `repo.remove`，删除期间显示“正在删除任务…”并同步锁定当前任务的勾选、编辑、删除，重复实际触摸只发出一次删除。其他任务仍可操作，其写入沿用原队列，删除成功或失败后均能继续。
+- 失败显示“删除失败，请重试。”和“重试删除”，保留任务原数据。删除入口及重试实时核对当前任务对象与仓库状态，成功编辑、替换或删除后同 ID 新建会使旧重试失效。新的完成状态操作和删除意图互相取代旧失败重试，避免错误动作混淆；不改变原删除行为或添加无关交互。
+- 复用既有卡片 keepAlive 与局部错误区域；仅抽取同一卡片的错误定位方法，保留 mounted、当前失败状态、RenderBox/attached/hasSize 检查和最近列表滚动限制。离屏待删除/失败可返回重试，页面销毁后不再更新 UI；已入队写入继续执行。
+- `test/study_delete_feedback_test.dart` **10/10 PASS**：false/异常保持完整任务/子任务/磁盘并重试；最后任务成功删除后的真实空态；等待期间控件锁定/重复实际触摸；删除成功或失败时其他任务排队写入；编辑/完成状态保存与删除互斥；两类失败意图互相替换；成功编辑及重建前旧重试/同 ID 替换保护；页面销毁成功/失败；离屏往返；320×568/2× 字号错误和重试可达。夹具全部为合成数据，无真实用户数据操作、异常屏蔽、跳过断言或私有回调调用。
+- 既有 study_page、study_editor、study_goal_editor、study_save_feedback、study_completion_feedback、study_update、editor_sheet、repos、repos_persistence、app **81/81 PASS**；最终共 **91 项不同测试通过**。`flutter analyze --no-pub`：**No issues found**。独立只读复查无新增阻塞，差异空白、新增文本隐私模式和仓库本地身份检查通过。
+- 本轮文件仅 `lib/pages/study_page.dart`、`test/study_delete_feedback_test.dart`、本进度。父页面回调、目标设置、任务编辑器及卡片元数据展示逐字保持；仓库、存储 Key/JSON、完成状态与日期规则未改。日志仅在忽略目录 `check_out/study-delete/`：`baseline.log`、`feedback-tests-final.log`、`existing-regressions.log`、`analyze-final.log`。复用现有 Flutter 环境，未改依赖、Android、CI、版本或环境配置，没有构建/发布 APK。
+- **限制：页面真正销毁后，本地删除失败提示和重试意图不保留，但已入队删除继续；失败时现有仓库保留原任务。** 不保证进程终止后的操作，keepAlive 成本尚未设备测量。重要日/日程删除失败反馈与既有番茄钟跨进程多键结算风险保留。Android 模拟器/真机、真实触摸/TalkBack、UI 截图/录屏、性能和本轮 Release 启动均 **UNVERIFIED**；现存阶段一 APK 不含阶段二代码，不交付最终 Beta。
+- 当前线性继承无合并冲突；后续修改 study_page/进度须保留本轮删除反馈、完成状态与先前编辑/P0 保护，不覆盖未合并分支。下一轮从本分支最终 HEAD 继续，先 Fetch 防重复，只处理阶段二**重要日删除失败反馈**：先以平台 false/异常复现原删除回调，再增加明确错误和安全重试，保护已有日期/农历规则、详情/编辑及保存行为。日程删除反馈与设备验收后续独立处理。
+
+## 前轮模块：学习完成状态保存反馈（代码/Widget 回归完成）
 
 - 旧版真实 StudyPage 主任务勾选基线 **1/1 FAIL**：平台返回 false 后产生未处理 StateError，原任务内存完成状态已改变，磁盘仍是旧值。基线只证明 false 路径；最终同时覆盖主任务/子任务的返回 false 和抛出异常。
 - `lib/pages/study_page.dart` 的任务卡改为保留少量本地保存状态的 StatefulWidget；主任务/子任务勾选只改变独立深拷贝草稿，复用既有 `StudyRepo.update` 串行写入，成功后才确认复选框、统计与内存状态。失败显示“完成状态保存失败，请重试。”和“重试保存”，原任务及子任务对象、原始磁盘保持不变。
