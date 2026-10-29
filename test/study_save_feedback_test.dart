@@ -381,7 +381,9 @@ void main() {
           matching: find.byType(CheckboxListTile));
       expect(tester.widget<CheckboxListTile>(otherToggle).onChanged, isNotNull);
       await _tap(tester, otherToggle);
-      expect(services.study.items.last.done, isTrue);
+      // Completion now confirms only after its own queued write succeeds.
+      expect(services.study.items.last.done, isFalse);
+      expect(services.study.isUpdating('kept'), isTrue);
       expect(disk.data, before);
       expect(disk.taskWrites, 1);
       if (failing) {

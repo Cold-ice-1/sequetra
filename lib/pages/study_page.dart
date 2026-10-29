@@ -117,7 +117,7 @@ class StudyPage extends StatelessWidget {
                   // Old callbacks can survive until the replacement is built.
                   canInteract: () =>
                       !repo.isUpdating(task.id) && repo.items.contains(task),
-                  onChanged: repo.save,
+                  onSave: repo.update,
                   onEdit: () => _editTask(context, repo, task),
                   onDelete: () => repo.remove(task.id),
                 ),
@@ -292,27 +292,108 @@ class _GoalEditorDialogState extends State<_GoalEditorDialog> {
   }
 }
 
-class _TaskCard extends StatelessWidget {
+class _TaskCard extends StatefulWidget {
   const _TaskCard({
     super.key,
     required this.task,
     required this.canInteract,
-    required this.onChanged,
+    required this.onSave,
     required this.onEdit,
     required this.onDelete,
   });
 
   final StudyTask task;
   final bool Function() canInteract;
-  final Future<void> Function() onChanged;
+  final Future<void> Function(StudyTask) onSave;
   final VoidCallback onEdit;
   final VoidCallback onDelete;
 
   @override
+  State<_TaskCard> createState() => _TaskCardState();
+}
+
+class _TaskCardState extends State<_TaskCard>
+    with AutomaticKeepAliveClientMixin {
+  final _errorKey = GlobalKey();
+  bool _saving = false;
+  StudyTask? _failedDraft;
+
+  StudyTask get task => widget.task;
+  bool canInteract() => !_saving && widget.canInteract();
+
+  @override
+  bool get wantKeepAlive => _saving || _failedDraft != null;
+
+  @override
+  void didUpdateWidget(covariant _TaskCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.task, task)) {
+      // An edit or another successful update supersedes this retry snapshot.
+      _failedDraft = null;
+      updateKeepAlive();
+    }
+  }
+
+  Future<void> _save(StudyTask original, StudyTask draft) async {
+    if (!canInteract() || !identical(task, original)) return;
+    setState(() {
+      _saving = true;
+      _failedDraft = null;
+    });
+    updateKeepAlive();
+    try {
+      await widget.onSave(draft);
+    } catch (_) {
+      if (mounted && identical(task, original)) {
+        setState(() => _failedDraft = draft);
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted || !identical(_failedDraft, draft)) return;
+          final errorContext = _errorKey.currentContext;
+          final target = errorContext?.findRenderObject();
+          // Kept-alive cards outside the viewport may not have laid out a new
+          // error yet. Retain it for the return scroll without forcing layout.
+          if (errorContext == null ||
+              target is! RenderBox ||
+              !target.attached ||
+              !target.hasSize) return;
+          // Reveal only within this module's list, never its outer PageView.
+          Scrollable.maybeOf(errorContext)?.position.ensureVisible(
+                target,
+                alignment: 0.1,
+                duration: const Duration(milliseconds: 200),
+                curve: Curves.easeOutCubic,
+              );
+        });
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _saving = false);
+        updateKeepAlive();
+      }
+    }
+  }
+
+  void _setDone(StudyTask original, bool done, {SubTask? subtask}) {
+    if (!canInteract() || !identical(task, original)) return;
+    final index = subtask == null ? null : original.subtasks.indexOf(subtask);
+    if (index != null && index < 0) return;
+    final draft = StudyTask.fromJson(original.toJson());
+    if (index == null) {
+      draft.done = done;
+    } else {
+      draft.subtasks[index].done = done;
+    }
+    _save(original, draft);
+  }
+
+  @override
   Widget build(BuildContext context) {
+    super.build(context);
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final enabled = canInteract();
+    final current = task;
+    final failedDraft = _failedDraft;
     TextStyle? titleStyle(TextStyle? base, bool done) => base?.copyWith(
           decoration: done ? TextDecoration.lineThrough : TextDecoration.none,
           color: done ? scheme.onSurfaceVariant : scheme.onSurface,
@@ -335,11 +416,7 @@ class _TaskCard extends StatelessWidget {
               value: task.done,
               onChanged: !enabled
                   ? null
-                  : (v) {
-                      if (!canInteract()) return;
-                      task.done = v ?? false;
-                      onChanged();
-                    },
+                  : (v) => _setDone(current, v ?? false),
               title: Text(task.title,
                   style: titleStyle(
                       theme.textTheme.titleMedium
@@ -357,6 +434,26 @@ class _TaskCard extends StatelessWidget {
                 child: Text('正在保存任务…', style: theme.textTheme.bodySmall),
               ),
             ],
+            if (failedDraft != null) ...[
+              const SizedBox(height: LayoutTokens.relatedGap),
+              Semantics(
+                key: _errorKey,
+                liveRegion: true,
+                child: Text('完成状态保存失败，请重试。',
+                    style: theme.textTheme.bodyMedium
+                        ?.copyWith(color: scheme.error)),
+              ),
+              TextButton(
+                onPressed: !enabled
+                    ? null
+                    : () {
+                        if (identical(_failedDraft, failedDraft)) {
+                          _save(current, failedDraft);
+                        }
+                      },
+                child: const Text('重试保存'),
+              ),
+            ],
             const SizedBox(height: LayoutTokens.compactGap),
             Row(
               mainAxisAlignment: MainAxisAlignment.end,
@@ -365,7 +462,7 @@ class _TaskCard extends StatelessWidget {
                   onPressed: !enabled
                       ? null
                       : () {
-                          if (canInteract()) onEdit();
+                          if (canInteract()) widget.onEdit();
                         },
                   icon: const Icon(Icons.edit_outlined),
                   tooltip: '编辑',
@@ -374,7 +471,7 @@ class _TaskCard extends StatelessWidget {
                   onPressed: !enabled
                       ? null
                       : () {
-                          if (canInteract()) onDelete();
+                          if (canInteract()) widget.onDelete();
                         },
                   icon: const Icon(Icons.delete_outline),
                   tooltip: '删除',
@@ -397,11 +494,7 @@ class _TaskCard extends StatelessWidget {
                   value: sub.done,
                   onChanged: !enabled
                       ? null
-                      : (v) {
-                          if (!canInteract()) return;
-                          sub.done = v ?? false;
-                          onChanged();
-                        },
+                      : (v) => _setDone(current, v ?? false, subtask: sub),
                   title: Text(sub.title,
                       style: titleStyle(theme.textTheme.bodyMedium, sub.done)),
                 ),
