@@ -1,22 +1,34 @@
 # Codex 开发进度
 
-更新时间：2026-10-29。当前任务：**五阶段视觉重构；阶段一保留设备验收阻断，阶段二继续收敛保存反馈，本轮完成日程删除失败处理。** 用户允许设备/KVM/网络受限时推进独立任务，最终设备与视觉验收不可豁免。每轮完成有限模块、测试提交推送、记录后主动停止，不读取或猜测额度。
+更新时间：2026-10-29。当前任务：**五阶段视觉重构；阶段一保留设备验收阻断，阶段二收尾核对发现主题保存错误反馈缺口，本轮完成该模块。** 用户允许设备/KVM/网络受限时推进独立任务，最终设备与视觉验收不可豁免。每轮完成有限模块、测试提交推送、记录后主动停止，不读取或猜测额度。
 
 ## 五阶段状态与本轮起点
 
 | 阶段 | 状态 | 下一项验收 |
 | --- | --- | --- |
 | 1 启动图标 | 代码、Release 构建、DEX/JNI 和 APK 图标资源 PASS；整体未完成 | Android 启动器普通/主题图标与系统遮罩真实截图 |
-| 2 四模块与主题中心 UI | IN_PROGRESS：已有布局、表单/详情、主要编辑及学习/重要日/日程删除反馈回归；视觉待验收 | 核对阶段二剩余界面与验收项；整体设备验收仍待完成 |
+| 2 四模块与主题中心 UI | IN_PROGRESS：已有布局、表单/详情、编辑/删除及主题保存反馈回归；视觉待验收 | Android 实际视觉验收；设备受限时独立推进阶段三 Dock 命中验证 |
 | 3 Dock、手势与动画 | NOT_STARTED | 触点/跟手/可中断动画与真实交互录屏 |
 | 4 Liquid Glass | NOT_STARTED | 真实渲染环境中的折射截图、位置变化录屏及回退验证 |
 | 5 性能、全局回归与 Beta | NOT_STARTED | 实测性能、Release/JNI、数据与真机体验；用户反馈前不得宣布正式完成 |
 
-- 本轮已 Fetch 全部远程分支与 PR head refs；main 为 `bac8a5883acac65852b35dc58c3c38f8890c842c`，beta-candidate / PR #20 head 为 `d36dbd36e3d7c910efa37b1afa9c991007e4a56b`。上一轮重要日删除反馈分支 HEAD 为 `b6abc1e1ff4ea25ab276c49e66d8078554008849`，无新上游代码需要重复集成。
-- 当前源分支：`codex/visual-stage2-schedule-delete-feedback`；拟议 Draft PR 目标：`codex/visual-stage2-days-delete-feedback`。直接继承上述 HEAD，main 与前序分支均为祖先。代码提交 **`0c2fc1a31e07c29517e73712358391541072f9cf`**；后续文档提交保存本进度，最终 HEAD 与实际推送核对见任务报告。未修改 main、其他开发分支或既有 PR。
+- 本轮已 Fetch 全部远程分支与 PR head refs；main 为 `bac8a5883acac65852b35dc58c3c38f8890c842c`，beta-candidate / PR #20 head 为 `d36dbd36e3d7c910efa37b1afa9c991007e4a56b`。上一轮日程删除反馈分支 HEAD 为 `405f01a74387e785254cdbecaeb0a92b52605c45`，无新上游代码需要重复集成。
+- 当前源分支：`codex/visual-stage2-theme-save-feedback`；拟议 Draft PR 目标：`codex/visual-stage2-schedule-delete-feedback`。直接继承上述 HEAD，main 与前序分支均为祖先。代码提交 **`f70f1963d12cc3635414846715002359880b05bd`**；后续文档提交保存本进度，最终 HEAD 与实际推送核对见任务报告。未修改 main、其他开发分支或既有 PR。
 - 可用工具仍无 GitHub PR/Actions/Artifact API 连接，未重试已知 CONNECT 403。Git refs 不能确认 PR 开放状态或 CI 结果，本轮 SHA 没有 CI/APK/Android 运行证据。外部连接应先按源/目标分支查询，再复用或创建 Draft PR，避免重复。
 
-## 本轮唯一模块：日程删除失败反馈（代码/Widget 回归完成）
+## 本轮唯一模块：主题设置保存反馈（代码/Widget 回归完成）
+
+- 阶段二有限只读核对确认：已记录的四模块布局、表单/详情和删除反馈均有对应代码；主题中心仍只显示即时预览，写入失败只有 FlutterError 诊断，用户没有失败提示或显式重试入口。真实 ThemeCenterPage/ThemeStore 基线 **1/1 FAIL**：StateError 诊断、深色预览、原模拟磁盘保持及一次写入断言通过，失败点是没有保存错误提示。没有将其误报为原磁盘丢失，也没有重做既有修复。
+- `lib/theme/theme_store.dart` 仅增加 `ThemeSaveStatus`、公开只读 `saveStatus` 与 `retrySave()`：用户修改后即时标记待保存，保留 250ms 防抖、原串行队列、JSON/存储 Key、读取竞态保护和 dispose 最后写入。写入成功/失败只在对应 revision 仍最新时发布结果，旧请求不能覆盖新选择的待保存状态；实际排队写入开始时恢复 saving。
+- 显式重试仅 failed 时可入队，先同步设 saving 再通知，连续点击不重复排队；沿用队列开始时的最新设置快照，不回放过时预览。状态变化在未销毁时通知，销毁后不通知且已排队保存继续；保留原 FlutterError 诊断，不隐藏存储失败。读取错误处理没有扩大修改。
+- `lib/pages/theme_center.dart` 在 SafeArea 内、设置列表外增加底部反馈：待保存显示“正在保存主题设置…”，失败显示“主题设置保存失败，当前预览尚未保存。”和“重试保存”。长列表滚动时仍可访问错误，失败时允许继续选主题，沿用主题语义色、字号与 Tokens。状态归属全局 Store，离开主题中心再返回仍可重试；成功后反馈消失。全部设置控件、预览、动画与诊断组件逐字保持，未修改 Dock、Shader 或业务仓库。
+- `test/theme_store_test.dart` 既有 **9 项保留**，新增 **6 项**，共 **15/15 PASS**：旧写入成功/失败不能盖住新待保存状态、false/异常显式重试及连续调用去重、失败后新选择仍按原防抖保存、状态监听再更新、结果监听安排销毁后不再通知与最终重试。首次 14 PASS / 1 FAIL 是测试监听器内 `expect` 与 pump 的异步守卫冲突，改用 `expectSync` 保留相同断言后通过；未为此修改生产逻辑。
+- `test/theme_save_feedback_test.dart` **7/7 PASS**：真实页面 false/异常保留原磁盘与业务数据并重试/重新读取、连续真实选择防抖、重复实际点击重试及更新版本等待、旧失败不误报新预览、退出/重进保留错误、320×568/2× 字号/安全区下滚至列表底部仍能看到错误与重试。诊断按具体类型验证，未屏蔽 FlutterError 或调用生产私有回调。首轮虽 7 PASS，但日志有一次浅色选项在屏外的点击警告；未将其当作充分证据，已补目标可见定位、中间选择断言，并将点击警告设为测试失败，最终 7 PASS 且无点击警告。
+- 既有 theme_center_layout、theme_persistence_integration、app、dock **23/23 PASS**，本轮共 **45 项不同测试通过**。`flutter analyze --no-pub`：**No issues found**。差异空白、新增文本隐私模式和仓库本地身份检查通过。仅修改上述两个生产文件、两个测试文件和本进度。证据在忽略目录 `check_out/theme-save/`：`baseline.log`、`store-tests-first.log`、`store-tests.log`、`feedback-tests-first.log`、`feedback-tests-final.log`、`existing-regressions.log`、`analyze-final.log`。
+- **运行边界：** 本轮只检查到 `/dev/kvm` 不存在、ADB 已连接设备数为 0，没有重试软件引导或安装依赖。Android 模拟器/真机、真实触摸/TalkBack、截图/录屏、视觉、性能和本轮 Release 启动均 **UNVERIFIED**。未构建 APK；现存阶段一 APK 不含阶段二代码，不交付最终 Beta。进程被终止时异步最终保存仍不保证完成，既有番茄钟跨进程多键结算风险保留。
+- 当前线性继承无合并冲突；后续改 ThemeStore 必须保留 PR #10 的原加载竞态、防抖/串行和 dispose 修复，以及本轮按 revision 的状态与重试。阶段二有限核对未发现需要先处理的其他明确小模块，但设备视觉验收仍未完成。下一轮从本分支最终 HEAD 继续、先 Fetch：设备条件未变化时按用户授权推进**阶段三 Dock 点击命中与索引映射**一个独立模块，先复用 `test/dock_test.dart` 及现有状态机，再用真实 Widget 输入复现未覆盖问题，只修证据支持的缺口，不重写既有实现。阶段一/二视觉门槛保留，不据此宣布通过；本轮不开始 Dock 修改。
+
+## 前轮模块：日程删除失败反馈（代码/Widget 回归完成）
 
 - 旧版真实 SchedulePage 删除基线 **1/1 FAIL**：平台返回 false 后，原对象、完整字段及模拟磁盘均保持，但页面没有错误提示或重试入口。本次基线只证明反馈缺失，不将其误报为数据已丢失或日志已确认异常外抛。
 - `lib/pages/schedule_page.dart` 等待既有 `repo.remove`；删除期间显示“正在删除日程…”，锁定该日程的编辑、详情与删除，重复实际触摸仅提交一次；其他记录仍可操作。失败显示“删除失败，请重试。”和“重试删除”，不修改仓库、存储 Key/JSON、日期/时间规则或原数据。
