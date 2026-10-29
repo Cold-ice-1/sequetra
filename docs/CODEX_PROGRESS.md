@@ -1,22 +1,33 @@
 # Codex 开发进度
 
-更新时间：2026-10-29。当前任务：**五阶段视觉重构；阶段一保留设备验收阻断，阶段二收尾核对发现主题保存错误反馈缺口，本轮完成该模块。** 用户允许设备/KVM/网络受限时推进独立任务，最终设备与视觉验收不可豁免。每轮完成有限模块、测试提交推送、记录后主动停止，不读取或猜测额度。
+更新时间：2026-10-29。当前任务：**五阶段视觉重构；阶段一/二保留设备与视觉验收阻断，本轮独立推进阶段三 Dock 松手命中修复。** 用户允许设备/KVM/网络受限时推进独立任务，最终设备与视觉验收不可豁免。每轮完成有限模块、测试提交推送、记录后主动停止，不读取或猜测额度。
 
 ## 五阶段状态与本轮起点
 
 | 阶段 | 状态 | 下一项验收 |
 | --- | --- | --- |
 | 1 启动图标 | 代码、Release 构建、DEX/JNI 和 APK 图标资源 PASS；整体未完成 | Android 启动器普通/主题图标与系统遮罩真实截图 |
-| 2 四模块与主题中心 UI | IN_PROGRESS：已有布局、表单/详情、编辑/删除及主题保存反馈回归；视觉待验收 | Android 实际视觉验收；设备受限时独立推进阶段三 Dock 命中验证 |
-| 3 Dock、手势与动画 | NOT_STARTED | 触点/跟手/可中断动画与真实交互录屏 |
+| 2 四模块与主题中心 UI | IN_PROGRESS：已有布局、表单/详情、编辑/删除及主题保存反馈回归；视觉待验收 | Android 实际视觉验收（阻断保留，不能用 Widget 测试替代） |
+| 3 Dock、手势与动画 | IN_PROGRESS：松手落点/索引修复及 Widget 回归完成 | 预览列表纵向滚动与 Dock 选择的手势归属；真实交互录屏仍待完成 |
 | 4 Liquid Glass | NOT_STARTED | 真实渲染环境中的折射截图、位置变化录屏及回退验证 |
 | 5 性能、全局回归与 Beta | NOT_STARTED | 实测性能、Release/JNI、数据与真机体验；用户反馈前不得宣布正式完成 |
 
-- 本轮已 Fetch 全部远程分支与 PR head refs；main 为 `bac8a5883acac65852b35dc58c3c38f8890c842c`，beta-candidate / PR #20 head 为 `d36dbd36e3d7c910efa37b1afa9c991007e4a56b`。上一轮日程删除反馈分支 HEAD 为 `405f01a74387e785254cdbecaeb0a92b52605c45`，无新上游代码需要重复集成。
-- 当前源分支：`codex/visual-stage2-theme-save-feedback`；拟议 Draft PR 目标：`codex/visual-stage2-schedule-delete-feedback`。直接继承上述 HEAD，main 与前序分支均为祖先。代码提交 **`f70f1963d12cc3635414846715002359880b05bd`**；后续文档提交保存本进度，最终 HEAD 与实际推送核对见任务报告。未修改 main、其他开发分支或既有 PR。
+- 本轮已 Fetch 全部远程分支与 PR head refs；main 为 `bac8a5883acac65852b35dc58c3c38f8890c842c`，beta-candidate / PR #20 head 为 `d36dbd36e3d7c910efa37b1afa9c991007e4a56b`。上一轮主题保存反馈分支 HEAD 为 `feeab4a1befc7c60174bb0035cca9eee5ff06e90`，无新上游代码需要重复集成。
+- 当前源分支：`codex/visual-stage3-dock-release-hit`；拟议 Draft PR 目标：`codex/visual-stage2-theme-save-feedback`。直接继承上述 HEAD，main 与前序分支均为祖先。代码提交 **`300c31e88f7d0d1cbc23b093f4bd650259b764b7`**；后续文档提交保存本进度，最终 HEAD 与实际推送核对见任务报告。未修改 main、其他开发分支或既有 PR。
 - 可用工具仍无 GitHub PR/Actions/Artifact API 连接，未重试已知 CONNECT 403。Git refs 不能确认 PR 开放状态或 CI 结果，本轮 SHA 没有 CI/APK/Android 运行证据。外部连接应先按源/目标分支查询，再复用或创建 Draft PR，避免重复。
 
-## 本轮唯一模块：主题设置保存反馈（代码/Widget 回归完成）
+## 本轮唯一模块：Dock 松手命中与最终索引（代码/Widget 回归完成）
+
+- 先复用既有 Dock 状态机、几何映射与测试，不重新实现已完成的跟手逻辑。新增受控 harness 将回调选择真实回传 `selectedIndex`（旧 dock_test 的局部 harness 只更新文字），通过 Flutter 事件分发发送 PointerDown/Move/Up，而非调用生产私有回调。
+- 旧版基线 **1/1 FAIL**：400 逻辑像素宽 Dock，最后 Move 位于 local x=199，Up 位于 x=201，回调返回索引 1 而非实际松手单元格的索引 2。原因是拖动松手路径只使用上次 Move 存入的 `_position.round()`，忽略 Up 最终坐标。此证据来自 Widget 合成输入，未声称实际手机已复现。
+- `lib/ui/navigation_dock.dart` 仅调整 `_onUp`：拖动态先用最终 Up 坐标和当前几何更新指示器连续位置，所有松手统一通过 `g.indexForDx` 计算目标，再沿用既有回弹。保留单指归属、重复选择抑制、取消行为和触觉调用。Down/Move、弹簧参数、外部状态更新、布局与玻璃代码逐字保持，没有修改业务模块、数据、主题存储或任何构建/发布配置。
+- `test/dock_release_hit_test.dart` **7/7 PASS**：正反跨单元格边界；100/200/300 精确边界与两端出界的原夹取行为；偏移位置、浮动/非浮动与 DPR=3；固定左边界的宽度 400→300 变化后按当前几何松手；第二指 Up/Cancel 不接管与主指 Cancel 不提交；重复选中无新增回调/触觉。逐项核对回调、受控 `selectedIndex` 和最终指示器中心；触觉仅验证平台方法调用次数，未宣称真实振动体验。
+- 既有 dock、theme_center_layout、theme_persistence_integration、app **23/23 PASS**，本轮共 **30 项不同测试通过**。首次静态检查仅提示新测试的多余 gestures 导入，删除该导入后 `flutter analyze --no-pub`：**No issues found**。独立只读复查无新增阻塞，差异空白、新增文本隐私模式和仓库本地身份检查通过。
+- 本轮文件仅 `lib/ui/navigation_dock.dart`、`test/dock_release_hit_test.dart`、本进度。证据保存在忽略目录 `check_out/dock-release/`：`baseline.log`、`release-tests-final.log`、`existing-regressions.log`、`analyze-first.log`、`analyze-final.log`。复用现有 Flutter 环境，没有安装依赖、构建 APK、调整 Shader 或新增工作流。
+- **验证边界：** 本轮 `/dev/kvm` 仍不存在、ADB 已连接设备数为 0，未重复模拟器引导。Android 模拟器/真机、实际触摸/振动/TalkBack、截图/录屏、流畅度及本轮 Release 启动均 **UNVERIFIED**。宽度测试保持左边界固定，不等于任意屏幕旋转/组件重定位已验收；不宣称重复弹簧或所有手势问题已修复。阶段一/二视觉门槛、阶段四/五和既有番茄钟跨进程多键结算风险继续保留；现存阶段一 APK 不包含本轮及阶段二代码，不交付最终 Beta。
+- 当前线性继承无合并冲突；后续 Dock 修改须保留已有单指/取消机制、当前 Up 命中及先前 P0/主题修复，不覆盖未合并分支。下一轮从本分支最终 HEAD 继续并先 Fetch，只推进**主题预览列表纵向滚动经过 Dock 的手势归属**：先在真实 ThemeCenterPage Widget 中验证纵向拖动是否意外改变预览选项（当前 Raw Listener 仅判断横向位移，是待复现风险）；若复现，再最小处理取消/选择规则并保留横向拖动。本轮未处理该项，不提前宣布修复。之后再独立验证可中断回弹与其他阶段三任务，设备验收仍不可跳过。
+
+## 前轮模块：主题设置保存反馈（代码/Widget 回归完成）
 
 - 阶段二有限只读核对确认：已记录的四模块布局、表单/详情和删除反馈均有对应代码；主题中心仍只显示即时预览，写入失败只有 FlutterError 诊断，用户没有失败提示或显式重试入口。真实 ThemeCenterPage/ThemeStore 基线 **1/1 FAIL**：StateError 诊断、深色预览、原模拟磁盘保持及一次写入断言通过，失败点是没有保存错误提示。没有将其误报为原磁盘丢失，也没有重做既有修复。
 - `lib/theme/theme_store.dart` 仅增加 `ThemeSaveStatus`、公开只读 `saveStatus` 与 `retrySave()`：用户修改后即时标记待保存，保留 250ms 防抖、原串行队列、JSON/存储 Key、读取竞态保护和 dispose 最后写入。写入成功/失败只在对应 revision 仍最新时发布结果，旧请求不能覆盖新选择的待保存状态；实际排队写入开始时恢复 saving。
