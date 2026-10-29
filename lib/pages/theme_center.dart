@@ -51,7 +51,7 @@ class ThemeCenterPage extends StatelessWidget {
           animation: store,
           builder: (context, _) {
             final brightness = _brightness(context);
-            return ModulePage(
+            final page = ModulePage(
               children: [
                 // Keep the preview and this finite set of settings mounted
                 // while scrolling, rather than resetting them off screen.
@@ -99,6 +99,15 @@ class ThemeCenterPage extends StatelessWidget {
                     _perfSection(context),
                   ],
                 ),
+              ],
+            );
+            return Column(
+              children: [
+                Expanded(child: page),
+                // Keep write failures reachable even when the changed option
+                // is far down the list. The store owns status across visits.
+                if (store.saveStatus != ThemeSaveStatus.saved)
+                  _ThemeSaveFeedback(store: store),
               ],
             );
           },
@@ -642,6 +651,64 @@ class ThemeCenterPage extends StatelessWidget {
           },
         ),
       ],
+    );
+  }
+}
+
+class _ThemeSaveFeedback extends StatelessWidget {
+  const _ThemeSaveFeedback({required this.store});
+
+  final ThemeStore store;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final failed = store.saveStatus == ThemeSaveStatus.failed;
+    return Padding(
+      padding: const EdgeInsets.symmetric(
+          horizontal: LayoutTokens.pageInset,
+          vertical: LayoutTokens.compactGap),
+      child: Center(
+        child: ConstrainedBox(
+          constraints:
+              const BoxConstraints(maxWidth: LayoutTokens.pageContentMaxWidth),
+          child: Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(LayoutTokens.relatedGap),
+            decoration: BoxDecoration(
+              color:
+                  failed ? scheme.errorContainer : scheme.surfaceContainerLow,
+              borderRadius: BorderRadius.circular(LayoutTokens.cardRadius),
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Semantics(
+                  liveRegion: true,
+                  child: Text(
+                    failed ? '主题设置保存失败，当前预览尚未保存。' : '正在保存主题设置…',
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                        color: failed
+                            ? scheme.onErrorContainer
+                            : scheme.onSurfaceVariant),
+                  ),
+                ),
+                if (failed)
+                  TextButton(
+                    onPressed: store.retrySave,
+                    style: TextButton.styleFrom(
+                        foregroundColor: scheme.onErrorContainer,
+                        minimumSize:
+                            const Size(0, LayoutTokens.controlMinHeight)),
+                    child: const Text('重试保存'),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

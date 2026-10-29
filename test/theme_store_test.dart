@@ -199,4 +199,178 @@ void main() {
     expect(prefs.persisted, _dark.encode());
     expect(tester.takeException(), isNull);
   });
+
+  for (final oldFails in [false, true]) {
+    testWidgets('older write ($oldFails) cannot replace the latest save status',
+        (tester) async {
+      final store = ThemeStore.withPreferences(prefs.load);
+      prefs.read.complete({});
+      await tester.pump();
+      expect(store.saveStatus, ThemeSaveStatus.saved);
+      store.update(_dark);
+      expect(store.saveStatus, ThemeSaveStatus.saving);
+      await tester.pump(const Duration(milliseconds: 250));
+      store.update(_light);
+      await tester.pump(const Duration(milliseconds: 250));
+      expect(prefs.writes, hasLength(1));
+      prefs.writes.first.result.complete(!oldFails);
+      await tester.pump();
+      expect(tester.takeException(), oldFails ? isA<StateError>() : isNull);
+      expect(store.saveStatus, ThemeSaveStatus.saving);
+      expect(store.settings, same(_light));
+      expect(prefs.writes, hasLength(2));
+      expect(prefs.writes.last.value, _light.encode());
+      expect(prefs.persisted, oldFails ? isNull : _dark.encode());
+      prefs.writes.last.result.complete(true);
+      await tester.pump();
+      expect(store.saveStatus, ThemeSaveStatus.saved);
+      expect(prefs.persisted, _light.encode());
+      store.dispose();
+      await tester.pump();
+      expect(prefs.writes, hasLength(2));
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets(
+      'explicit retry handles both failures and rejects duplicate calls',
+      (tester) async {
+    for (final throws in [false, true]) {
+      final storage = _Preferences();
+      final store = ThemeStore.withPreferences(storage.load);
+      storage.read.complete({});
+      await tester.pump();
+      store.retrySave();
+      await tester.pump();
+      expect(storage.writes, isEmpty);
+      store.update(_dark);
+      await tester.pump(const Duration(milliseconds: 250));
+      if (throws) {
+        storage.writes.single.result
+            .completeError(PlatformException(code: 'write_failed'));
+      } else {
+        storage.writes.single.result.complete(false);
+      }
+      await tester.pump();
+      expect(tester.takeException(),
+          throws ? isA<PlatformException>() : isA<StateError>());
+      expect(store.saveStatus, ThemeSaveStatus.failed);
+      expect(store.settings, same(_dark));
+      expect(storage.persisted, isNull);
+      store.retrySave();
+      expect(store.saveStatus, ThemeSaveStatus.saving);
+      store.retrySave();
+      await tester.pump();
+      expect(storage.writes, hasLength(2));
+      expect(storage.writes.last.value, _dark.encode());
+      store.retrySave();
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(storage.writes, hasLength(2));
+      storage.writes.last.result.complete(true);
+      await tester.pump();
+      expect(store.saveStatus, ThemeSaveStatus.saved);
+      expect(storage.persisted, _dark.encode());
+      store.retrySave();
+      store.dispose();
+      store.retrySave();
+      await tester.pump();
+      expect(storage.writes, hasLength(2));
+      expect(tester.takeException(), isNull);
+    }
+  });
+
+  testWidgets('a new choice clears failure and keeps the normal debounce',
+      (tester) async {
+    final store = ThemeStore.withPreferences(prefs.load);
+    prefs.read.complete({});
+    await tester.pump();
+    store.update(_dark);
+    await tester.pump(const Duration(milliseconds: 250));
+    prefs.writes.single.result.complete(false);
+    await tester.pump();
+    expect(tester.takeException(), isA<StateError>());
+    expect(store.saveStatus, ThemeSaveStatus.failed);
+    store.update(_light);
+    expect(store.saveStatus, ThemeSaveStatus.saving);
+    store.retrySave();
+    await tester.pump(const Duration(milliseconds: 249));
+    expect(prefs.writes, hasLength(1));
+    await tester.pump(const Duration(milliseconds: 1));
+    expect(prefs.writes, hasLength(2));
+    expect(prefs.writes.last.value, _light.encode());
+    prefs.writes.last.result.complete(true);
+    await tester.pump();
+    expect(store.saveStatus, ThemeSaveStatus.saved);
+    expect(prefs.persisted, _light.encode());
+    store.dispose();
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a save-status listener can choose a newer theme before debounce',
+      (tester) async {
+    final store = ThemeStore.withPreferences(prefs.load);
+    prefs.read.complete({});
+    await tester.pump();
+    var changed = false;
+    store.addListener(() {
+      if (!changed && store.saveStatus == ThemeSaveStatus.saving) {
+        changed = true;
+        store.update(_light);
+      }
+    });
+    store.update(_dark);
+    await tester.pump(const Duration(milliseconds: 250));
+    expect(changed, isTrue);
+    expect(prefs.writes.single.value, _light.encode());
+    prefs.writes.single.result.complete(true);
+    await tester.pump();
+    expect(store.saveStatus, ThemeSaveStatus.saved);
+    expect(prefs.persisted, _light.encode());
+    store.dispose();
+    await tester.pump();
+    expect(prefs.writes, hasLength(1));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+      'disposal scheduled by a result listener never notifies afterward',
+      (tester) async {
+    for (final fails in [false, true]) {
+      final storage = _Preferences();
+      final store = ThemeStore.withPreferences(storage.load);
+      storage.read.complete({});
+      await tester.pump();
+      var notifications = 0;
+      var disposed = false;
+      store.addListener(() {
+        expectSync(disposed, isFalse);
+        notifications++;
+        if (store.saveStatus != ThemeSaveStatus.saving) {
+          // ChangeNotifier requires disposal outside its notification stack.
+          scheduleMicrotask(() {
+            store.dispose();
+            disposed = true;
+          });
+        }
+      });
+      store.update(_dark);
+      await tester.pump(const Duration(milliseconds: 250));
+      storage.writes.single.result.complete(!fails);
+      await tester.pump();
+      expect(tester.takeException(), fails ? isA<StateError>() : isNull);
+      expect(disposed, isTrue);
+      expect(notifications, 2);
+      if (fails) {
+        expect(storage.writes, hasLength(2));
+        storage.writes.last.result.complete(true);
+      }
+      store.retrySave();
+      await tester.pump(const Duration(seconds: 1));
+      expect(notifications, 2);
+      expect(storage.persisted, _dark.encode());
+      expect(storage.writes, hasLength(fails ? 2 : 1));
+      expect(tester.takeException(), isNull);
+    }
+  });
 }

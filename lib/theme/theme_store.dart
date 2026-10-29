@@ -5,6 +5,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'theme_settings.dart';
 
+enum ThemeSaveStatus { saved, saving, failed }
+
 /// Holds [ThemeSettings], persists them as one JSON document in
 /// SharedPreferences (single key, debounced), and notifies listeners.
 /// Dynamic (wallpaper) seeds are fed in by the app root when the platform
@@ -22,6 +24,8 @@ class ThemeStore extends ChangeNotifier {
 
   ThemeSettings _settings = const ThemeSettings();
   ThemeSettings get settings => _settings;
+  ThemeSaveStatus _saveStatus = ThemeSaveStatus.saved;
+  ThemeSaveStatus get saveStatus => _saveStatus;
 
   int? dynamicLightSeed;
   int? dynamicDarkSeed;
@@ -51,6 +55,7 @@ class ThemeStore extends ChangeNotifier {
     if (_disposed || (next == _settings && _revision != 0)) return;
     _settings = next;
     _revision++;
+    _saveStatus = ThemeSaveStatus.saving;
     _saveTimer?.cancel();
     _saveTimer = Timer(const Duration(milliseconds: 250), () {
       _saveTimer = null;
@@ -60,10 +65,27 @@ class ThemeStore extends ChangeNotifier {
     notifyListeners();
   }
 
+  void retrySave() {
+    if (_disposed || _saveStatus != ThemeSaveStatus.failed) return;
+    _saveStatus = ThemeSaveStatus.saving;
+    _saveTimer?.cancel();
+    _saveTimer = null;
+    // Queue before notifying: listeners may choose a newer theme or dispose.
+    _save();
+    notifyListeners();
+  }
+
+  void _setSaveStatus(ThemeSaveStatus status) {
+    if (_saveStatus == status) return;
+    _saveStatus = status;
+    if (!_disposed) notifyListeners();
+  }
+
   void _save() {
     // Serialize writes, taking the latest snapshot when each queued save starts.
     _pendingSave = _pendingSave.then((_) async {
       if (_savedRevision == _revision) return;
+      _setSaveStatus(ThemeSaveStatus.saving);
       final revision = _revision;
       try {
         final encoded = _settings.encode();
@@ -72,8 +94,11 @@ class ThemeStore extends ChangeNotifier {
           throw StateError('Theme preferences could not be saved');
         }
         _savedRevision = revision;
+        if (revision == _revision) _setSaveStatus(ThemeSaveStatus.saved);
       } catch (error, stack) {
         // Leave the revision dirty so a later update/dispose can retry.
+        // An older result must not hide a newer choice waiting to be saved.
+        if (revision == _revision) _setSaveStatus(ThemeSaveStatus.failed);
         _reportStorageError(error, stack);
       }
     });
