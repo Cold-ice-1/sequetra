@@ -17,6 +17,35 @@ class SchedulePage extends StatefulWidget {
 
 class _SchedulePageState extends State<SchedulePage> {
   late DateTime _day = DateTime.now();
+  // Cards leave the tree when the selected date changes. Keep in-flight
+  // operations and retry feedback here so returning cannot submit twice.
+  final _deleting = <String>{};
+  final _failedDeletions = <String, ScheduleEvent>{};
+
+  Future<void> _delete(ScheduleRepo repo, ScheduleEvent original) async {
+    if (!mounted ||
+        _deleting.contains(original.id) ||
+        !repo.items.any((event) => identical(event, original))) return;
+    setState(() {
+      _deleting.add(original.id);
+      _failedDeletions.remove(original.id);
+    });
+    try {
+      await repo.remove(original.id);
+    } catch (_) {
+      if (mounted) {
+        // A previously queued edit may have moved or replaced this event.
+        // Retry the version that remains, without changing the selected date.
+        final remaining =
+            repo.items.where((event) => event.id == original.id).firstOrNull;
+        if (remaining != null) {
+          _failedDeletions[original.id] = remaining;
+        }
+      }
+    } finally {
+      if (mounted) setState(() => _deleting.remove(original.id));
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -25,6 +54,10 @@ class _SchedulePageState extends State<SchedulePage> {
     return AnimatedBuilder(
       animation: repo,
       builder: (context, _) {
+        // An edit or same-ID replacement invalidates a previous retry, even
+        // when that event is on a different date from the visible list.
+        _failedDeletions.removeWhere((_, failed) =>
+            !repo.items.any((event) => identical(event, failed)));
         // Re-read on repository notifications, including deletion without an
         // editor result or a change of the selected day.
         final events = repo.forDay(_day);
@@ -69,9 +102,25 @@ class _SchedulePageState extends State<SchedulePage> {
                 _EventCard(
                   key: ValueKey(event.id),
                   event: event,
-                  onEdit: () => _edit(context, repo, event),
-                  onDetails: () => _showDetails(context, repo, event.id),
-                  onDelete: () => repo.remove(event.id),
+                  deleting: _deleting.contains(event.id),
+                  deleteFailed: identical(_failedDeletions[event.id], event),
+                  onEdit: _deleting.contains(event.id)
+                      ? null
+                      : () {
+                          if (!_deleting.contains(event.id)) {
+                            _edit(context, repo, event);
+                          }
+                        },
+                  onDetails: _deleting.contains(event.id)
+                      ? null
+                      : () {
+                          if (!_deleting.contains(event.id)) {
+                            _showDetails(context, repo, event.id);
+                          }
+                        },
+                  onDelete: _deleting.contains(event.id)
+                      ? null
+                      : () => _delete(repo, event),
                 ),
           ],
         );
@@ -307,24 +356,59 @@ class _DateStrip extends StatelessWidget {
   }
 }
 
-class _EventCard extends StatelessWidget {
+class _EventCard extends StatefulWidget {
   const _EventCard({
     super.key,
     required this.event,
+    required this.deleting,
+    required this.deleteFailed,
     required this.onEdit,
     required this.onDetails,
     required this.onDelete,
   });
 
   final ScheduleEvent event;
-  final VoidCallback onEdit;
-  final VoidCallback onDetails;
-  final VoidCallback onDelete;
+  final bool deleting;
+  final bool deleteFailed;
+  final VoidCallback? onEdit;
+  final VoidCallback? onDetails;
+  final VoidCallback? onDelete;
+
+  @override
+  State<_EventCard> createState() => _EventCardState();
+}
+
+class _EventCardState extends State<_EventCard> {
+  final _errorKey = GlobalKey();
+
+  @override
+  void didUpdateWidget(covariant _EventCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.deleteFailed && !oldWidget.deleteFailed) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || !widget.deleteFailed) return;
+        final errorContext = _errorKey.currentContext;
+        final target = errorContext?.findRenderObject();
+        if (errorContext == null ||
+            target is! RenderBox ||
+            !target.attached ||
+            !target.hasSize) return;
+        // Only scroll this list; offscreen errors remain available on return.
+        Scrollable.maybeOf(errorContext)?.position.ensureVisible(
+              target,
+              alignment: 0.1,
+              duration: const Duration(milliseconds: 200),
+              curve: Curves.easeOutCubic,
+            );
+      });
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final event = widget.event;
     return Card(
       elevation: 0,
       color: scheme.surfaceContainerLow,
@@ -333,7 +417,7 @@ class _EventCard extends StatelessWidget {
           borderRadius: BorderRadius.circular(LayoutTokens.cardRadius)),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
-        onTap: onEdit,
+        onTap: widget.onEdit,
         child: Padding(
           padding: const EdgeInsets.all(LayoutTokens.cardInset),
           child: Column(
@@ -350,12 +434,12 @@ class _EventCard extends StatelessWidget {
                         )),
                   ),
                   IconButton(
-                    onPressed: onDetails,
+                    onPressed: widget.onDetails,
                     icon: const Icon(Icons.info_outline),
                     tooltip: '查看详情',
                   ),
                   IconButton(
-                    onPressed: onDelete,
+                    onPressed: widget.onDelete,
                     icon: const Icon(Icons.delete_outline),
                     tooltip: '删除',
                   ),
@@ -370,6 +454,27 @@ class _EventCard extends StatelessWidget {
                 Text(event.note!,
                     style: theme.textTheme.bodyMedium
                         ?.copyWith(color: scheme.onSurfaceVariant)),
+              ],
+              if (widget.deleting) ...[
+                const SizedBox(height: LayoutTokens.relatedGap),
+                Semantics(
+                  liveRegion: true,
+                  child: Text('正在删除日程…', style: theme.textTheme.bodySmall),
+                ),
+              ],
+              if (widget.deleteFailed) ...[
+                const SizedBox(height: LayoutTokens.relatedGap),
+                Semantics(
+                  key: _errorKey,
+                  liveRegion: true,
+                  child: Text('删除失败，请重试。',
+                      style: theme.textTheme.bodyMedium
+                          ?.copyWith(color: scheme.error)),
+                ),
+                TextButton(
+                  onPressed: widget.onDelete,
+                  child: const Text('重试删除'),
+                ),
               ],
             ],
           ),
