@@ -53,6 +53,8 @@ class DaysPage extends StatelessWidget {
                   key: ValueKey(day.id),
                   day: day,
                   now: now,
+                  currentDay: () =>
+                      repo.items.where((item) => item.id == day.id).firstOrNull,
                   onTap: () => _edit(context, repo, day),
                   onDetails: () => _showDetails(context, repo, day.id),
                   onDelete: () => repo.remove(day.id),
@@ -339,11 +341,12 @@ class _DateDetails extends StatelessWidget {
   }
 }
 
-class _DayRow extends StatelessWidget {
+class _DayRow extends StatefulWidget {
   const _DayRow({
     super.key,
     required this.day,
     required this.now,
+    required this.currentDay,
     required this.onTap,
     required this.onDetails,
     required this.onDelete,
@@ -351,14 +354,92 @@ class _DayRow extends StatelessWidget {
 
   final ImportantDay day;
   final DateTime now;
+  final ImportantDay? Function() currentDay;
   final VoidCallback onTap;
   final VoidCallback onDetails;
-  final VoidCallback onDelete;
+  final Future<void> Function() onDelete;
+
+  @override
+  State<_DayRow> createState() => _DayRowState();
+}
+
+class _DayRowState extends State<_DayRow>
+    with AutomaticKeepAliveClientMixin {
+  final _errorKey = GlobalKey();
+  bool _deleting = false;
+  ImportantDay? _failedDay;
+
+  bool get _canInteract =>
+      !_deleting && identical(widget.day, widget.currentDay());
+
+  @override
+  bool get wantKeepAlive => _deleting || _failedDay != null;
+
+  @override
+  void didUpdateWidget(covariant _DayRow oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.day, widget.day) &&
+        !identical(_failedDay, widget.day)) {
+      // Retain a failure already bound to this saved version, but never replay
+      // it after a subsequent edit or same-ID replacement.
+      _failedDay = null;
+      updateKeepAlive();
+    }
+  }
+
+  Future<void> _delete(ImportantDay original) async {
+    if (!_canInteract || !identical(widget.day, original)) return;
+    setState(() {
+      _deleting = true;
+      _failedDay = null;
+    });
+    updateKeepAlive();
+    try {
+      await widget.onDelete();
+    } catch (_) {
+      if (mounted) {
+        // An earlier queued edit may have replaced the object before this
+        // deletion ran. Bind feedback to the version that remains on failure.
+        final remaining = widget.currentDay();
+        if (remaining != null) {
+          setState(() => _failedDay = remaining);
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (!mounted ||
+                !identical(_failedDay, remaining) ||
+                !identical(widget.currentDay(), remaining)) return;
+            final errorContext = _errorKey.currentContext;
+            final target = errorContext?.findRenderObject();
+            if (errorContext == null ||
+                target is! RenderBox ||
+                !target.attached ||
+                !target.hasSize) return;
+            // Offscreen errors stay available on return; scroll only this list.
+            Scrollable.maybeOf(errorContext)?.position.ensureVisible(
+                  target,
+                  alignment: 0.1,
+                  duration: const Duration(milliseconds: 200),
+                  curve: Curves.easeOutCubic,
+                );
+          });
+        }
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _deleting = false);
+        updateKeepAlive();
+      }
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
+    super.build(context);
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final day = widget.day;
+    final now = widget.now;
+    final enabled = _canInteract;
+    final failedDay = _failedDay;
     final next = day.nextOccurrence(now);
     return Card(
       elevation: 0,
@@ -368,7 +449,11 @@ class _DayRow extends StatelessWidget {
           borderRadius: BorderRadius.circular(LayoutTokens.cardRadius)),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
-        onTap: onTap,
+        onTap: !enabled
+            ? null
+            : () {
+                if (_canInteract) widget.onTap();
+              },
         child: Padding(
           padding: const EdgeInsets.all(LayoutTokens.cardInset),
           child: Column(
@@ -391,17 +476,48 @@ class _DayRow extends StatelessWidget {
                   ),
                   const SizedBox(width: LayoutTokens.relatedGap),
                   IconButton(
-                    onPressed: onDetails,
+                    onPressed: !enabled
+                        ? null
+                        : () {
+                            if (_canInteract) widget.onDetails();
+                          },
                     icon: const Icon(Icons.info_outline, size: 20),
                     tooltip: '查看详情',
                   ),
                   IconButton(
-                    onPressed: onDelete,
+                    onPressed: !enabled ? null : () => _delete(day),
                     icon: const Icon(Icons.delete_outline, size: 20),
                     tooltip: '删除',
                   ),
                 ],
               ),
+              if (_deleting) ...[
+                const SizedBox(height: LayoutTokens.relatedGap),
+                Semantics(
+                  liveRegion: true,
+                  child: Text('正在删除重要日…', style: theme.textTheme.bodySmall),
+                ),
+              ],
+              if (failedDay != null && identical(failedDay, day)) ...[
+                const SizedBox(height: LayoutTokens.relatedGap),
+                Semantics(
+                  key: _errorKey,
+                  liveRegion: true,
+                  child: Text('删除失败，请重试。',
+                      style: theme.textTheme.bodyMedium
+                          ?.copyWith(color: scheme.error)),
+                ),
+                TextButton(
+                  onPressed: !enabled
+                      ? null
+                      : () {
+                          if (identical(_failedDay, failedDay)) {
+                            _delete(failedDay);
+                          }
+                        },
+                  child: const Text('重试删除'),
+                ),
+              ],
             ],
           ),
         ),
