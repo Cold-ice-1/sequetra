@@ -1,22 +1,35 @@
 # Codex 开发进度
 
-更新时间：2026-10-28。当前任务：**五阶段视觉重构；阶段一保留设备验收阻断，阶段二继续收敛保存反馈，本轮完成日程新增/编辑保存失败处理。** 用户允许设备/KVM/网络受限时推进独立任务，最终设备与视觉验收不可豁免。每轮完成有限模块、测试提交推送、记录后主动停止，不读取或猜测额度。
+更新时间：2026-10-29。当前任务：**五阶段视觉重构；阶段一保留设备验收阻断，阶段二继续收敛保存反馈，本轮完成学习主任务与子任务勾选保存失败处理。** 用户允许设备/KVM/网络受限时推进独立任务，最终设备与视觉验收不可豁免。每轮完成有限模块、测试提交推送、记录后主动停止，不读取或猜测额度。
 
 ## 五阶段状态与本轮起点
 
 | 阶段 | 状态 | 下一项验收 |
 | --- | --- | --- |
 | 1 启动图标 | 代码、Release 构建、DEX/JNI 和 APK 图标资源 PASS；整体未完成 | Android 启动器普通/主题图标与系统遮罩真实截图 |
-| 2 四模块与主题中心 UI | IN_PROGRESS：已有布局、表单/详情及主要编辑保存反馈回归；视觉待验收 | 学习任务勾选保存失败反馈；整体设备验收仍待完成 |
+| 2 四模块与主题中心 UI | IN_PROGRESS：已有布局、表单/详情、主要编辑及学习完成状态保存反馈回归；视觉待验收 | 学习任务删除失败反馈；整体设备验收仍待完成 |
 | 3 Dock、手势与动画 | NOT_STARTED | 触点/跟手/可中断动画与真实交互录屏 |
 | 4 Liquid Glass | NOT_STARTED | 真实渲染环境中的折射截图、位置变化录屏及回退验证 |
 | 5 性能、全局回归与 Beta | NOT_STARTED | 实测性能、Release/JNI、数据与真机体验；用户反馈前不得宣布正式完成 |
 
-- 本轮已 Fetch 全部远程分支与 PR head refs；main 为 `bac8a5883acac65852b35dc58c3c38f8890c842c`，beta-candidate / PR #20 head 为 `d36dbd36e3d7c910efa37b1afa9c991007e4a56b`。上一轮学习任务反馈分支 HEAD 为 `fb4792774b0c1d430236939fab2717537c63d779`，无新上游代码需要重复集成。
-- 当前源分支：`codex/visual-stage2-schedule-save-feedback`；拟议 Draft PR 目标：`codex/visual-stage2-study-save-feedback`。直接继承上述 HEAD，main 与前序分支均为祖先。代码提交 **`aa77ca6757b344b726cb8092f285f3f10c1e736f`**；后续文档提交保存本进度，最终 HEAD 与实际推送核对见任务报告。未修改 main、其他开发分支或既有 PR。
+- 本轮已 Fetch 全部远程分支与 PR head refs；main 为 `bac8a5883acac65852b35dc58c3c38f8890c842c`，beta-candidate / PR #20 head 为 `d36dbd36e3d7c910efa37b1afa9c991007e4a56b`。上一轮日程反馈分支 HEAD 为 `e7670d83e405245244fdab311f546f41ed026797`，无新上游代码需要重复集成。
+- 当前源分支：`codex/visual-stage2-study-completion-feedback`；拟议 Draft PR 目标：`codex/visual-stage2-schedule-save-feedback`。直接继承上述 HEAD，main 与前序分支均为祖先。代码提交 **`948a4e64d5737c8fb8be67543ffbaec93420ed16`**；后续文档提交保存本进度，最终 HEAD 与实际推送核对见任务报告。未修改 main、其他开发分支或既有 PR。
 - 可用工具仍无 GitHub PR/Actions/Artifact API 连接，未重试已知 CONNECT 403。Git refs 不能确认 PR 开放状态或 CI 结果，本轮 SHA 没有 CI/APK/Android 运行证据。外部连接应先按源/目标分支查询，再复用或创建 Draft PR，避免重复。
 
-## 本轮唯一模块：日程新增/编辑保存反馈（代码/Widget 回归完成）
+## 本轮唯一模块：学习完成状态保存反馈（代码/Widget 回归完成）
+
+- 旧版真实 StudyPage 主任务勾选基线 **1/1 FAIL**：平台返回 false 后产生未处理 StateError，原任务内存完成状态已改变，磁盘仍是旧值。基线只证明 false 路径；最终同时覆盖主任务/子任务的返回 false 和抛出异常。
+- `lib/pages/study_page.dart` 的任务卡改为保留少量本地保存状态的 StatefulWidget；主任务/子任务勾选只改变独立深拷贝草稿，复用既有 `StudyRepo.update` 串行写入，成功后才确认复选框、统计与内存状态。失败显示“完成状态保存失败，请重试。”和“重试保存”，原任务及子任务对象、原始磁盘保持不变。
+- 保存期间锁定当前任务的勾选、编辑和删除，显示既有保存提示，重复触摸只提交一次；其他任务仍可操作并排队保存。重试保留本次意图，新的勾选取代旧失败意图；成功编辑/替换任务时清除旧重试，任务/子任务身份与当前失败草稿的实时检查防止旧回调误改新记录。主任务和子任务仍独立完成，不添加联动规则。
+- 仅待保存或失败的卡片通过 keepAlive 保留本地状态，滚出列表再返回可继续重试；错误只定位当前列表，不推动外层 PageView。新增离屏测试真实发现初稿在错误区域未布局时调用 ensureVisible 的断言（首次 10 PASS / 1 FAIL）；已增加 RenderBox/attached/hasSize 检查，未布局时保留错误供返回后查看。最终真实滚动往返及重试通过，未屏蔽异常。
+- `test/study_completion_feedback_test.dart` **11/11 PASS**：四种失败路径及重试、原对象/磁盘/独立完成状态保持、当前任务锁定/重复实际触摸/其他任务排队、连续操作最终值、替换失败意图、成功编辑后不回放旧草稿、重建前点击旧重试与同 ID 替换保护、页面销毁后的成功/失败、离屏保存失败及往返重试、320×568/2× 字号错误与操作可达。使用合成数据和独立缓存/模拟磁盘。
+- 既有 study_page、study_editor、study_goal_editor、study_save_feedback、study_update、editor_sheet、repos、repos_persistence、app **70/70 PASS**，共 **81 项不同测试通过**。既有编辑回归仅调整一处“磁盘仍被阻塞时其他任务已完成”的乐观内存预期：现在应保持旧值并处于待保存状态，释放写入后的成功/磁盘断言全部保留。最终 `flutter analyze --no-pub`：**No issues found**。
+- 独立只读复查无新增阻塞，差异空白、新增文本隐私模式和仓库本地身份检查通过；目标设置、任务编辑器和数据仓库未改。存储 Key/JSON、完成状态对应关系、日期/重复规则与现有卡片布局保留，仅增加保存失败反馈区域。
+- 本轮文件：`lib/pages/study_page.dart`、`test/study_completion_feedback_test.dart`、`test/study_save_feedback_test.dart`、本进度。证据仅在忽略目录 `check_out/study-completion/`：`baseline.log`、`feedback-tests.log`（含离屏布局失败）、`feedback-tests-final.log`、`existing-regressions.log`、`analyze-final.log`。复用现有 Flutter 环境，未改依赖、Android、CI、版本或环境配置，没有构建/发布 APK。
+- **限制：页面真正销毁后，本地失败提示和未成功保存的勾选意图不保留，但已入队写入继续；失败仍保留原始完成状态。** 不保证进程终止后的保存，keepAlive 成本尚未设备测量。各模块删除失败反馈与既有番茄钟跨进程多键结算风险保留。Android 模拟器/真机、真实触摸/TalkBack、UI 截图/录屏、性能和本轮 Release 启动均 **UNVERIFIED**；现存阶段一 APK 不含阶段二代码，不交付最终 Beta。
+- 当前线性继承无合并冲突；后续修改 study_page/进度须保留本轮完成状态反馈及先前编辑/P0 保护，不覆盖未合并分支。下一轮从本分支最终 HEAD 继续，先 Fetch 防重复，只处理阶段二**学习任务删除失败反馈**：先以平台 false/异常复现原删除回调未捕获 Future 的问题，再在原任务保留时提供明确反馈和安全重试，保留完成状态与编辑写入的互斥行为。重要日/日程删除反馈与设备验收后续独立处理。
+
+## 前轮模块：日程新增/编辑保存反馈（代码/Widget 回归完成）
 
 - 旧版真实 SchedulePage 基线 **1/1 FAIL**：平台写入返回 false，未处理的 StateError 从 `_edit` 冒出，表单已关闭且原记录内存标题被失败草稿修改。基线仅证明 false 路径；最终测试同时覆盖返回 false 和异常。
 - `lib/data/repos.dart` 仅增加 9 行 `ScheduleRepo.update`：提交时冻结完整日程快照，沿用原串行队列，在执行时按 ID 查找，写入成功后才替换内存；缺失记录拒绝更新，原对象、其他记录及原始磁盘在失败时保持。存储 Key/JSON、模型及共用仓库实现不变。
