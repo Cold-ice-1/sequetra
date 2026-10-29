@@ -306,7 +306,7 @@ class _TaskCard extends StatefulWidget {
   final bool Function() canInteract;
   final Future<void> Function(StudyTask) onSave;
   final VoidCallback onEdit;
-  final VoidCallback onDelete;
+  final Future<void> Function() onDelete;
 
   @override
   State<_TaskCard> createState() => _TaskCardState();
@@ -316,13 +316,16 @@ class _TaskCardState extends State<_TaskCard>
     with AutomaticKeepAliveClientMixin {
   final _errorKey = GlobalKey();
   bool _saving = false;
+  bool _deleting = false;
+  bool _deleteFailed = false;
   StudyTask? _failedDraft;
 
   StudyTask get task => widget.task;
-  bool canInteract() => !_saving && widget.canInteract();
+  bool canInteract() => !_saving && !_deleting && widget.canInteract();
 
   @override
-  bool get wantKeepAlive => _saving || _failedDraft != null;
+  bool get wantKeepAlive =>
+      _saving || _deleting || _deleteFailed || _failedDraft != null;
 
   @override
   void didUpdateWidget(covariant _TaskCard oldWidget) {
@@ -330,7 +333,52 @@ class _TaskCardState extends State<_TaskCard>
     if (!identical(oldWidget.task, task)) {
       // An edit or another successful update supersedes this retry snapshot.
       _failedDraft = null;
+      _deleteFailed = false;
       updateKeepAlive();
+    }
+  }
+
+  void _revealError(bool Function() stillCurrent) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !stillCurrent()) return;
+      final errorContext = _errorKey.currentContext;
+      final target = errorContext?.findRenderObject();
+      // Kept-alive cards outside the viewport may not have laid out a new
+      // error yet. Retain it for the return scroll without forcing layout.
+      if (errorContext == null ||
+          target is! RenderBox ||
+          !target.attached ||
+          !target.hasSize) return;
+      // Reveal only within this module's list, never its outer PageView.
+      Scrollable.maybeOf(errorContext)?.position.ensureVisible(
+            target,
+            alignment: 0.1,
+            duration: const Duration(milliseconds: 200),
+            curve: Curves.easeOutCubic,
+          );
+    });
+  }
+
+  Future<void> _delete(StudyTask original) async {
+    if (!canInteract() || !identical(task, original)) return;
+    setState(() {
+      _deleting = true;
+      _deleteFailed = false;
+      _failedDraft = null;
+    });
+    updateKeepAlive();
+    try {
+      await widget.onDelete();
+    } catch (_) {
+      if (mounted && identical(task, original)) {
+        setState(() => _deleteFailed = true);
+        _revealError(() => _deleteFailed && identical(task, original));
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _deleting = false);
+        updateKeepAlive();
+      }
     }
   }
 
@@ -339,6 +387,7 @@ class _TaskCardState extends State<_TaskCard>
     setState(() {
       _saving = true;
       _failedDraft = null;
+      _deleteFailed = false;
     });
     updateKeepAlive();
     try {
@@ -346,24 +395,7 @@ class _TaskCardState extends State<_TaskCard>
     } catch (_) {
       if (mounted && identical(task, original)) {
         setState(() => _failedDraft = draft);
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (!mounted || !identical(_failedDraft, draft)) return;
-          final errorContext = _errorKey.currentContext;
-          final target = errorContext?.findRenderObject();
-          // Kept-alive cards outside the viewport may not have laid out a new
-          // error yet. Retain it for the return scroll without forcing layout.
-          if (errorContext == null ||
-              target is! RenderBox ||
-              !target.attached ||
-              !target.hasSize) return;
-          // Reveal only within this module's list, never its outer PageView.
-          Scrollable.maybeOf(errorContext)?.position.ensureVisible(
-                target,
-                alignment: 0.1,
-                duration: const Duration(milliseconds: 200),
-                curve: Curves.easeOutCubic,
-              );
-        });
+        _revealError(() => identical(_failedDraft, draft));
       }
     } finally {
       if (mounted) {
@@ -394,6 +426,7 @@ class _TaskCardState extends State<_TaskCard>
     final enabled = canInteract();
     final current = task;
     final failedDraft = _failedDraft;
+    final deleteFailed = _deleteFailed;
     TextStyle? titleStyle(TextStyle? base, bool done) => base?.copyWith(
           decoration: done ? TextDecoration.lineThrough : TextDecoration.none,
           color: done ? scheme.onSurfaceVariant : scheme.onSurface,
@@ -431,15 +464,16 @@ class _TaskCardState extends State<_TaskCard>
               const SizedBox(height: LayoutTokens.compactGap),
               Semantics(
                 liveRegion: true,
-                child: Text('正在保存任务…', style: theme.textTheme.bodySmall),
+                child: Text(_deleting ? '正在删除任务…' : '正在保存任务…',
+                    style: theme.textTheme.bodySmall),
               ),
             ],
-            if (failedDraft != null) ...[
+            if (failedDraft != null || deleteFailed) ...[
               const SizedBox(height: LayoutTokens.relatedGap),
               Semantics(
                 key: _errorKey,
                 liveRegion: true,
-                child: Text('完成状态保存失败，请重试。',
+                child: Text(deleteFailed ? '删除失败，请重试。' : '完成状态保存失败，请重试。',
                     style: theme.textTheme.bodyMedium
                         ?.copyWith(color: scheme.error)),
               ),
@@ -447,11 +481,14 @@ class _TaskCardState extends State<_TaskCard>
                 onPressed: !enabled
                     ? null
                     : () {
-                        if (identical(_failedDraft, failedDraft)) {
+                        if (deleteFailed) {
+                          if (_deleteFailed) _delete(current);
+                        } else if (failedDraft != null &&
+                            identical(_failedDraft, failedDraft)) {
                           _save(current, failedDraft);
                         }
                       },
-                child: const Text('重试保存'),
+                child: Text(deleteFailed ? '重试删除' : '重试保存'),
               ),
             ],
             const SizedBox(height: LayoutTokens.compactGap),
@@ -468,11 +505,7 @@ class _TaskCardState extends State<_TaskCard>
                   tooltip: '编辑',
                 ),
                 IconButton(
-                  onPressed: !enabled
-                      ? null
-                      : () {
-                          if (canInteract()) widget.onDelete();
-                        },
+                  onPressed: !enabled ? null : () => _delete(current),
                   icon: const Icon(Icons.delete_outline),
                   tooltip: '删除',
                 ),
