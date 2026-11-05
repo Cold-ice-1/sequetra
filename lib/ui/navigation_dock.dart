@@ -44,7 +44,58 @@ class DockGeometry {
       );
 }
 
-enum _DockPhase { idle, pressed, dragging, settling }
+enum _DockPhase { idle, pressed, dragging, cancelled, settling }
+
+// Raw events drive the lens; arena decisions only keep horizontal dragging
+// separate from ancestor scrolling. Resolve each pointer independently so an
+// ignored second finger cannot make an ancestor claim the owner's gesture.
+class _DockDragRecognizer extends OneSequenceGestureRecognizer {
+  bool Function(int)? isOwner;
+  _DockPhase Function()? phase;
+  VoidCallback? onOwnerRejected;
+
+  @override
+  void addAllowedPointer(PointerDownEvent event) {
+    super.addAllowedPointer(event);
+    if (isOwner?.call(event.pointer) != true) {
+      // Consume this ignored contact without accepting the owner's arena.
+      resolvePointer(event.pointer, GestureDisposition.accepted);
+    }
+  }
+
+  @override
+  void handleEvent(PointerEvent event) {
+    if (event is PointerMoveEvent && isOwner?.call(event.pointer) == true) {
+      if (phase?.call() == _DockPhase.cancelled) {
+        resolvePointer(event.pointer, GestureDisposition.rejected);
+      } else if (phase?.call() == _DockPhase.dragging) {
+        resolvePointer(event.pointer, GestureDisposition.accepted);
+      }
+    }
+    if (event is PointerUpEvent || event is PointerCancelEvent) {
+      resolvePointer(event.pointer, GestureDisposition.rejected);
+      stopTrackingPointer(event.pointer);
+    }
+  }
+
+  @override
+  void rejectGesture(int pointer) {
+    if (isOwner?.call(pointer) == true) onOwnerRejected?.call();
+    stopTrackingPointer(pointer);
+  }
+
+  @override
+  void didStopTrackingLastPointer(int pointer) {}
+
+  @override
+  String get debugDescription => 'dock drag';
+
+  @override
+  void dispose() {
+    onOwnerRejected = null;
+    super.dispose();
+  }
+}
 
 /// Sequetra's navigation dock, rebuilt for input correctness:
 ///
@@ -96,10 +147,28 @@ class _NavigationDockState extends State<NavigationDock>
   _DockPhase _phase = _DockPhase.idle;
   int? _activePointer;
   int _hitIndex = 0;
-  double _downDx = 0;
+  Offset _downPosition = Offset.zero;
   double _lastDx = 0;
   Duration _lastStamp = Duration.zero;
   double _velocityCells = 0; // index-space velocity, cells per second
+
+  bool get _isPressed =>
+      _activePointer != null && _phase != _DockPhase.cancelled;
+
+  bool _isVerticalIntent(Offset position) {
+    final delta = position - _downPosition;
+    return delta.dy.abs() > kTouchSlop && delta.dy.abs() >= delta.dx.abs();
+  }
+
+  void _cancelSelection() {
+    if (_activePointer == null || _phase == _DockPhase.cancelled) return;
+    _press.reverse();
+    _velocityCells = 0;
+    _settleTo(widget.selectedIndex.toDouble());
+    // Keep the owner until Up/Cancel; a second finger cannot revive selection.
+    _phase = _DockPhase.cancelled;
+    setState(() {});
+  }
 
   @override
   void didUpdateWidget(NavigationDock oldWidget) {
@@ -107,13 +176,18 @@ class _NavigationDockState extends State<NavigationDock>
     if (_activePointer == null &&
         widget.selectedIndex != oldWidget.selectedIndex) {
       _phase = _DockPhase.settling;
-      _position.animateWith(SpringSimulation(MotionSprings.dockTravel,
-          _position.value, widget.selectedIndex.toDouble(), _position.velocity));
+      _position.animateWith(SpringSimulation(
+          MotionSprings.dockTravel,
+          _position.value,
+          widget.selectedIndex.toDouble(),
+          _position.velocity));
     }
   }
 
   @override
   void dispose() {
+    // An in-flight pointer retains its old hit-test path after unmounting.
+    _activePointer = null;
     _position.dispose();
     _press.dispose();
     super.dispose();
@@ -130,17 +204,21 @@ class _NavigationDockState extends State<NavigationDock>
     _activePointer = e.pointer;
     _position.stop();
     _phase = _DockPhase.pressed;
-    _downDx = e.localPosition.dx;
-    _lastDx = _downDx;
+    _downPosition = e.position;
+    _lastDx = e.localPosition.dx;
     _lastStamp = e.timeStamp;
     _velocityCells = 0;
-    _hitIndex = g.indexForDx(_downDx);
+    _hitIndex = g.indexForDx(e.localPosition.dx);
     _press.forward();
     setState(() {});
   }
 
   void _onMove(PointerMoveEvent e, DockGeometry g) {
-    if (e.pointer != _activePointer) return;
+    if (e.pointer != _activePointer || _phase == _DockPhase.cancelled) return;
+    if (_phase == _DockPhase.pressed && _isVerticalIntent(e.position)) {
+      _cancelSelection();
+      return;
+    }
     final dx = e.localPosition.dx;
     final dt = (e.timeStamp - _lastStamp).inMicroseconds / 1e6;
     if (dt > 0) {
@@ -150,7 +228,7 @@ class _NavigationDockState extends State<NavigationDock>
     _lastDx = dx;
     _lastStamp = e.timeStamp;
     if (_phase == _DockPhase.pressed &&
-        (dx - _downDx).abs() > kTouchSlop) {
+        (e.position.dx - _downPosition.dx).abs() > kTouchSlop) {
       _phase = _DockPhase.dragging;
     }
     if (_phase == _DockPhase.dragging) {
@@ -166,6 +244,13 @@ class _NavigationDockState extends State<NavigationDock>
 
   void _onUp(PointerUpEvent e, DockGeometry g) {
     if (e.pointer != _activePointer) return;
+    if (_phase == _DockPhase.pressed && _isVerticalIntent(e.position)) {
+      _cancelSelection();
+    }
+    if (_phase == _DockPhase.cancelled) {
+      _onCancel(e);
+      return;
+    }
     _activePointer = null;
     _press.reverse();
     // Up may have a newer position than the last move; the dock may also
@@ -182,7 +267,7 @@ class _NavigationDockState extends State<NavigationDock>
     }
   }
 
-  void _onCancel(PointerCancelEvent e) {
+  void _onCancel(PointerEvent e) {
     if (e.pointer != _activePointer) return;
     _activePointer = null;
     _press.reverse();
@@ -196,76 +281,89 @@ class _NavigationDockState extends State<NavigationDock>
     final scheme = Theme.of(context).colorScheme;
     final radius = BorderRadius.circular(widget.floating ? 32 : 0);
     return LayoutBuilder(builder: (context, constraints) {
-      final g = DockGeometry(
-          width: constraints.maxWidth, count: widget.items.length);
+      final g =
+          DockGeometry(width: constraints.maxWidth, count: widget.items.length);
       final content = SizedBox(
         height: widget.height,
-        child: Listener(
-          // Opaque: the whole dock rectangle must hit-test. With the
-          // default deferToChild behavior, taps landing between glyphs
-          // (most of each cell's area) were swallowed entirely — a real
-          // cause of "I tapped it and nothing happened".
-          behavior: HitTestBehavior.opaque,
-          onPointerDown: (e) => _onDown(e, g),
-          onPointerMove: (e) => _onMove(e, g),
-          onPointerUp: (e) => _onUp(e, g),
-          onPointerCancel: _onCancel,
-          child: AnimatedBuilder(
-            animation: Listenable.merge([_position, _press]),
-            builder: (context, _) {
-              final pos = _position.value;
-              final press = Curves.easeOut.transform(_press.value);
-              final stretch =
-                  (_position.velocity * 0.02).clamp(-0.10, 0.18).toDouble();
-              final lensRect = g.lensRectFor(pos, widget.height);
-              return Stack(
-                children: [
-                  // Refraction source: the segment of the glyph row
-                  // that sits under the lens, clipped to the lens rect.
-                  // The lens's backdrop filter samples this (plus the
-                  // dock surface), so the glyphs visibly bend as the
-                  // lens travels — the perceptible part of the effect.
-                  if (widget.glassLevel != XushiGlassLevel.none)
-                    Positioned.fromRect(
-                      rect: lensRect,
-                      child: ClipRect(
-                        child: OverflowBox(
-                          alignment: Alignment.topLeft,
-                          maxWidth: g.width,
-                          maxHeight: widget.height,
-                          child: Transform.translate(
-                            offset: Offset(-lensRect.left, -lensRect.top),
-                            child: SizedBox(
-                              width: g.width,
-                              height: widget.height,
-                              child: _glyphRow(pos, press, scheme),
+        child: RawGestureDetector(
+          gestures: {
+            _DockDragRecognizer:
+                GestureRecognizerFactoryWithHandlers<_DockDragRecognizer>(
+              _DockDragRecognizer.new,
+              (recognizer) {
+                recognizer.isOwner = (pointer) => pointer == _activePointer;
+                recognizer.phase = () => _phase;
+                recognizer.onOwnerRejected = _cancelSelection;
+              },
+            ),
+          },
+          child: Listener(
+            // Opaque: the whole dock rectangle must hit-test. With the
+            // default deferToChild behavior, taps landing between glyphs
+            // (most of each cell's area) were swallowed entirely — a real
+            // cause of "I tapped it and nothing happened".
+            behavior: HitTestBehavior.opaque,
+            onPointerDown: (e) => _onDown(e, g),
+            onPointerMove: (e) => _onMove(e, g),
+            onPointerUp: (e) => _onUp(e, g),
+            onPointerCancel: _onCancel,
+            child: AnimatedBuilder(
+              animation: Listenable.merge([_position, _press]),
+              builder: (context, _) {
+                final pos = _position.value;
+                final press = Curves.easeOut.transform(_press.value);
+                final stretch =
+                    (_position.velocity * 0.02).clamp(-0.10, 0.18).toDouble();
+                final lensRect = g.lensRectFor(pos, widget.height);
+                return Stack(
+                  children: [
+                    // Refraction source: the segment of the glyph row
+                    // that sits under the lens, clipped to the lens rect.
+                    // The lens's backdrop filter samples this (plus the
+                    // dock surface), so the glyphs visibly bend as the
+                    // lens travels — the perceptible part of the effect.
+                    if (widget.glassLevel != XushiGlassLevel.none)
+                      Positioned.fromRect(
+                        rect: lensRect,
+                        child: ClipRect(
+                          child: OverflowBox(
+                            alignment: Alignment.topLeft,
+                            maxWidth: g.width,
+                            maxHeight: widget.height,
+                            child: Transform.translate(
+                              offset: Offset(-lensRect.left, -lensRect.top),
+                              child: SizedBox(
+                                width: g.width,
+                                height: widget.height,
+                                child: _glyphRow(pos, press, scheme),
+                              ),
                             ),
                           ),
                         ),
                       ),
-                    ),
-                  Positioned.fromRect(
-                    rect: lensRect,
-                    child: RepaintBoundary(
-                      child: Transform.scale(
-                        key: const ValueKey('dock-lens'),
-                        scaleX: (1 + stretch) * (1 + 0.05 * press),
-                        scaleY: (1 - stretch * 0.35) * (1 + 0.08 * press),
-                        child: LiquidGlassLens(
-                          level: widget.glassLevel,
-                          borderRadius: BorderRadius.circular(26),
-                          tint: scheme.primaryContainer,
-                          highlightX:
-                              (0.5 + _position.velocity * 0.05).clamp(0.15, 0.85),
-                          highlightStrength: 0.55 + 0.45 * press,
+                    Positioned.fromRect(
+                      rect: lensRect,
+                      child: RepaintBoundary(
+                        child: Transform.scale(
+                          key: const ValueKey('dock-lens'),
+                          scaleX: (1 + stretch) * (1 + 0.05 * press),
+                          scaleY: (1 - stretch * 0.35) * (1 + 0.08 * press),
+                          child: LiquidGlassLens(
+                            level: widget.glassLevel,
+                            borderRadius: BorderRadius.circular(26),
+                            tint: scheme.primaryContainer,
+                            highlightX: (0.5 + _position.velocity * 0.05)
+                                .clamp(0.15, 0.85),
+                            highlightStrength: 0.55 + 0.45 * press,
+                          ),
                         ),
                       ),
                     ),
-                  ),
-                  _glyphRow(pos, press, scheme, interactive: true),
-                ],
-              );
-            },
+                    _glyphRow(pos, press, scheme, interactive: true),
+                  ],
+                );
+              },
+            ),
           ),
         ),
       );
@@ -323,7 +421,7 @@ class _NavigationDockState extends State<NavigationDock>
                 child: _DockGlyph(
                   item: widget.items[i],
                   proximity: _proximityFor(i, pos, press),
-                  pressed: _activePointer != null && i == _hitIndex,
+                  pressed: _isPressed && i == _hitIndex,
                   pressValue: press,
                   scheme: scheme,
                 ),
@@ -336,7 +434,7 @@ class _NavigationDockState extends State<NavigationDock>
 
   double _proximityFor(int i, double pos, double press) {
     final base = (1 - (pos - i).abs()).clamp(0, 1).toDouble();
-    if (_activePointer != null && i == _hitIndex) {
+    if (_isPressed && i == _hitIndex) {
       // The cell under the finger lights fully while touched, even before
       // the lens travels — press feedback must not wait for motion.
       return base > press ? base : press;
