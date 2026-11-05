@@ -45,8 +45,9 @@ class _XushiTabViewState extends State<XushiTabView>
     super.didUpdateWidget(oldWidget);
     if (widget.index == oldWidget.index) return;
     if (widget.animation == XushiTabAnimation.slide) {
-      if (_controller.hasClients &&
-          (_controller.page?.round() ?? widget.index) != widget.index) {
+      if (_controller.hasClients) {
+        // Retarget even if the current fractional page rounds to the new
+        // index: an earlier animation may still be travelling away from it.
         _controller.animateToPage(
           widget.index,
           duration: MotionTokens.tabSlide,
