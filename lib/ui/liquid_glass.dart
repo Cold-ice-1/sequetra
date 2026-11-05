@@ -176,22 +176,17 @@ class LiquidGlassSurface extends StatefulWidget {
 
 class _LiquidGlassSurfaceState extends State<LiquidGlassSurface> {
   ui.FragmentShader? _shader;
-  ui.ImageFilter? _shaderFilter;
-  bool _filterTried = false;
   bool _registered = false;
 
-  /// Builds the shader image filter once. Construction throws on
-  /// engines without Impeller support — that must degrade to the
-  /// standard material with a recorded reason, never crash the build.
+  /// Creates a filter after uniforms are set. ImageFilter.shader snapshots
+  /// uniforms when used, so reusing an old filter would freeze its parameters.
   ui.ImageFilter? _tryShaderFilter() {
-    if (_filterTried) return _shaderFilter;
-    _filterTried = true;
     try {
-      _shaderFilter = ui.ImageFilter.shader(_shader!);
+      return ui.ImageFilter.shader(_shader!);
     } catch (e) {
       GlassProgram.recordUsageFailure(e);
+      return null;
     }
-    return _shaderFilter;
   }
 
   @override
@@ -257,7 +252,6 @@ class _LiquidGlassSurfaceState extends State<LiquidGlassSurface> {
             !GlassProgram.usageFailed;
         if (useShader) {
           _shader ??= GlassProgram.program!.fragmentShader();
-          useShader = _tryShaderFilter() != null;
         }
         return ClipRRect(
           borderRadius: radius,
@@ -283,8 +277,16 @@ class _LiquidGlassSurfaceState extends State<LiquidGlassSurface> {
                           ..setFloat(8, 0.35) // rim strength
                           ..setFloat(9, 0.5) // highlight center
                           ..setFloat(10, 0.6); // highlight strength
+                        final filter = _tryShaderFilter();
+                        if (filter == null) {
+                          return BackdropFilter(
+                            filter: ui.ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+                            child:
+                                ColoredBox(color: tint.withValues(alpha: 0.35)),
+                          );
+                        }
                         return BackdropFilter(
-                          filter: _shaderFilter!,
+                          filter: filter,
                           child: const SizedBox.expand(),
                         );
                       })
@@ -352,8 +354,6 @@ class LiquidGlassLens extends StatefulWidget {
 
 class _LiquidGlassLensState extends State<LiquidGlassLens> {
   ui.FragmentShader? _shader;
-  ui.ImageFilter? _filter;
-  bool _filterTried = false;
   bool _registered = false;
 
   @override
@@ -387,14 +387,12 @@ class _LiquidGlassLensState extends State<LiquidGlassLens> {
   }
 
   ui.ImageFilter? _tryFilter() {
-    if (_filterTried) return _filter;
-    _filterTried = true;
     try {
-      _filter = ui.ImageFilter.shader(_shader!);
+      return ui.ImageFilter.shader(_shader!);
     } catch (e) {
       GlassProgram.recordUsageFailure(e);
+      return null;
     }
-    return _filter;
   }
 
   @override
@@ -416,7 +414,6 @@ class _LiquidGlassLensState extends State<LiquidGlassLens> {
             !GlassProgram.usageFailed;
         if (useShader) {
           _shader ??= GlassProgram.program!.fragmentShader();
-          useShader = _tryFilter() != null;
         }
         return ClipRRect(
           borderRadius: widget.borderRadius,
@@ -436,8 +433,17 @@ class _LiquidGlassLensState extends State<LiquidGlassLens> {
                     ..setFloat(8, 0.5)
                     ..setFloat(9, widget.highlightX.clamp(0.0, 1.0))
                     ..setFloat(10, widget.highlightStrength);
+                  final filter = _tryFilter();
+                  if (filter == null) {
+                    return BackdropFilter(
+                      filter: ui.ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+                      child: ColoredBox(
+                        color: widget.tint.withValues(alpha: 0.45),
+                      ),
+                    );
+                  }
                   return BackdropFilter(
-                    filter: _filter!,
+                    filter: filter,
                     child: const SizedBox.expand(),
                   );
                 })
