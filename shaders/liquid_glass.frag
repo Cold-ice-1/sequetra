@@ -77,7 +77,7 @@ void main() {
            uHighlightStrength;
 
   // Rim light hugging the contour.
-  float rim = smoothstep(3.0, 0.0, abs(sdf + 0.75)) * uRim;
+  float rim = (1.0 - smoothstep(0.0, 3.0, abs(sdf + 0.75))) * uRim;
   color += rim * vec3(1.0);
 
   fragColor = vec4(color, 1.0);

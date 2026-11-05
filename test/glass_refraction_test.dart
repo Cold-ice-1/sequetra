@@ -26,7 +26,9 @@ Future<ui.Image> _texture(int width, int height,
 }
 
 Future<Uint8List> _render(ui.FragmentProgram program, ui.Image source,
-    {required double refraction, required double radius}) async {
+    {required double refraction,
+    required double radius,
+    double rim = 0}) async {
   final width = source.width;
   final height = source.height;
   final shader = program.fragmentShader()
@@ -38,7 +40,7 @@ Future<Uint8List> _render(ui.FragmentProgram program, ui.Image source,
     ..setFloat(5, 0)
     ..setFloat(6, 0)
     ..setFloat(7, refraction)
-    ..setFloat(8, 0)
+    ..setFloat(8, rim)
     ..setFloat(9, .5)
     ..setFloat(10, 0)
     ..setImageSampler(0, source);
@@ -62,6 +64,23 @@ int _red(Uint8List pixels, int width, int x, int y) =>
     pixels[(y * width + x) * 4];
 
 void main() {
+  testWidgets('rim light stays near both contours', (tester) async {
+    await tester.runAsync(() async {
+      final program =
+          await ui.FragmentProgram.fromAsset('shaders/liquid_glass.frag');
+      final source = await _texture(128, 64, horizontal: true);
+      final flat = await _render(program, source, refraction: 0, radius: 16);
+      final lit =
+          await _render(program, source, refraction: 0, radius: 16, rim: .35);
+      source.dispose();
+      int delta(int y) =>
+          (_red(lit, 128, 64, y) - _red(flat, 128, 64, y)).abs();
+      expect(delta(1), greaterThan(30));
+      expect(delta(62), greaterThan(30));
+      expect(delta(25), lessThan(3));
+    });
+  });
+
   for (final scale in [1, 2]) {
     for (final horizontal in [false, true]) {
       testWidgets(
