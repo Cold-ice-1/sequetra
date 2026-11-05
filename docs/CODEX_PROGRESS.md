@@ -1,6 +1,6 @@
 # Codex 开发进度
 
-更新时间：2026-11-05。当前任务：**五阶段视觉重构；阶段一/二保留设备与视觉验收阻断，按用户要求参考开源项目，本轮开始阶段四液态玻璃边缘折射修复。** 用户允许设备/KVM/网络受限时推进独立任务，最终设备与视觉验收不可豁免。每轮完成有限模块、测试提交推送、记录后主动停止，不读取或猜测额度。
+更新时间：2026-11-05。当前任务：**五阶段视觉重构；阶段一/二保留设备与视觉验收阻断，本轮推进阶段四液态玻璃镜片的动态等级切换。** 用户允许设备/KVM/网络受限时推进独立任务，最终设备与视觉验收不可豁免。每轮完成有限模块、测试提交推送、记录后主动停止，不读取或猜测额度。
 
 ## 五阶段状态与本轮起点
 
@@ -9,10 +9,19 @@
 | 1 启动图标 | 代码、Release 构建、DEX/JNI 和 APK 图标资源 PASS；整体未完成 | Android 启动器普通/主题图标与系统遮罩真实截图 |
 | 2 四模块与主题中心 UI | IN_PROGRESS：已有布局、表单/详情、编辑/删除及主题保存反馈回归；视觉待验收 | Android 实际视觉验收（阻断保留，不能用 Widget 测试替代） |
 | 3 Dock、手势与动画 | IN_PROGRESS：松手命中、滚动归属、回弹中断、快速切页、模式切换同步、局部状态、父级确认衔接和快速滑动回弹中心边界 Widget 回归完成 | 玻璃形状与按压缩放的边缘裁切、其他页面初始化影响及真实触摸与交互录屏 |
-| 4 Liquid Glass | IN_PROGRESS：边缘折射权重已修正，合成纹理的 Shader 像素回归通过 | Android Impeller 背景采样、纹理折射截图/位置变化录屏、降级与性能验证 |
+| 4 Liquid Glass | IN_PROGRESS：边缘折射 Shader 像素回归、镜片等级切换及降级诊断回归通过 | Android Impeller 背景采样、纹理折射截图/位置变化录屏、降级与性能验证 |
 | 5 性能、全局回归与 Beta | NOT_STARTED | 实测性能、Release/JNI、数据与真机体验；用户反馈前不得宣布正式完成 |
 
-## 本轮唯一模块：液态玻璃边缘折射（Shader 像素回归完成）
+## 本轮唯一模块：液态玻璃镜片动态等级与诊断（代码/Widget 回归完成）
+
+- 从 `codex/visual-glass-rendering` 的 `f9a653facb5e297fef32aae61c0fafe258c2add1` 建立 `codex/visual-glass-lens-lifecycle`。Fetch 分支及 PR head refs 后 main 为 `bac8a5883acac65852b35dc58c3c38f8890c842c`，beta-candidate 为 `d36dbd36e3d7c910efa37b1afa9c991007e4a56b`。Git refs 不能确认 PR/CI；未重试已知 API 403。
+- Android/KVM 不可用，无法验证 Impeller BackdropFilter 实际纹理采样与 GLES 方向；依据既定规则转向可独立验证的玻璃组件。真实 `LiquidGlassLens` Widget 基线 **1/1 FAIL**：从 none 切换 Ultra 后，全局 Ultra 表面注册数仍为 0，因此独立镜片不会触发 Shader 加载，且降级诊断可能不准确；这是 Widget 层证据，不代表 Android 视觉验收。
+- `lib/ui/liquid_glass.dart` 为镜片增加 `didUpdateWidget` 生命周期同步：切入 Ultra 注册并触发共享加载，离开 Ultra 或销毁时注销；同等级重建不重复登记。沿用现有 Shader、材质、回退和全局诊断机制，不修改 Dock 手势、主题存储或业务。
+- `test/glass_lens_lifecycle_test.dart` **3/3 PASS**：镜片 none/Ultra/standard 切换及销毁、真实 NavigationDock 镜片随等级更新、两个镜片独立注册与注销；检查加载状态、注册计数和降级状态。新测试与玻璃像素/回退、Dock、页面、主题、应用和番茄钟相关回归共 **98/98 PASS**；`flutter analyze --no-pub` **No issues found**。日志位于忽略目录 `check_out/glass-lens-lifecycle/`。代码提交 `b868393f8a362523218ecce527c0a4753a273c3b`；最终进度提交和推送见任务报告。
+- `/dev/kvm` 不存在、ADB 已连接设备数为 0；Android Impeller/GLES 纹理坐标、背景采样、真实视觉及触摸、性能和 Release 启动均 **UNVERIFIED**。Flutter 文档指出 GLES 使用 ImageFilter.shader 时采样 Y 轴需处理，当前 Shader 未显示相应分支，具体设备表现仍待验证。阶段一/二、阶段三 Dock 玻璃边缘裁切、阶段四/五设备验收、页面按需构建的其他初始化影响和番茄钟跨进程结算风险均保留，不交付最终 Beta。
+- 下一轮先核对远程与设备；优先获得可运行的 Android Impeller 环境并用真实纹理及位置变化检查采样、方向和性能。仍受阻时选择一个已有证据的玻璃组件问题独立推进，不能将 Skia 像素测试或降级效果当作真实折射。拟议 PR 目标 `codex/visual-glass-rendering`，外部连接应先确认是否已有 PR。本轮停止。
+
+## 前轮模块：液态玻璃边缘折射（Shader 像素回归完成）
 
 - 用户要求参考 GitHub 液态玻璃项目，本轮从 `codex/visual-stage3-dock-bounded-settle` 的 `a730360038d0d3677045c0e55f8f989caad28283` 建立 `codex/visual-glass-rendering`，开始阶段四的一个独立模块；阶段三玻璃边缘裁切及各阶段设备验收仍待完成。Fetch 分支及 PR head refs 后 main 为 `bac8a5883acac65852b35dc58c3c38f8890c842c`、beta-candidate 为 `d36dbd36e3d7c910efa37b1afa9c991007e4a56b`。Git refs 不能确认 PR/CI，未重试已知 API 403。
 - 参考 [flutter_liquid_glass](https://github.com/whynotmake-it/flutter_liquid_glass)（`8e1e7d649bcc220312ba3d3493cfaf76a91382f2`，Apache-2.0；其完整渲染路径需要 Impeller/Flutter GPU）和 [liquid_glass_easy](https://github.com/AhmeedGamil/liquid_glass_easy)（`ba732aa38927a05c2a8604f843fa4bb54b87fb14`，MIT）。学习其边缘折射、形变、背景采样与明确降级的设计原则，未复制第三方代码或引入依赖。参考项目均强调实际设备性能；不能用其截图代替本项目验收。
