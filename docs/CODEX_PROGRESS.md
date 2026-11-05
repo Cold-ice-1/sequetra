@@ -1,6 +1,6 @@
 # Codex 开发进度
 
-更新时间：2026-11-05。当前任务：**五阶段视觉重构；阶段一/二保留设备与视觉验收阻断，本轮验证阶段三 Dock 父级选中与回弹衔接。** 用户允许设备/KVM/网络受限时推进独立任务，最终设备与视觉验收不可豁免。每轮完成有限模块、测试提交推送、记录后主动停止，不读取或猜测额度。
+更新时间：2026-11-05。当前任务：**五阶段视觉重构；阶段一/二保留设备与视觉验收阻断，本轮修复阶段三 Dock 快速滑动回弹中心越界。** 用户允许设备/KVM/网络受限时推进独立任务，最终设备与视觉验收不可豁免。每轮完成有限模块、测试提交推送、记录后主动停止，不读取或猜测额度。
 
 ## 五阶段状态与本轮起点
 
@@ -8,11 +8,20 @@
 | --- | --- | --- |
 | 1 启动图标 | 代码、Release 构建、DEX/JNI 和 APK 图标资源 PASS；整体未完成 | Android 启动器普通/主题图标与系统遮罩真实截图 |
 | 2 四模块与主题中心 UI | IN_PROGRESS：已有布局、表单/详情、编辑/删除及主题保存反馈回归；视觉待验收 | Android 实际视觉验收（阻断保留，不能用 Widget 测试替代） |
-| 3 Dock、手势与动画 | IN_PROGRESS：松手命中、滚动归属、回弹中断、快速切页、模式切换同步、局部状态及父级确认衔接 Widget 回归完成 | 快速滑动回弹越界、其他页面初始化影响及真实触摸与交互录屏 |
+| 3 Dock、手势与动画 | IN_PROGRESS：松手命中、滚动归属、回弹中断、快速切页、模式切换同步、局部状态、父级确认衔接和快速滑动回弹中心边界 Widget 回归完成 | 玻璃形状与按压缩放的边缘裁切、其他页面初始化影响及真实触摸与交互录屏 |
 | 4 Liquid Glass | NOT_STARTED | 真实渲染环境中的折射截图、位置变化录屏及回退验证 |
 | 5 性能、全局回归与 Beta | NOT_STARTED | 实测性能、Release/JNI、数据与真机体验；用户反馈前不得宣布正式完成 |
 
-## 本轮唯一模块：Dock 父级确认与回弹衔接（Widget 验证完成）
+## 本轮唯一模块：Dock 高速滑动回弹中心越界（代码/Widget 回归完成）
+
+- 从 `codex/visual-stage3-dock-settle-sync` 的 `b5781a43352bab7e7c8b327a6ffdfd58ce8ca91e` 建立 `codex/visual-stage3-dock-bounded-settle`。Fetch 分支和 PR head refs 后，main 为 `bac8a5883acac65852b35dc58c3c38f8890c842c`，beta-candidate 为 `d36dbd36e3d7c910efa37b1afa9c991007e4a56b`。PR/CI 不能仅凭 Git refs 确认；未重试已知 API 403。
+- 真实 Dock 的合成触摸基线 **3 PASS / 5 FAIL**：400 逻辑像素宽、200 逻辑像素位移在 8ms 或 32ms 内完成时，向左、向右及高速中间目标均可使指示器中心越出 Dock；120ms 的两方向及取消/中断场景通过。基线属于 Widget 输入，不代表 Android 实机测量。
+- `lib/ui/navigation_dock.dart` 将松手回弹与父级外部改选时注入 SpringSimulation 的速度限制为正负 12 个单元格/秒；异常的短间隔触摸样本不再把速度无限放大。此限制仅作用于弹簧初速度，不限制指针跟随或更改目标命中、弹簧参数及回调；中低速在阈值内不受限。该值按当前四项 Dock 和弹簧参数的模拟范围选择，连续重定向及其他项数不是数学上的全面边界保证。
+- `test/dock_bounded_settle_test.dart` **11/11 PASS**：左右两端 8/32/120ms、高速中间目标、浮动样式与 DPR=3、回弹仍可观察、延迟父级确认、外部改选、取消及新手势打断。逐帧断言的是指示器**中心**在 Dock 范围内，并核对最终索引、回调与位置；不等于缩放后的完整玻璃边缘不裁切，也不证明实际回弹手感。新测试与前轮页面状态、Dock、主题、应用及番茄钟恢复/完成相关回归共 **90/90 PASS**；`flutter analyze --no-pub` **No issues found**。日志位于忽略目录 `check_out/dock-bounded-settle/`。代码提交 `7be9d259aac43edd63a8278e758717bb9d62d043`，最终进度提交和推送见任务报告。
+- `/dev/kvm` 不存在，ADB 已连接设备数为 0；未执行 Android 模拟器/真机、真实玻璃、触摸、性能、完整业务或 Release 启动验收，均 **UNVERIFIED**。阶段一/二设备验收、阶段四/五、页面按需构建的其他初始化影响和番茄钟跨进程结算风险保留，不交付最终 Beta。
+- 下一轮先核对远程与设备条件，仅检查 Dock 在两端按压和高速回弹时，经过缩放的玻璃边缘是否发生可观察裁切；先用真实 Widget 几何和渲染证据复现，再决定最小修复，不能把中心在边界内视为整个玻璃已通过。拟议 PR 目标为 `codex/visual-stage3-dock-settle-sync`，外部连接先确认是否已有 PR。本轮停止。
+
+## 前轮模块：Dock 父级确认与回弹衔接（Widget 验证完成）
 
 - 基于 `codex/visual-stage3-tab-state` 的 `d5ca5ca5b7d4e0b778408de6f1b743d2c19cb7d6` 建立 `codex/visual-stage3-dock-settle-sync`。Fetch 分支及 PR head refs 后，main 为 `bac8a5883acac65852b35dc58c3c38f8890c842c`，beta-candidate 为 `d36dbd36e3d7c910efa37b1afa9c991007e4a56b`；Git refs 不证明 PR 或 CI 状态，未重试已知 API 403。
 - 代码检查确认松手启动回弹后，父级 selectedIndex 更新会重新启动到同一目标的弹簧。`test/dock_settle_sync_test.dart` **5/5 PASS**：父级延迟确认时位置不瞬移且继续向目标运动；回弹中外部重新选页时位置连续并最终到达新目标；8、11、16ms 合成帧间隔下确认不瞬移且最终归位。未复现位置跳变，没有修改生产动画；这不是实际帧率或视觉验收，也不证明重复弹簧对所有手势没有影响。
