@@ -1,6 +1,6 @@
 # Codex 开发进度
 
-更新时间：2026-11-05。当前任务：**五阶段视觉重构；阶段一/二保留设备与视觉验收阻断，本轮核对阶段四 GLES 坐标版本差异并修正边缘高光兼容写法。** 用户允许设备/KVM/网络受限时推进独立任务，最终设备与视觉验收不可豁免。每轮完成有限模块、测试提交推送、记录后主动停止，不读取或猜测额度。
+更新时间：2026-11-05。当前任务：**五阶段视觉重构；阶段一/二保留设备与视觉验收阻断，本轮修复阶段四液态玻璃滤镜参数无法实时更新。** 用户允许设备/KVM/网络受限时推进独立任务，最终设备与视觉验收不可豁免。每轮完成有限模块、测试提交推送、记录后主动停止，不读取或猜测额度。
 
 ## 五阶段状态与本轮起点
 
@@ -9,10 +9,20 @@
 | 1 启动图标 | 代码、Release 构建、DEX/JNI 和 APK 图标资源 PASS；整体未完成 | Android 启动器普通/主题图标与系统遮罩真实截图 |
 | 2 四模块与主题中心 UI | IN_PROGRESS：已有布局、表单/详情、编辑/删除及主题保存反馈回归；视觉待验收 | Android 实际视觉验收（阻断保留，不能用 Widget 测试替代） |
 | 3 Dock、手势与动画 | IN_PROGRESS：松手命中、滚动归属、回弹中断、快速切页、模式切换同步、局部状态、父级确认衔接和快速滑动回弹中心边界 Widget 回归完成 | 玻璃形状与按压缩放的边缘裁切、其他页面初始化影响及真实触摸与交互录屏 |
-| 4 Liquid Glass | IN_PROGRESS：边缘折射/高光 Shader 像素回归、镜片等级切换及降级诊断回归通过 | Android Impeller 背景采样、纹理折射截图/位置变化录屏、降级与性能验证 |
+| 4 Liquid Glass | IN_PROGRESS：边缘折射/高光、镜片等级及无头 Impeller 滤镜实时更新回归通过 | Android Impeller 背景采样、纹理折射截图/位置变化录屏、降级与性能验证 |
 | 5 性能、全局回归与 Beta | NOT_STARTED | 实测性能、Release/JNI、数据与真机体验；用户反馈前不得宣布正式完成 |
 
-## 本轮唯一模块：液态玻璃边缘高光兼容性（Shader 编译/像素回归完成）
+## 本轮唯一模块：液态玻璃滤镜参数实时更新（无头 Impeller 像素回归完成）
+
+- 从 `codex/visual-glass-rim-compat` 的 `e280fc109653c84c057d22be91b23e0874bb8f73` 建立 `codex/visual-glass-live-filter`。Fetch 分支及 PR head refs 后 main 为 `bac8a5883acac65852b35dc58c3c38f8890c842c`，beta-candidate 为 `d36dbd36e3d7c910efa37b1afa9c991007e4a56b`；Git refs 不能确认 PR/CI，未重试已知 API 403。
+- Flutter 引擎 `ReusableFragmentShader::as_image_filter` 会复制 uniform 数据；原 `LiquidGlassSurface` 和 `LiquidGlassLens` 缓存同一 `ImageFilter.shader`，后续参数写入不会更新已生成的滤镜快照。发现 Flutter tester 可通过 `--enable-impeller` 支持真实 ImageFilter.shader；无头 Impeller 实际 BackdropFilter 像素基线 **0/2 PASS**：改变已挂载镜片高光位置或表面色调后，两次输出的 RGB 差值均为 0。此测试是合成背景和本机无头测试器，不是 Android 真机。
+- `lib/ui/liquid_glass.dart` 在布局回调设置完当前 uniform 后创建新的 ImageFilter，使颜色、高光和尺寸等后续变化能够生成新的渲染快照；保留共享 FragmentShader、原有材质、level 注册和 Shader 失败时的 blur 降级/诊断。滤镜对象随参数重新构造的性能成本尚未在真实设备测量。
+- 新增 `test/glass_filter_update_test.dart`：无头 Impeller 下 **3/3 PASS**，真实 BackdropFilter 的镜片高光和表面色调变化均改变捕获像素，恢复原参数后像素恢复；纹理背景下真实镜片与同材质零折射对照存在像素差异（RGB 绝对差之和 862016，合成 160×80 背景）。前两项旧版基线失败、修复通过。该测试在不支持 shader filter 的默认 Skia tester **3 项显式跳过**，不是 3 项通过；独立通过 `--enable-impeller` 执行验证。
+- 相关默认后端回归 **99/99 PASS**；无头 Impeller 的玻璃与 Dock 相关回归 **21/21 PASS**（与默认回归有重叠，不相加）；`flutter analyze --no-pub` **No issues found**。日志在忽略目录 `check_out/glass-input-bounds/`。代码提交 `d4790ffd44f80a7252bea63c917f8630a0e7dea0`；进度提交与推送见任务报告。未引入依赖或改 Android/CI/Release。
+- 本轮没有 `/dev/kvm`、已连接 Android 设备或 `/dev/dri` render 节点。无头 Impeller 在合成纹理上的像素结果比离线编译更强，但 Android 真机/GLES/Vulkan 采样坐标、可见动态折射、视觉、触摸、性能、Release 启动仍 **UNVERIFIED**。阶段一/二设备验收、阶段三玻璃边缘裁切、阶段四/五验收、页面按需构建的其他初始化影响与番茄钟跨进程结算风险保留；不交付最终 Beta。
+- 下一轮先核对远程与设备，优先在 Android Impeller 上验证带纹理背景的真实镜片移动、位置和性能；设备仍不可用时，可利用无头 Impeller 检查真实背景移动下的采样与位置，明确其局限，不以合成图冒充真机录屏。拟议 PR 目标 `codex/visual-glass-rim-compat`，外部连接先确认是否已有 PR。本轮停止。
+
+## 前轮模块：液态玻璃边缘高光兼容性（Shader 编译/像素回归完成）
 
 - 基于 `codex/visual-glass-lens-lifecycle` 的 `bd4cb7b7971fcb328f670d4cb4d6bef1d77d8ab8` 建立 `codex/visual-glass-rim-compat`。Fetch 分支和 PR head refs 后 main 为 `bac8a5883acac65852b35dc58c3c38f8890c842c`，beta-candidate 为 `d36dbd36e3d7c910efa37b1afa9c991007e4a56b`；Git refs 不能确认 PR/CI，未重试已知 API 403。
 - 先复核上轮记录的 GLES Y 轴风险：Flutter API 文档示例要求旧式翻转，但本地 Flutter **3.47.7** 的引擎编译器源码 `impeller/compiler/compiler.cc` 对 GLES/GLES3 runtime stage 同时定义 `IMPELLER_TARGET_OPENGLES` 与 `IMPELLER_OPENGLES_UNFLIPPED_DEPRECATED`，并注明 Flutter 3.44 及以前需旧翻转；参考的 `liquid_glass_easy` 也提示新引擎已统一方向。仓库 CI/Release 固定 3.47.7，因此本轮未加入无条件翻转；旧 SDK、运行时纹理方向和实际 Android 后端仍需设备证据，不宣称全部 GLES 正确。此结论修正前轮“未显示翻转分支即可能有问题”的不完整判断。
