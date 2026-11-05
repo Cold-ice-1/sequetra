@@ -1,6 +1,6 @@
 # Codex 开发进度
 
-更新时间：2026-10-29。当前任务：**五阶段视觉重构；阶段一/二保留设备与视觉验收阻断，本轮独立推进阶段三 Dock 松手命中修复。** 用户允许设备/KVM/网络受限时推进独立任务，最终设备与视觉验收不可豁免。每轮完成有限模块、测试提交推送、记录后主动停止，不读取或猜测额度。
+更新时间：2026-11-05。当前任务：**五阶段视觉重构；阶段一/二保留设备与视觉验收阻断，本轮完成阶段三 Dock 与纵向滚动的手势归属小模块。** 用户允许设备/KVM/网络受限时推进独立任务，最终设备与视觉验收不可豁免。每轮完成有限模块、测试提交推送、记录后主动停止，不读取或猜测额度。
 
 ## 五阶段状态与本轮起点
 
@@ -8,15 +8,27 @@
 | --- | --- | --- |
 | 1 启动图标 | 代码、Release 构建、DEX/JNI 和 APK 图标资源 PASS；整体未完成 | Android 启动器普通/主题图标与系统遮罩真实截图 |
 | 2 四模块与主题中心 UI | IN_PROGRESS：已有布局、表单/详情、编辑/删除及主题保存反馈回归；视觉待验收 | Android 实际视觉验收（阻断保留，不能用 Widget 测试替代） |
-| 3 Dock、手势与动画 | IN_PROGRESS：松手落点/索引修复及 Widget 回归完成 | 预览列表纵向滚动与 Dock 选择的手势归属；真实交互录屏仍待完成 |
+| 3 Dock、手势与动画 | IN_PROGRESS：松手命中、滚动/拖动归属及生命周期 Widget 回归完成 | 可中断回弹与快速连续操作；真实触摸、交互录屏仍待完成 |
 | 4 Liquid Glass | NOT_STARTED | 真实渲染环境中的折射截图、位置变化录屏及回退验证 |
 | 5 性能、全局回归与 Beta | NOT_STARTED | 实测性能、Release/JNI、数据与真机体验；用户反馈前不得宣布正式完成 |
 
-- 本轮已 Fetch 全部远程分支与 PR head refs；main 为 `bac8a5883acac65852b35dc58c3c38f8890c842c`，beta-candidate / PR #20 head 为 `d36dbd36e3d7c910efa37b1afa9c991007e4a56b`。上一轮主题保存反馈分支 HEAD 为 `feeab4a1befc7c60174bb0035cca9eee5ff06e90`，无新上游代码需要重复集成。
-- 当前源分支：`codex/visual-stage3-dock-release-hit`；拟议 Draft PR 目标：`codex/visual-stage2-theme-save-feedback`。直接继承上述 HEAD，main 与前序分支均为祖先。代码提交 **`300c31e88f7d0d1cbc23b093f4bd650259b764b7`**；后续文档提交保存本进度，最终 HEAD 与实际推送核对见任务报告。未修改 main、其他开发分支或既有 PR。
-- 可用工具仍无 GitHub PR/Actions/Artifact API 连接，未重试已知 CONNECT 403。Git refs 不能确认 PR 开放状态或 CI 结果，本轮 SHA 没有 CI/APK/Android 运行证据。外部连接应先按源/目标分支查询，再复用或创建 Draft PR，避免重复。
+- 本轮从 2026-10-30 未提交断点继续，2026-11-05 再次 Fetch 全部远程分支及 PR head refs，无新增上游代码需要重复整合。main 仍为 `bac8a5883acac65852b35dc58c3c38f8890c842c`；beta-candidate / PR #20 head 为 `d36dbd36e3d7c910efa37b1afa9c991007e4a56b`。
+- 当前源分支：`codex/visual-stage3-dock-scroll-intent`；拟议 Draft PR 目标：`codex/visual-stage3-dock-release-hit`，基点 `2688ced157c9c96539c63d60a13e92d9ff8f3aaf`。线性继承前轮修复，main 与目标分支均为祖先。代码提交 **`19e0766e9afe0118b1c3ab57cbc85c2d809b003e`**；随后文档提交记录本进度，最终 HEAD 和实际推送核对见任务报告。未修改 main、前序分支或既有 PR。
+- 工具仍无可用 GitHub PR/Actions/Artifact 连接，未重试已知 CONNECT 403。Git refs 不代表 PR 开放状态或 CI 通过；当前代码没有匹配 SHA 的 CI、APK 或 Android 运行证据。外部连接应先按上述源/目标查询，复用或创建 Draft PR，禁止重复创建。
 
-## 本轮唯一模块：Dock 松手命中与最终索引（代码/Widget 回归完成）
+## 本轮唯一模块：Dock 与纵向列表手势归属（代码/Widget 回归完成）
+
+- 复用真实 ThemeCenterPage、Services、ThemeStore 和预览列表。旧代码两项独立基线均 FAIL：纵向拖动列表 96px 时误将预览从索引 0 切到 3；先横向拖到索引 2 再纵移 64px 时，列表也滚动了 64px。二者均由 Flutter Widget 输入复现，未声称 Android 实机复现。
+- `lib/ui/navigation_dock.dart` 使用全局位移判定初始方向；纵向意图取消选择及按压反馈，并保持首指归属直到 Up/Cancel，之后横移或回到起点不会恢复选择。横向拖动保留原逐事件跟手、几何命中、最终 Up 落点、触觉与弹簧参数；没有修改玻璃材质、布局尺寸或业务数据。
+- 新增局部手势识别器仅负责与父列表协商归属，按单个指针决议。第二指接触被独立消费，不影响首指的点击/拖动，也不能让父列表借第二指夺取首指。取消、松手及销毁均释放识别器跟踪；销毁时清除 State 的 active pointer，避免原命中路径上的迟到 Move/Up/Cancel 调用已销毁动画控制器。没有关闭列表滚动或原选择回调来制造通过。
+- 新增 `test/dock_scroll_intent_test.dart` **10/10 PASS**：纵向只滚列表、横向后纵移不滚列表、取消后横移/返回不选中、首指点击不被第二指取消、第二指移动/松手/取消不接管、仅 Up 带纵向位移不选中、轻微抖动/横向跟手、主指取消后恢复、新手势与尚未离开的旧副指隔离、销毁后迟到事件与重新挂载；另覆盖 320×568、系统 2× 字号、DPR=3、浮动/固定两种样式。检查真实列表偏移、selectedIndex、指示器中心及框架异常；未调用私有回调或屏蔽错误。
+- 开发中保留失败证据：初版识别器存在编译问题，修正后旧有 30 项通过；新增用例先为 4 PASS / 4 FAIL，其中滚动起步与非法主题字号为测试设置问题，改为跨过滚动阈值后继续移动、通过系统字号注入后为 7 PASS / 1 FAIL。剩余首指取消是真实手势仲裁问题，改为逐指决议后 8 PASS。补生命周期用例首次合计 39 PASS / 1 FAIL，定位销毁后 reverse() 异常并按上述方式修复，未放宽断言。
+- 最终运行新增 10 项及既有 dock、dock_release_hit、theme_center_layout、theme_persistence_integration、app 30 项，共 **40/40 PASS**，无点击警告或未处理框架异常。最终 `flutter analyze --no-pub`：**No issues found**。只读复查包含最终识别器、销毁修复及新增生命周期测试，未发现阻塞。差异空白、范围、祖先关系、新增文本隐私模式与仓库本地 noreply 身份检查通过。
+- 本轮仅修改 `lib/ui/navigation_dock.dart`、`test/dock_scroll_intent_test.dart` 和本进度。证据位于忽略目录 `check_out/dock-scroll/`：`baseline.log`、`baseline-horizontal.log`、中间失败日志、`all-tests-first.log`、最终 `all-tests-final.log` 与 `analyze-final.log`。复用已配置 Flutter 环境；未安装依赖、改 CI/Android/版本或构建发布 APK。
+- **验收边界：** 2026-11-05 `/dev/kvm` 不存在、ADB 已连接设备数为 0。Android 模拟器/真机、真实触摸/振动/TalkBack、截图/录屏、流畅度、性能和本轮 Release 启动均 **UNVERIFIED**。未重复引导受阻模拟器，未将 Widget 测试当作视觉验收。阶段一/二设备门槛、阶段四/五和既有番茄钟跨进程多键结算风险保留；历史阶段一 APK 不包含阶段二/三改动，不交付最终 Beta。
+- 当前线性继承无合并冲突；将来修改 Dock 须保留首指归属、逐指仲裁、取消/销毁及最终 Up 命中，不能覆盖未合并分支。下一轮从本分支最终 HEAD 继续，先 Fetch 并核对设备条件，仅推进**Dock 可中断回弹与快速连续操作**：先用受控 Widget 验证松手回弹、父级 selectedIndex 更新与下一次按下是否发生跳变/重复动画；只有复现缺陷才最小修改。此项尚未验收，不预先宣称存在 Bug 或已修复；本轮到此停止。
+
+## 前轮模块：Dock 松手命中与最终索引（代码/Widget 回归完成）
 
 - 先复用既有 Dock 状态机、几何映射与测试，不重新实现已完成的跟手逻辑。新增受控 harness 将回调选择真实回传 `selectedIndex`（旧 dock_test 的局部 harness 只更新文字），通过 Flutter 事件分发发送 PointerDown/Move/Up，而非调用生产私有回调。
 - 旧版基线 **1/1 FAIL**：400 逻辑像素宽 Dock，最后 Move 位于 local x=199，Up 位于 x=201，回调返回索引 1 而非实际松手单元格的索引 2。原因是拖动松手路径只使用上次 Move 存入的 `_position.round()`，忽略 Up 最终坐标。此证据来自 Widget 合成输入，未声称实际手机已复现。
