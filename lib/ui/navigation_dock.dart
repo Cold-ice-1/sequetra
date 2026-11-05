@@ -134,6 +134,11 @@ class NavigationDock extends StatefulWidget {
 
 class _NavigationDockState extends State<NavigationDock>
     with TickerProviderStateMixin {
+  // A single fast pointer sample can imply hundreds of cells per second.
+  // Bound spring input, not pointer tracking, to reduce extreme overshoot
+  // while preserving a spring return.
+  static const double _maxSpringVelocity = 12;
+
   late final AnimationController _position = AnimationController.unbounded(
     vsync: this,
     value: widget.selectedIndex.toDouble(),
@@ -180,7 +185,7 @@ class _NavigationDockState extends State<NavigationDock>
           MotionSprings.dockTravel,
           _position.value,
           widget.selectedIndex.toDouble(),
-          _position.velocity));
+          _position.velocity.clamp(-_maxSpringVelocity, _maxSpringVelocity)));
     }
   }
 
@@ -196,7 +201,10 @@ class _NavigationDockState extends State<NavigationDock>
   void _settleTo(double target) {
     _phase = _DockPhase.settling;
     _position.animateWith(SpringSimulation(
-        MotionSprings.dockSettle, _position.value, target, _velocityCells));
+        MotionSprings.dockSettle,
+        _position.value,
+        target,
+        _velocityCells.clamp(-_maxSpringVelocity, _maxSpringVelocity)));
   }
 
   void _onDown(PointerDownEvent e, DockGeometry g) {
