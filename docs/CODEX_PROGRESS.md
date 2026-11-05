@@ -1,6 +1,6 @@
 # Codex 开发进度
 
-更新时间：2026-11-05。当前任务：**五阶段视觉重构；阶段一/二保留设备与视觉验收阻断，本轮验收阶段三 Dock 回弹中断与快速操作。** 用户允许设备/KVM/网络受限时推进独立任务，最终设备与视觉验收不可豁免。每轮完成有限模块、测试提交推送、记录后主动停止，不读取或猜测额度。
+更新时间：2026-11-05。当前任务：**五阶段视觉重构；阶段一/二保留设备与视觉验收阻断，本轮修复阶段三快速切换导致 Dock 与页面不一致。** 用户允许设备/KVM/网络受限时推进独立任务，最终设备与视觉验收不可豁免。每轮完成有限模块、测试提交推送、记录后主动停止，不读取或猜测额度。
 
 ## 五阶段状态与本轮起点
 
@@ -8,11 +8,20 @@
 | --- | --- | --- |
 | 1 启动图标 | 代码、Release 构建、DEX/JNI 和 APK 图标资源 PASS；整体未完成 | Android 启动器普通/主题图标与系统遮罩真实截图 |
 | 2 四模块与主题中心 UI | IN_PROGRESS：已有布局、表单/详情、编辑/删除及主题保存反馈回归；视觉待验收 | Android 实际视觉验收（阻断保留，不能用 Widget 测试替代） |
-| 3 Dock、手势与动画 | IN_PROGRESS：松手命中、滚动归属、回弹中断和快速操作 Widget 回归完成 | 父级状态更新后的动画衔接及真实触摸、交互录屏 |
+| 3 Dock、手势与动画 | IN_PROGRESS：松手命中、滚动归属、回弹中断和快速切页 Widget 回归完成 | 动画模式切换、父级状态更新衔接及真实触摸、交互录屏 |
 | 4 Liquid Glass | NOT_STARTED | 真实渲染环境中的折射截图、位置变化录屏及回退验证 |
 | 5 性能、全局回归与 Beta | NOT_STARTED | 实测性能、Release/JNI、数据与真机体验；用户反馈前不得宣布正式完成 |
 
-## 本轮唯一模块：Dock 回弹中断与快速操作（Widget 验证完成）
+## 本轮唯一模块：快速切页与 Dock 同步（代码/Widget 回归完成）
+
+- 基于 `codex/visual-stage3-dock-interruption` 的 `50555f5ca76abec5f5b88a3e1e3124d8a9efd1b8` 建立 `codex/visual-stage3-page-dock-sync`。Fetch 分支及 PR head refs 后，main 为 `bac8a5883acac65852b35dc58c3c38f8890c842c`，beta-candidate 为 `d36dbd36e3d7c910efa37b1afa9c991007e4a56b`；PR/CI 结果仍无法从 Git refs 判断，未重试已知 API 403。
+- 用真实 `NavigationDock` 与 `XushiTabView` 的受控 Widget 复现：从第 1 页向第 4 页滑动，在当前位置小于半页时点回第 1 页，旧动画没有取消，Dock 选中第 1 页而页面最终停在第 4 页。基线 **1/1 FAIL**，最终 page 值为 3 而目标为 0。首次测试等待 40ms 已超出半页门槛，改为 15ms 并在第二次点击后立即 pump，才得到有效复现；未声称真机复现。
+- `lib/ui/tab_view.dart` 在滑动模式选中索引变更且 PageController 已连接时始终重新指定目标；去掉将小数页四舍五入后跳过跳转的判断，使正在远离目标的动画也能中断。不改动画时长、曲线、Dock 手势、业务或数据。
+- `test/dock_page_sync_test.dart` **3/3 PASS**：初始页快速返回、末页反方向快速返回、多次连续选择后页面和 Dock 均停在最终项。新测试和页面组件、Dock、主题中心与应用既有回归共 **55/55 PASS**；`flutter analyze --no-pub` **No issues found**。证据在忽略目录 `check_out/dock-page-sync/`。代码提交 `e77825f4297a2c4d4041b2d92174649059b173eb`；进度文档及最终分支 SHA 见任务报告。
+- 本轮没有 Android 模拟器或真机：`/dev/kvm` 不存在、ADB 已连接设备数为 0。真实切换动画、触摸、截图/录屏、帧性能及 Release 启动仍 **UNVERIFIED**；Widget 回归不证明无帧卡顿。阶段一/二设备门槛、阶段四/五和番茄钟跨进程结算风险保留，不交付最终 Beta。
+- 下一轮先核对远程状态与设备条件，仅检查动画模式切换时所选页面与 Dock 的同步：模式变更而 index 未变时现有 `didUpdateWidget` 提前返回，是否造成实际不一致须先复现，再决定是否修复；父级选中后的 Dock 双 spring 是否产生可观察跳变也仍未确认。拟议 PR 目标为 `codex/visual-stage3-dock-interruption`，外部连接先检查是否已有 PR。本轮到此停止。
+
+## 前轮模块：Dock 回弹中断与快速操作（Widget 验证完成）
 
 - 从 `codex/visual-stage3-dock-scroll-intent` 的 `c3a2a64c0c448f424bff81f02be7cc267ebfdbe7` 建立 `codex/visual-stage3-dock-interruption`。Fetch 远程分支和 PR head refs 后，main 仍为 `bac8a5883acac65852b35dc58c3c38f8890c842c`，beta-candidate 仍为 `d36dbd36e3d7c910efa37b1afa9c991007e4a56b`；没有覆盖未合并工作。PR/CI 状态无法由 Git refs 确认，未重试已知 API 403。
 - 新增 `test/dock_interruption_test.dart`：在受控真实 Dock 中验证回弹途中按下的位置连续与停止、继续拖动时跟手，快速连续点击和拖动后最终选择与指示器一致，以及拖动期间外部选中改变后取消能恢复外部选择。三个场景 **3/3 PASS**，未复现需要改生产代码的问题；没有据此宣称所有动画无跳帧、没有重复 spring 或真实设备体验通过。
