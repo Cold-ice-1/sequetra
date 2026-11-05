@@ -359,9 +359,23 @@ class _LiquidGlassLensState extends State<LiquidGlassLens> {
   @override
   void initState() {
     super.initState();
-    if (widget.level == XushiGlassLevel.ultra) {
+    _syncRegistration();
+  }
+
+  @override
+  void didUpdateWidget(LiquidGlassLens oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _syncRegistration();
+  }
+
+  void _syncRegistration() {
+    final want = widget.level == XushiGlassLevel.ultra;
+    if (want && !_registered) {
       _registered = true;
       GlassProgram.registerUltraSurface(mounted: true);
+    } else if (!want && _registered) {
+      _registered = false;
+      GlassProgram.registerUltraSurface(mounted: false);
     }
   }
 
