@@ -1,6 +1,6 @@
 # Codex 开发进度
 
-更新时间：2026-11-05。当前任务：**五阶段视觉重构；阶段一/二保留设备与视觉验收阻断，本轮修复阶段三 Dock 快速滑动回弹中心越界。** 用户允许设备/KVM/网络受限时推进独立任务，最终设备与视觉验收不可豁免。每轮完成有限模块、测试提交推送、记录后主动停止，不读取或猜测额度。
+更新时间：2026-11-05。当前任务：**五阶段视觉重构；阶段一/二保留设备与视觉验收阻断，按用户要求参考开源项目，本轮开始阶段四液态玻璃边缘折射修复。** 用户允许设备/KVM/网络受限时推进独立任务，最终设备与视觉验收不可豁免。每轮完成有限模块、测试提交推送、记录后主动停止，不读取或猜测额度。
 
 ## 五阶段状态与本轮起点
 
@@ -9,10 +9,20 @@
 | 1 启动图标 | 代码、Release 构建、DEX/JNI 和 APK 图标资源 PASS；整体未完成 | Android 启动器普通/主题图标与系统遮罩真实截图 |
 | 2 四模块与主题中心 UI | IN_PROGRESS：已有布局、表单/详情、编辑/删除及主题保存反馈回归；视觉待验收 | Android 实际视觉验收（阻断保留，不能用 Widget 测试替代） |
 | 3 Dock、手势与动画 | IN_PROGRESS：松手命中、滚动归属、回弹中断、快速切页、模式切换同步、局部状态、父级确认衔接和快速滑动回弹中心边界 Widget 回归完成 | 玻璃形状与按压缩放的边缘裁切、其他页面初始化影响及真实触摸与交互录屏 |
-| 4 Liquid Glass | NOT_STARTED | 真实渲染环境中的折射截图、位置变化录屏及回退验证 |
+| 4 Liquid Glass | IN_PROGRESS：边缘折射权重已修正，合成纹理的 Shader 像素回归通过 | Android Impeller 背景采样、纹理折射截图/位置变化录屏、降级与性能验证 |
 | 5 性能、全局回归与 Beta | NOT_STARTED | 实测性能、Release/JNI、数据与真机体验；用户反馈前不得宣布正式完成 |
 
-## 本轮唯一模块：Dock 高速滑动回弹中心越界（代码/Widget 回归完成）
+## 本轮唯一模块：液态玻璃边缘折射（Shader 像素回归完成）
+
+- 用户要求参考 GitHub 液态玻璃项目，本轮从 `codex/visual-stage3-dock-bounded-settle` 的 `a730360038d0d3677045c0e55f8f989caad28283` 建立 `codex/visual-glass-rendering`，开始阶段四的一个独立模块；阶段三玻璃边缘裁切及各阶段设备验收仍待完成。Fetch 分支及 PR head refs 后 main 为 `bac8a5883acac65852b35dc58c3c38f8890c842c`、beta-candidate 为 `d36dbd36e3d7c910efa37b1afa9c991007e4a56b`。Git refs 不能确认 PR/CI，未重试已知 API 403。
+- 参考 [flutter_liquid_glass](https://github.com/whynotmake-it/flutter_liquid_glass)（`8e1e7d649bcc220312ba3d3493cfaf76a91382f2`，Apache-2.0；其完整渲染路径需要 Impeller/Flutter GPU）和 [liquid_glass_easy](https://github.com/AhmeedGamil/liquid_glass_easy)（`ba732aa38927a05c2a8604f843fa4bb54b87fb14`，MIT）。学习其边缘折射、形变、背景采样与明确降级的设计原则，未复制第三方代码或引入依赖。参考项目均强调实际设备性能；不能用其截图代替本项目验收。
+- 原 `shaders/liquid_glass.frag` 的 edge 权重与注释相反：深处为 1、轮廓附近为 0，导致纹理靠近边缘时位移减弱。测试直接运行本项目 FragmentShader，向它提供合成灰阶纹理并读取输出像素：旧版横/竖纹理、1×/2× 参数 **0/4 PASS**，近边缘亮度变化分别只有 1–4 色阶（测试阈值大于 12）。
+- 最小修正只翻转 edge 权重，使其从内部向边缘增强，并为零半径提供非零平滑区间；保持其他 Shader uniform、采样方式、主题、降级和交互不变。`test/glass_refraction_test.dart` **4/4 PASS**，检查横/竖纹理、两侧边缘及 1×/2× 参数，并确认面部位移小于边缘一半。该测试实际执行 FragmentShader 绘制并读取像素，但使用直接绘制和合成采样纹理，**不是** Android Impeller 的 BackdropFilter 或用户界面截图。
+- 新增测试及玻璃降级、Dock、页面、主题、应用与番茄钟相关回归共 **95/95 PASS**；`flutter analyze --no-pub` **No issues found**。日志位于忽略目录 `check_out/glass-refraction/`。代码提交 `839a01f456af6e591a190cc4fcbdf2a1958f5564`；最终进度提交与推送见任务报告。本轮未修改 UI、Dock、依赖、Android 或构建发布配置。
+- `/dev/kvm` 不存在、ADB 已连接设备数为 0：真实 Android Impeller/GLES 背景折射、视觉、动态形变、截图/录屏、性能和 Release 启动均 **UNVERIFIED**。Flutter 的 ImageFilter.shader 文档提示 GLES 采样 Y 轴方向需处理，现有 Shader 未显示该分支；实际影响、输入纹理坐标和 GPU 表现需在受支持环境确认，不能仅凭编译宣称正确。阶段一/二、阶段三 Dock 边缘裁切及阶段四/五验收、页面按需构建的其他初始化影响和番茄钟跨进程结算风险保留，不交付最终 Beta。
+- 下一轮先核对远程与设备，优先围绕真实纹理背景验证 Shader 的 BackdropFilter 输入坐标、移动与 GLES 方向；不能启动 Impeller/Android 时记录阻断，并选择可独立验证的玻璃组件小模块，不将模拟截图或普通模糊当作真实折射。拟议 PR 目标 `codex/visual-stage3-dock-bounded-settle`，外部连接先确认是否已有 PR。本轮停止。
+
+## 前轮模块：Dock 高速滑动回弹中心越界（代码/Widget 回归完成）
 
 - 从 `codex/visual-stage3-dock-settle-sync` 的 `b5781a43352bab7e7c8b327a6ffdfd58ce8ca91e` 建立 `codex/visual-stage3-dock-bounded-settle`。Fetch 分支和 PR head refs 后，main 为 `bac8a5883acac65852b35dc58c3c38f8890c842c`，beta-candidate 为 `d36dbd36e3d7c910efa37b1afa9c991007e4a56b`。PR/CI 不能仅凭 Git refs 确认；未重试已知 API 403。
 - 真实 Dock 的合成触摸基线 **3 PASS / 5 FAIL**：400 逻辑像素宽、200 逻辑像素位移在 8ms 或 32ms 内完成时，向左、向右及高速中间目标均可使指示器中心越出 Dock；120ms 的两方向及取消/中断场景通过。基线属于 Widget 输入，不代表 Android 实机测量。
