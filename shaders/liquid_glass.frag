@@ -42,7 +42,7 @@ void main() {
 
   // Wider refraction band than v1 (2 radii) so the bend stays visible
   // over real, textured content — not just at a hairline edge.
-  float edge = 1.0 - smoothstep(-uRadius * 2.0, 0.0, sdf);
+  float edge = smoothstep(-max(uRadius * 2.0, 1.0), 0.0, sdf);
   float e = 1.25;
   float gx = roundedRectSdf(centered + vec2(e, 0.0), uSize * 0.5, uRadius) -
              roundedRectSdf(centered - vec2(e, 0.0), uSize * 0.5, uRadius);
