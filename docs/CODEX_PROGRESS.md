@@ -1,6 +1,6 @@
 # Codex 开发进度
 
-更新时间：2026-11-05。当前任务：**五阶段视觉重构；阶段一/二保留设备与视觉验收阻断，本轮修复阶段三快速切换导致 Dock 与页面不一致。** 用户允许设备/KVM/网络受限时推进独立任务，最终设备与视觉验收不可豁免。每轮完成有限模块、测试提交推送、记录后主动停止，不读取或猜测额度。
+更新时间：2026-11-05。当前任务：**五阶段视觉重构；阶段一/二保留设备与视觉验收阻断，本轮修复阶段三切换动画模式后的页面与 Dock 不一致。** 用户允许设备/KVM/网络受限时推进独立任务，最终设备与视觉验收不可豁免。每轮完成有限模块、测试提交推送、记录后主动停止，不读取或猜测额度。
 
 ## 五阶段状态与本轮起点
 
@@ -8,11 +8,20 @@
 | --- | --- | --- |
 | 1 启动图标 | 代码、Release 构建、DEX/JNI 和 APK 图标资源 PASS；整体未完成 | Android 启动器普通/主题图标与系统遮罩真实截图 |
 | 2 四模块与主题中心 UI | IN_PROGRESS：已有布局、表单/详情、编辑/删除及主题保存反馈回归；视觉待验收 | Android 实际视觉验收（阻断保留，不能用 Widget 测试替代） |
-| 3 Dock、手势与动画 | IN_PROGRESS：松手命中、滚动归属、回弹中断和快速切页 Widget 回归完成 | 动画模式切换、父级状态更新衔接及真实触摸、交互录屏 |
+| 3 Dock、手势与动画 | IN_PROGRESS：松手命中、滚动归属、回弹中断、快速切页和模式切换同步 Widget 回归完成 | 模式切换时页面局部状态、父级状态更新衔接及真实触摸、交互录屏 |
 | 4 Liquid Glass | NOT_STARTED | 真实渲染环境中的折射截图、位置变化录屏及回退验证 |
 | 5 性能、全局回归与 Beta | NOT_STARTED | 实测性能、Release/JNI、数据与真机体验；用户反馈前不得宣布正式完成 |
 
-## 本轮唯一模块：快速切页与 Dock 同步（代码/Widget 回归完成）
+## 本轮唯一模块：页面动画模式切换同步（代码/Widget 回归完成）
+
+- 基于 `codex/visual-stage3-page-dock-sync` 的 `2e0ddc42030c8c59843f19a7f1ffc82721dc5abe` 建立 `codex/visual-stage3-tab-mode-sync`。Fetch 分支及 PR head refs 后，main 仍为 `bac8a5883acac65852b35dc58c3c38f8890c842c`，beta-candidate 仍为 `d36dbd36e3d7c910efa37b1afa9c991007e4a56b`。无法从 Git refs 确定 PR 或 CI 状态，未重试已知 API 403。
+- 受控真实 `NavigationDock` 和 `XushiTabView` 基线 **1/1 FAIL**：滑动模式进入淡入模式后选第 4 页，再切回滑动模式的首帧，Dock 仍选第 4 页，PageView 却显示第 1 页（page 0，预期 3）。这是 Widget 模拟证据，未声称 Android 真机复现。
+- `lib/ui/tab_view.dart` 从淡入切回滑动时重新创建 PageController，并从当前 index 初始化；关闭旧 PageView 的 PageStorage 页码恢复，以免旧位置覆盖选中值。保留上轮快速切页重定向、Dock 手势、动画时长与曲线，不修改业务数据或存储。
+- `test/tab_mode_sync_test.dart` **4/4 PASS**：模式切换首帧页面与 Dock 一致、切换后仍能导航、重复切换并选择不同页面、滑动进行中切换、模式和选择同时改变。新测试与页面组件、Dock、主题中心和应用相关回归共 **59/59 PASS**；`flutter analyze --no-pub` **No issues found**。日志在忽略目录 `check_out/tab-mode-sync/`。代码提交 `f92b5e2f189eb66395961657bd4b426a52e38c12`；最终分支 SHA 与推送结果见任务报告。
+- `/dev/kvm` 不存在、ADB 已连接设备数为 0；没有执行 Android 模拟器/真机、视觉、触摸、性能或 Release 启动验收，均 **UNVERIFIED**。阶段一/二设备门槛、阶段四/五和番茄钟跨进程结算风险保留；不能交付最终 Beta。
+- 下一轮先核对远程及设备条件，只检查模式变更时 PageView 与 IndexedStack 替换是否丢失页面局部状态（如滚动位置和未提交输入）：先用真实组件和合成数据复现，再决定最小修复；本轮未验证也未宣称该问题已修复。父级选中后的 Dock 双 spring 是否产生可观察跳变仍未确认。拟议 PR 目标为 `codex/visual-stage3-page-dock-sync`，外部连接先确认是否已有 PR。本轮停止。
+
+## 前轮模块：快速切页与 Dock 同步（代码/Widget 回归完成）
 
 - 基于 `codex/visual-stage3-dock-interruption` 的 `50555f5ca76abec5f5b88a3e1e3124d8a9efd1b8` 建立 `codex/visual-stage3-page-dock-sync`。Fetch 分支及 PR head refs 后，main 为 `bac8a5883acac65852b35dc58c3c38f8890c842c`，beta-candidate 为 `d36dbd36e3d7c910efa37b1afa9c991007e4a56b`；PR/CI 结果仍无法从 Git refs 判断，未重试已知 API 403。
 - 用真实 `NavigationDock` 与 `XushiTabView` 的受控 Widget 复现：从第 1 页向第 4 页滑动，在当前位置小于半页时点回第 1 页，旧动画没有取消，Dock 选中第 1 页而页面最终停在第 4 页。基线 **1/1 FAIL**，最终 page 值为 3 而目标为 0。首次测试等待 40ms 已超出半页门槛，改为 15ms 并在第二次点击后立即 pump，才得到有效复现；未声称真机复现。
