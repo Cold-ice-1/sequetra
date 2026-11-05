@@ -32,8 +32,8 @@ class XushiTabView extends StatefulWidget {
 
 class _XushiTabViewState extends State<XushiTabView>
     with SingleTickerProviderStateMixin {
-  late final PageController _controller =
-      PageController(initialPage: widget.index);
+  late PageController _controller =
+      PageController(initialPage: widget.index, keepPage: false);
   late final AnimationController _fade = AnimationController(
     vsync: this,
     duration: MotionTokens.tabFade,
@@ -43,6 +43,14 @@ class _XushiTabViewState extends State<XushiTabView>
   @override
   void didUpdateWidget(XushiTabView oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.animation != XushiTabAnimation.slide &&
+        widget.animation == XushiTabAnimation.slide) {
+      // The previous PageView is detached in fade mode. Start the new one at
+      // the current selection rather than restoring its stale page position.
+      _controller.dispose();
+      _controller = PageController(initialPage: widget.index, keepPage: false);
+      return;
+    }
     if (widget.index == oldWidget.index) return;
     if (widget.animation == XushiTabAnimation.slide) {
       if (_controller.hasClients) {
