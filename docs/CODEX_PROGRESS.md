@@ -1,6 +1,6 @@
 # Codex 开发进度
 
-更新时间：2026-11-05。当前任务：**五阶段视觉重构；阶段一/二保留设备与视觉验收阻断，本轮修复阶段四液态玻璃滤镜参数无法实时更新。** 用户允许设备/KVM/网络受限时推进独立任务，最终设备与视觉验收不可豁免。每轮完成有限模块、测试提交推送、记录后主动停止，不读取或猜测额度。
+更新时间：2026-11-06。当前任务：**五阶段视觉重构；阶段一/二保留设备与视觉验收阻断，本轮验证阶段四镜片移动与背景采样。** 用户允许设备/KVM/网络受限时推进独立任务，最终设备与视觉验收不可豁免。每轮完成有限模块、测试提交推送、记录后主动停止，不读取或猜测额度。
 
 ## 五阶段状态与本轮起点
 
@@ -9,10 +9,18 @@
 | 1 启动图标 | 代码、Release 构建、DEX/JNI 和 APK 图标资源 PASS；整体未完成 | Android 启动器普通/主题图标与系统遮罩真实截图 |
 | 2 四模块与主题中心 UI | IN_PROGRESS：已有布局、表单/详情、编辑/删除及主题保存反馈回归；视觉待验收 | Android 实际视觉验收（阻断保留，不能用 Widget 测试替代） |
 | 3 Dock、手势与动画 | IN_PROGRESS：松手命中、滚动归属、回弹中断、快速切页、模式切换同步、局部状态、父级确认衔接和快速滑动回弹中心边界 Widget 回归完成 | 玻璃形状与按压缩放的边缘裁切、其他页面初始化影响及真实触摸与交互录屏 |
-| 4 Liquid Glass | IN_PROGRESS：边缘折射/高光、镜片等级及无头 Impeller 滤镜实时更新回归通过 | Android Impeller 背景采样、纹理折射截图/位置变化录屏、降级与性能验证 |
+| 4 Liquid Glass | IN_PROGRESS：边缘折射/高光、镜片等级、无头 Impeller 实时更新与移动采样回归通过 | Android Impeller 背景采样、纹理折射截图/位置变化录屏、降级与性能验证 |
 | 5 性能、全局回归与 Beta | NOT_STARTED | 实测性能、Release/JNI、数据与真机体验；用户反馈前不得宣布正式完成 |
 
-## 本轮唯一模块：液态玻璃滤镜参数实时更新（无头 Impeller 像素回归完成）
+## 本轮唯一模块：液态玻璃移动与背景采样（无头 Impeller 像素回归完成）
+
+- 基于 `codex/visual-glass-live-filter` 的 `d2dd7cfbc5543f315c773b408e2e0639c0bf87f0` 建立 `codex/visual-glass-moving-backdrop`。Fetch 分支及 PR head refs 后 main 为 `bac8a5883acac65852b35dc58c3c38f8890c842c`，beta-candidate 为 `d36dbd36e3d7c910efa37b1afa9c991007e4a56b`。Git refs 不能确定 PR 的状态或目标，已按用户要求准备 PR；没有绕过代理或反复请求 GitHub API。
+- `test/glass_filter_update_test.dart` 新增两项无头 Impeller 真实 BackdropFilter 像素回归：实际 LiquidGlassLens 在深、浅背景间移动，镜片中心红通道为 41→176，固定镜片后切换背景恢复为 41；表明所测场景读取当前背景位置。第二项在合成棋盘纹理的三个位置分别与相同材质的零折射对照，镜片区域 RGB 差值分别为 283887、25301、259602，区域外差值均为 0。它们属于真实测试器渲染，但背景为合成纹理，不是 Android 真机、界面截图或性能测量。本轮未发现需修改生产代码的问题。
+- 使用 `--enable-impeller` 的玻璃及 Dock 相关回归 **23/23 PASS**；默认后端相关回归 **99/99 PASS**（两组重叠，不相加）；静态检查 **No issues found**。新增两个测试所在文件在默认不支持 ImageFilter.shader 的后端共 **5 项显式跳过**，需用 `--enable-impeller` 运行，不能计为默认后端通过。证据保存在忽略目录 `check_out/glass-moving-backdrop/`。测试提交 `a6affbb7745312511b9405ed66f50de063811989`；文档提交及推送/PR 结果见本轮报告。
+- 没有 `/dev/kvm`、已连接 Android 设备或 `/dev/dri` render 节点。Android 真机/GLES/Vulkan 的采样坐标、动态视觉效果、触摸、性能与 Release 启动均 **UNVERIFIED**；阶段一/二设备验收、阶段三玻璃边缘裁切、阶段四/五、页面按需构建的其他初始化影响和番茄钟跨进程结算风险仍保留。不发布 Beta。
+- 下一轮先核对远程、已有 PR 和设备；优先用 Android Impeller 验证真实纹理背景、镜片连续移动和性能。环境仍受限时只推进一个有证据的玻璃小模块。拟议 PR 源 `codex/visual-glass-moving-backdrop`、目标 `codex/visual-glass-live-filter`，外部连接须先检查是否已有 PR。本轮停止。
+
+## 前轮模块：液态玻璃滤镜参数实时更新（无头 Impeller 像素回归完成）
 
 - 从 `codex/visual-glass-rim-compat` 的 `e280fc109653c84c057d22be91b23e0874bb8f73` 建立 `codex/visual-glass-live-filter`。Fetch 分支及 PR head refs 后 main 为 `bac8a5883acac65852b35dc58c3c38f8890c842c`，beta-candidate 为 `d36dbd36e3d7c910efa37b1afa9c991007e4a56b`；Git refs 不能确认 PR/CI，未重试已知 API 403。
 - Flutter 引擎 `ReusableFragmentShader::as_image_filter` 会复制 uniform 数据；原 `LiquidGlassSurface` 和 `LiquidGlassLens` 缓存同一 `ImageFilter.shader`，后续参数写入不会更新已生成的滤镜快照。发现 Flutter tester 可通过 `--enable-impeller` 支持真实 ImageFilter.shader；无头 Impeller 实际 BackdropFilter 像素基线 **0/2 PASS**：改变已挂载镜片高光位置或表面色调后，两次输出的 RGB 差值均为 0。此测试是合成背景和本机无头测试器，不是 Android 真机。
