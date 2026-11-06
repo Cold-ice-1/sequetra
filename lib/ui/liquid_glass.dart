@@ -1,6 +1,7 @@
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 
 import '../theme/theme_settings.dart';
@@ -152,8 +153,8 @@ class GlassProgram {
 ///
 /// Spatial uniforms are passed in physical pixels. ImageFilter.shader
 /// replaces the first vec2 with its input texture size, which can differ from
-/// the surface size. The caller still uses the shader's input-size fallback;
-/// the opt-in translation regression records the unresolved origin mapping.
+/// the surface size. Geometry is mapped at paint time into the current
+/// backdrop input space, including an enclosing image-filter subpass.
 class LiquidGlassSurface extends StatefulWidget {
   const LiquidGlassSurface({
     super.key,
@@ -277,12 +278,14 @@ class _LiquidGlassSurfaceState extends State<LiquidGlassSurface> {
                           ..setFloat(8, 0.35) // rim strength
                           ..setFloat(9, 0.5) // highlight center
                           ..setFloat(10, 0.6) // highlight strength
-                          // Geometry mapping is not wired to the widget yet.
-                          // Zero size preserves the existing input-size path.
                           ..setFloat(11, 0)
                           ..setFloat(12, 0)
                           ..setFloat(13, 0)
-                          ..setFloat(14, 0);
+                          ..setFloat(14, 0)
+                          ..setFloat(15, 1)
+                          ..setFloat(16, 0)
+                          ..setFloat(17, 0)
+                          ..setFloat(18, 1);
                         final filter = _tryShaderFilter();
                         if (filter == null) {
                           return BackdropFilter(
@@ -291,8 +294,9 @@ class _LiquidGlassSurfaceState extends State<LiquidGlassSurface> {
                                 ColoredBox(color: tint.withValues(alpha: 0.35)),
                           );
                         }
-                        return BackdropFilter(
-                          filter: filter,
+                        return _GlassGeometryFilter(
+                          shader: shader,
+                          devicePixelRatio: dpr,
                           child: const SizedBox.expand(),
                         );
                       })
@@ -442,7 +446,11 @@ class _LiquidGlassLensState extends State<LiquidGlassLens> {
                     ..setFloat(11, 0)
                     ..setFloat(12, 0)
                     ..setFloat(13, 0)
-                    ..setFloat(14, 0);
+                    ..setFloat(14, 0)
+                    ..setFloat(15, 1)
+                    ..setFloat(16, 0)
+                    ..setFloat(17, 0)
+                    ..setFloat(18, 1);
                   final filter = _tryFilter();
                   if (filter == null) {
                     return BackdropFilter(
@@ -452,8 +460,9 @@ class _LiquidGlassLensState extends State<LiquidGlassLens> {
                       ),
                     );
                   }
-                  return BackdropFilter(
-                    filter: filter,
+                  return _GlassGeometryFilter(
+                    shader: shader,
+                    devicePixelRatio: dpr,
                     child: const SizedBox.expand(),
                   );
                 })
@@ -466,5 +475,103 @@ class _LiquidGlassLensState extends State<LiquidGlassLens> {
         );
       },
     );
+  }
+}
+
+/// Builds a backdrop layer that resolves geometry during scene assembly.
+/// An image filter ancestor creates a new input coordinate space, so the
+/// nearest such render object is the transform target.
+class _GlassGeometryFilter extends SingleChildRenderObjectWidget {
+  const _GlassGeometryFilter(
+      {required this.shader,
+      required this.devicePixelRatio,
+      required super.child});
+  final ui.FragmentShader shader;
+  final double devicePixelRatio;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderGlassGeometryFilter(shader, devicePixelRatio);
+
+  @override
+  void updateRenderObject(
+      BuildContext context, _RenderGlassGeometryFilter renderObject) {
+    renderObject.update(shader, devicePixelRatio);
+  }
+}
+
+class _RenderGlassGeometryFilter extends RenderProxyBox {
+  _RenderGlassGeometryFilter(this._shader, this._devicePixelRatio);
+  ui.FragmentShader _shader;
+  double _devicePixelRatio;
+
+  void update(ui.FragmentShader shader, double devicePixelRatio) {
+    _shader = shader;
+    _devicePixelRatio = devicePixelRatio;
+    markNeedsPaint();
+  }
+
+  @override
+  bool get alwaysNeedsCompositing => child != null;
+
+  @override
+  _GlassBackdropLayer? get layer => super.layer as _GlassBackdropLayer?;
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    if (child == null) {
+      layer = null;
+      return;
+    }
+    layer ??= _GlassBackdropLayer(_currentFilter);
+    context.pushLayer(layer!, super.paint, offset);
+  }
+
+  ui.ImageFilter _currentFilter() {
+    RenderObject? subpass;
+    var ancestor = parent;
+    while (ancestor != null) {
+      // Flutter does not expose a public way to identify an image-filter
+      // subpass; the layer is assigned before its descendants are painted.
+      // ignore: invalid_use_of_protected_member
+      if (ancestor.layer is ImageFilterLayer) {
+        subpass = ancestor;
+        break;
+      }
+      ancestor = ancestor.parent;
+    }
+    final transform = getTransformTo(subpass).storage;
+    final dpr = _devicePixelRatio;
+    _shader
+      ..setFloat(11, transform[12] * dpr)
+      ..setFloat(12, transform[13] * dpr)
+      ..setFloat(13, size.width * dpr)
+      ..setFloat(14, size.height * dpr)
+      ..setFloat(15, transform[0])
+      ..setFloat(16, transform[4])
+      ..setFloat(17, transform[1])
+      ..setFloat(18, transform[5]);
+    return ui.ImageFilter.shader(_shader);
+  }
+}
+
+/// A retained ancestor can move this filter without repainting it. Resolve
+/// the geometry while assembling each scene, so the shader snapshot always
+/// uses the current transform, including on the first moved frame.
+class _GlassBackdropLayer extends ContainerLayer {
+  _GlassBackdropLayer(this.currentFilter);
+  final ui.ImageFilter Function() currentFilter;
+
+  @override
+  bool get alwaysNeedsAddToScene => true;
+
+  @override
+  void addToScene(ui.SceneBuilder builder) {
+    engineLayer = builder.pushBackdropFilter(
+      currentFilter(),
+      oldLayer: engineLayer as ui.BackdropFilterEngineLayer?,
+    );
+    addChildrenToScene(builder);
+    builder.pop();
   }
 }

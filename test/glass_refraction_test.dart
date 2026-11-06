@@ -30,7 +30,8 @@ Future<Uint8List> _render(ui.FragmentProgram program, ui.Image source,
     required double radius,
     double rim = 0,
     ui.Offset shapeOrigin = ui.Offset.zero,
-    ui.Size? shapeSize}) async {
+    ui.Size? shapeSize,
+    List<double> transform = const [1, 0, 0, 1]}) async {
   final width = source.width;
   final height = source.height;
   final shader = program.fragmentShader()
@@ -49,6 +50,10 @@ Future<Uint8List> _render(ui.FragmentProgram program, ui.Image source,
     ..setFloat(12, shapeSize == null ? 0 : shapeOrigin.dy)
     ..setFloat(13, shapeSize?.width ?? 0)
     ..setFloat(14, shapeSize?.height ?? 0)
+    ..setFloat(15, transform[0])
+    ..setFloat(16, transform[1])
+    ..setFloat(17, transform[2])
+    ..setFloat(18, transform[3])
     ..setImageSampler(0, source);
   final recorder = ui.PictureRecorder();
   final canvas = ui.Canvas(recorder);
@@ -153,6 +158,38 @@ void main() {
       });
     });
   }
+
+  testWidgets(
+      'rotated geometry refracts like its equivalent axis-aligned shape',
+      (tester) async {
+    await tester.runAsync(() async {
+      final program =
+          await ui.FragmentProgram.fromAsset('shaders/liquid_glass.frag');
+      final source = await _texture(160, 120, horizontal: true);
+      final rotated = await _render(program, source,
+          refraction: 20,
+          radius: 16,
+          shapeOrigin: const ui.Offset(120, 20),
+          shapeSize: const ui.Size(80, 64),
+          transform: const [0, -1, 1, 0]);
+      final axisAligned = await _render(program, source,
+          refraction: 20,
+          radius: 16,
+          shapeOrigin: const ui.Offset(56, 20),
+          shapeSize: const ui.Size(64, 80));
+      var difference = 0;
+      for (var y = 20; y < 100; y++) {
+        for (var x = 56; x < 120; x++) {
+          for (var c = 0; c < 3; c++) {
+            final index = (y * 160 + x) * 4 + c;
+            difference += (rotated[index] - axisAligned[index]).abs();
+          }
+        }
+      }
+      expect(difference / (64 * 80 * 3), lessThan(1));
+      source.dispose();
+    });
+  });
 
   testWidgets('rim light stays near both contours', (tester) async {
     await tester.runAsync(() async {

@@ -41,17 +41,19 @@ Future<Uint8List> _capture(WidgetTester tester, Key key, int scale) async {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   final noImpeller = !ui.ImageFilter.isShaderFilterSupported;
-  const verifyKnownIssue = bool.fromEnvironment('VERIFY_GLASS_TRANSLATION');
-  for (final (scale, filtered, explicit) in [
-    (1, false, true),
-    (2, false, true),
-    (1, true, true),
-    (1, false, false),
-    (2, false, false),
-    (1, true, false),
+  for (final (scale, filtered, explicit, retained, affine) in [
+    (1, false, true, false, false),
+    (2, false, true, false, false),
+    (1, true, true, false, false),
+    (1, false, false, false, false),
+    (2, false, false, false, false),
+    (1, true, false, false, false),
+    (1, false, false, true, false),
+    (1, false, false, true, true),
+    (2, true, false, true, true),
   ]) {
     testWidgets(
-        '${explicit ? 'explicit input geometry' : 'known issue'}: window translation at ${scale}x, filtered=$filtered',
+        '${explicit ? 'explicit input geometry' : 'actual lens'}: window translation at ${scale}x, filtered=$filtered, retained=$retained, affine=$affine',
         (tester) async {
       tester.view.devicePixelRatio = scale.toDouble();
       tester.view.physicalSize = Size(500.0 * scale, 300.0 * scale);
@@ -76,7 +78,16 @@ void main() {
           const Positioned.fill(child: CustomPaint(painter: _Checker())),
           ValueListenableBuilder<double>(
             valueListenable: left,
-            builder: (context, x, _) {
+            child: retained
+                ? LiquidGlassLens(
+                    level: XushiGlassLevel.ultra,
+                    borderRadius: BorderRadius.circular(24),
+                    tint: Colors.blueGrey,
+                    highlightX: .5,
+                    highlightStrength: .6,
+                  )
+                : null,
+            builder: (context, x, retainedChild) {
               Widget glass;
               if (explicit) {
                 final current = shader!;
@@ -96,7 +107,11 @@ void main() {
                   ..setFloat(11, (filtered ? x : 90 + x) * d)
                   ..setFloat(12, (filtered ? 38 : 118) * d)
                   ..setFloat(13, 80 * d)
-                  ..setFloat(14, 64 * d);
+                  ..setFloat(14, 64 * d)
+                  ..setFloat(15, 1)
+                  ..setFloat(16, 0)
+                  ..setFloat(17, 0)
+                  ..setFloat(18, 1);
                 glass = ClipRRect(
                   borderRadius: BorderRadius.circular(24),
                   child: BackdropFilter(
@@ -105,16 +120,33 @@ void main() {
                   ),
                 );
               } else {
-                glass = LiquidGlassLens(
-                  level: XushiGlassLevel.ultra,
-                  borderRadius: BorderRadius.circular(24),
-                  tint: Colors.blueGrey,
-                  highlightX: .5,
-                  highlightStrength: .6,
-                );
+                glass = retainedChild ??
+                    LiquidGlassLens(
+                      level: XushiGlassLevel.ultra,
+                      borderRadius: BorderRadius.circular(24),
+                      tint: Colors.blueGrey,
+                      highlightX: .5,
+                      highlightStrength: .6,
+                    );
               }
               return Positioned(
-                  left: x, top: 38, width: 80, height: 64, child: glass);
+                left: retained ? 0 : x,
+                top: 38,
+                width: 80,
+                height: 64,
+                child: retained
+                    ? Transform.translate(
+                        offset: Offset(x, 0),
+                        child: Transform.rotate(
+                          angle: affine ? .15 : 0,
+                          child: Transform.scale(
+                            scaleX: affine ? 1.1 : 1,
+                            scaleY: affine ? .9 : 1,
+                            child: RepaintBoundary(child: glass),
+                          ),
+                        ))
+                    : glass,
+              );
             },
           ),
         ]),
@@ -188,6 +220,6 @@ void main() {
           reason:
               'The same local background should look the same through a translated lens.');
       expect(tester.takeException(), isNull);
-    }, skip: noImpeller || (!explicit && !verifyKnownIssue));
+    }, skip: noImpeller);
   }
 }

@@ -18,6 +18,7 @@
 //   uHighlightStrength
 //   uShapeOrigin shape top-left within the input texture (physical px)
 //   uShapeSize   shape size (physical px); zero retains legacy input sizing
+//   uShapeTransform local-to-input affine linear transform (row-major)
 #include <flutter/runtime_effect.glsl>
 
 // ImageFilter.shader overwrites the first vec2 with its input texture size.
@@ -31,6 +32,7 @@ uniform float uHighlightX;
 uniform float uHighlightStrength;
 uniform vec2 uShapeOrigin;
 uniform vec2 uShapeSize;
+uniform vec4 uShapeTransform; // row-major local-to-input linear transform
 uniform sampler2D uInput; // backdrop (bound by the engine for ImageFilter)
 
 out vec4 fragColor;
@@ -44,7 +46,14 @@ void main() {
   vec2 fragCoord = FlutterFragCoord();
   bool hasShape = uShapeSize.x > 0.0 && uShapeSize.y > 0.0;
   vec2 shapeSize = hasShape ? uShapeSize : uSize;
-  vec2 shapeCoord = fragCoord - (hasShape ? uShapeOrigin : vec2(0.0));
+  vec2 rel = fragCoord - (hasShape ? uShapeOrigin : vec2(0.0));
+  float a = uShapeTransform.x, b = uShapeTransform.y;
+  float c = uShapeTransform.z, d = uShapeTransform.w;
+  float determinant = a * d - b * c;
+  bool transformed = hasShape && abs(determinant) > 0.000001;
+  vec2 shapeCoord = transformed
+      ? vec2(d * rel.x - b * rel.y, -c * rel.x + a * rel.y) / determinant
+      : rel;
   vec2 centered = shapeCoord - shapeSize * 0.5;
   float sdf = roundedRectSdf(centered, shapeSize * 0.5, uRadius);
 
@@ -63,6 +72,8 @@ void main() {
   // Refraction gathers samples toward the interior (magnifying feel)
   // and peaks inside the edge band.
   vec2 offset = -grad * edge * uRefraction;
+  if (transformed) offset = vec2(a * offset.x + b * offset.y,
+                                 c * offset.x + d * offset.y);
   float split = edge * 2.2;
   vec2 uv = fragCoord / uSize;
   vec3 color;

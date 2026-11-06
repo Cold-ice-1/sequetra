@@ -136,7 +136,11 @@ void main() {
                       ..setFloat(11, x)
                       ..setFloat(12, 38)
                       ..setFloat(13, 80)
-                      ..setFloat(14, 64);
+                      ..setFloat(14, 64)
+                      ..setFloat(15, 1)
+                      ..setFloat(16, 0)
+                      ..setFloat(17, 0)
+                      ..setFloat(18, 1);
                     return Positioned(
                       left: x,
                       top: 38,
@@ -181,7 +185,7 @@ void main() {
     expect(tester.takeException(), isNull);
   }, skip: skip);
 
-  testWidgets('known issue: repeating texture remains consistent when moved',
+  testWidgets('repeating texture remains consistent when moved',
       (tester) async {
     _viewport(tester);
     const key = ValueKey('translation-capture');
@@ -262,10 +266,7 @@ void main() {
     expect(errors.reduce((a, b) => a > b ? a : b), lessThan(1),
         reason: 'Identical local backgrounds should render the same lens.');
     expect(tester.takeException(), isNull);
-  },
-      // Run explicitly with --enable-impeller and
-      // --dart-define=VERIFY_GLASS_TRANSLATION=true until the issue is fixed.
-      skip: skip || !const bool.fromEnvironment('VERIFY_GLASS_TRANSLATION'));
+  }, skip: skip);
 
   testWidgets('moving lens and backdrop sample their current positions',
       (tester) async {
@@ -416,7 +417,11 @@ void main() {
       ..setFloat(11, 0)
       ..setFloat(12, 0)
       ..setFloat(13, 0)
-      ..setFloat(14, 0);
+      ..setFloat(14, 0)
+      ..setFloat(15, 1)
+      ..setFloat(16, 0)
+      ..setFloat(17, 0)
+      ..setFloat(18, 1);
     for (final x in [20.0, 110.0, 220.0]) {
       left.value = x;
       refraction.value = true;
@@ -569,7 +574,11 @@ void main() {
       ..setFloat(11, 0)
       ..setFloat(12, 0)
       ..setFloat(13, 0)
-      ..setFloat(14, 0);
+      ..setFloat(14, 0)
+      ..setFloat(15, 1)
+      ..setFloat(16, 0)
+      ..setFloat(17, 0)
+      ..setFloat(18, 1);
     await tester.pumpWidget(_fixture(
       key,
       ClipRRect(
