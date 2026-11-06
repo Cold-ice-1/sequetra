@@ -1,6 +1,6 @@
 # Codex 开发进度
 
-更新时间：2026-11-06。当前任务：**五阶段视觉重构；阶段一/二保留设备与视觉验收阻断，本轮为阶段四镜片坐标映射完成 Shader 接口及受控像素验证。** 用户允许设备/KVM/网络受限时推进独立任务，最终设备与视觉验收不可豁免。每轮完成有限模块、测试提交推送、记录后主动停止，不读取或猜测额度。
+更新时间：2026-11-06。当前任务：**五阶段视觉重构；阶段一/二保留设备与视觉验收阻断，本轮核实阶段四滤镜窗口与离屏层的坐标原点。** 用户允许设备/KVM/网络受限时推进独立任务，最终设备与视觉验收不可豁免。每轮完成有限模块、测试提交推送、记录后主动停止，不读取或猜测额度。
 
 ## 五阶段状态与本轮起点
 
@@ -9,10 +9,20 @@
 | 1 启动图标 | 代码、Release 构建、DEX/JNI 和 APK 图标资源 PASS；整体未完成 | Android 启动器普通/主题图标与系统遮罩真实截图 |
 | 2 四模块与主题中心 UI | IN_PROGRESS：已有布局、表单/详情、编辑/删除及主题保存反馈回归；视觉待验收 | Android 实际视觉验收（阻断保留，不能用 Widget 测试替代） |
 | 3 Dock、手势与动画 | IN_PROGRESS：松手命中、滚动归属、回弹中断、快速切页、模式切换同步、局部状态、父级确认衔接和快速滑动回弹中心边界 Widget 回归完成 | 玻璃形状与按压缩放的边缘裁切、其他页面初始化影响及真实触摸与交互录屏 |
-| 4 Liquid Glass | IN_PROGRESS：边缘折射/高光、镜片等级及实时更新回归通过；显式形状坐标的 Shader 接口已验证；实际镜片移动坐标错误仍未修复 | Android Impeller 背景采样、纹理折射截图/位置变化录屏、降级与性能验证 |
+| 4 Liquid Glass | IN_PROGRESS：边缘折射/高光、镜片等级及实时更新回归通过；窗口/离屏输入坐标对照已验证；实际镜片移动坐标错误仍未修复 | Android Impeller 背景采样、纹理折射截图/位置变化录屏、降级与性能验证 |
 | 5 性能、全局回归与 Beta | NOT_STARTED | 实测性能、Release/JNI、数据与真机体验；用户反馈前不得宣布正式完成 |
 
-## 本轮唯一模块：液态玻璃显式形状坐标基础（Shader 接口完成，实际缺陷未修复）
+## 本轮唯一模块：液态玻璃窗口与离屏输入坐标（受控验证完成，实际缺陷未修复）
+
+- 基于 `codex/visual-glass-coordinate-map` 的 `2b3227f52b422d044beb74e81db454c380b0b2ba` 建立 `codex/visual-glass-source-origin`。Fetch 分支及 PR head refs 后 main 为 `bac8a5883acac65852b35dc58c3c38f8890c842c`、beta-candidate 为 `d36dbd36e3d7c910efa37b1afa9c991007e4a56b`；Git refs 不证明 PR/CI，未重试已知 Forbidden API。
+- 无头 Impeller 坐标探针分别捕获完整 500×300 测试窗口和其内 320×140 的 `ImageFiltered` 离屏层：窗口输入约 500px 宽、镜片中心 x 约 150/246/342；离屏输入约 320px 宽、中心 x 约 60/156/252。两者位于不同原点。探针只改临时 Shader 编码并恢复原文件，没有修改或交付模拟截图。
+- 新增 `test/glass_coordinate_context_test.dart`：使用合成棋盘纹理和真实无头 Impeller BackdropFilter，覆盖 1×/2× 完整窗口及 1× 离屏滤镜层，先核对背景重复块一致。**受控显式原点/尺寸 3/3 PASS**，最大平均 RGB 差约 0.067；实际 `LiquidGlassLens` 对应的 **3/3 仍 FAIL**，最大平均 RGB 差分别约 2.19、2.20、21.92。前者由测试提供已知几何，不代表应用已接入或真实设备已通过。
+- 实际镜片问题测试默认 **3 项跳过**，可用 `flutter test --no-pub --enable-impeller --dart-define=VERIFY_GLASS_TRANSLATION=true test/glass_coordinate_context_test.dart` 显式复现（受控 3 PASS / 实际 3 FAIL）。上轮裁剪捕获回归仍保留且未修复；本轮未修改生产渲染代码。
+- 常规后端相关回归 **102 PASS / 13 SKIP**（后端不支持或已知问题）；无头 Impeller 相关回归 **30 PASS / 4 SKIP**（均为已知问题）；`flutter analyze --no-pub` **No issues found**。跳过与显式失败未计为通过，两组回归有重叠。证据在忽略目录 `check_out/glass-source-origin/`；测试提交 `de0a80314327d7485965b955f71c81d59fe8f8b9`，最终进度提交及推送见任务报告。
+- `/dev/kvm` 不存在、ADB 已连接设备数为 0、无 `/dev/dri` render 节点。Android 真机的动态折射、坐标、视觉、触摸、性能及 Release 启动仍 **UNVERIFIED**；阶段一/二设备验收、阶段三玻璃边缘裁切、阶段四/五、其他页面初始化影响和番茄钟跨进程结算风险保留，不交付最终 Beta。
+- 下一轮应基于已验证的显式 Shader 坐标，实际接入可随布局/动画更新的镜片与表面坐标：区分窗口和 ImageFiltered 等离屏层原点，处理 DPR 与缩放/旋转，不把测试中的常量当作生产坐标；让实际镜片已知回归通过后再移除跳过。拟议 PR 目标 `codex/visual-glass-coordinate-map`，外部连接先确认是否已有 PR。本轮停止。
+
+## 前轮模块：液态玻璃显式形状坐标基础（Shader 接口完成，实际缺陷未修复）
 
 - 从 `codex/visual-glass-translation` 的 `eabf8f2676e06bd4bba078c06bdb8533e3dd5842` 建立 `codex/visual-glass-coordinate-map`。Fetch 分支及 PR head refs 后 main 为 `bac8a5883acac65852b35dc58c3c38f8890c842c`、beta-candidate 为 `d36dbd36e3d7c910efa37b1afa9c991007e4a56b`；另发现维护分支 `maintenance/actions-storage-cleanup`，本轮未修改。先前 GitHub CLI 请求返回 Forbidden，本轮未重复 API；Git refs 不能确认 PR/CI。
 - 本轮先实验将轻微 blur 与 Shader 组合以缩小滤镜输入；无头 Impeller 位置误差仍约 20.47/23.41 色阶，实验未采用。`ImageFilter.shader` 的输入尺寸、离屏层原点与镜片布局/变换属于不同空间，直接使用屏幕坐标或引入额外模糊均不足以安全解决当前问题。
