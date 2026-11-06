@@ -1,6 +1,6 @@
 # Codex 开发进度
 
-更新时间：2026-11-06。当前任务：**五阶段视觉重构；阶段一/二保留设备与视觉验收阻断，本轮验证阶段四镜片移动与背景采样。** 用户允许设备/KVM/网络受限时推进独立任务，最终设备与视觉验收不可豁免。每轮完成有限模块、测试提交推送、记录后主动停止，不读取或猜测额度。
+更新时间：2026-11-06。当前任务：**五阶段视觉重构；阶段一/二保留设备与视觉验收阻断，本轮定位阶段四镜片移动时的纹理空间坐标问题。** 用户允许设备/KVM/网络受限时推进独立任务，最终设备与视觉验收不可豁免。每轮完成有限模块、测试提交推送、记录后主动停止，不读取或猜测额度。
 
 ## 五阶段状态与本轮起点
 
@@ -9,10 +9,20 @@
 | 1 启动图标 | 代码、Release 构建、DEX/JNI 和 APK 图标资源 PASS；整体未完成 | Android 启动器普通/主题图标与系统遮罩真实截图 |
 | 2 四模块与主题中心 UI | IN_PROGRESS：已有布局、表单/详情、编辑/删除及主题保存反馈回归；视觉待验收 | Android 实际视觉验收（阻断保留，不能用 Widget 测试替代） |
 | 3 Dock、手势与动画 | IN_PROGRESS：松手命中、滚动归属、回弹中断、快速切页、模式切换同步、局部状态、父级确认衔接和快速滑动回弹中心边界 Widget 回归完成 | 玻璃形状与按压缩放的边缘裁切、其他页面初始化影响及真实触摸与交互录屏 |
-| 4 Liquid Glass | IN_PROGRESS：边缘折射/高光、镜片等级、无头 Impeller 实时更新与移动采样回归通过 | Android Impeller 背景采样、纹理折射截图/位置变化录屏、降级与性能验证 |
+| 4 Liquid Glass | IN_PROGRESS：边缘折射/高光、镜片等级及实时更新回归通过；移动时坐标错误已复现、未修复 | Android Impeller 背景采样、纹理折射截图/位置变化录屏、降级与性能验证 |
 | 5 性能、全局回归与 Beta | NOT_STARTED | 实测性能、Release/JNI、数据与真机体验；用户反馈前不得宣布正式完成 |
 
-## 本轮唯一模块：液态玻璃移动与背景采样（无头 Impeller 像素回归完成）
+## 本轮唯一模块：液态玻璃移动坐标缺陷定位（未修复）
+
+- 从 `codex/visual-glass-moving-backdrop` 的 `9190f9a9253b48719a7e5056693e0f2a143b6ce4` 建立 `codex/visual-glass-translation`。Fetch 分支和 PR head refs 后 main 为 `bac8a5883acac65852b35dc58c3c38f8890c842c`、beta-candidate 为 `d36dbd36e3d7c910efa37b1afa9c991007e4a56b`。上轮 GitHub CLI 查询 PR 返回 Forbidden，本轮未重复 API 请求；PR/CI 仍不可由 Git refs 确认。
+- 在无头 Impeller 的真实 BackdropFilter 上，以周期 24px 的合成棋盘纹理为背景，将同一已挂载镜片从 x=20 分别移到 x=116、212，局部底纹理论相同；先验证镜片外重复背景逐像素一致。实际镜片区域平均 RGB 差分别为 **20.47、23.41 色阶**，预期均小于 1，说明所测移动场景下效果随位置错误变化。该问题未修复，不能宣布液态玻璃动态验收通过。
+- 用临时 Shader 坐标探针在同一无头测试中确认：镜片为 80×64，但 `ImageFilter.shader` 覆写的首个 vec2 是约 320px 宽的背景输入纹理；`FlutterFragCoord` 位于该捕获纹理空间，镜片中心随移动约为 x=60、156、252。当前 Shader 把输入纹理尺寸当镜片尺寸计算 SDF，导致形状与高光/折射中心随捕获层和位置偏移。临时探针恢复原 Shader 后运行正式回归，未把合成图片当成实际界面截图。
+- `test/glass_filter_update_test.dart` 保存可复现的预期行为测试，默认明确跳过；可在已激活的 Flutter 环境运行 `flutter test --no-pub --enable-impeller --dart-define=VERIFY_GLASS_TRANSLATION=true test/glass_filter_update_test.dart --plain-name 'known issue: repeating texture remains consistent when moved'`，当前应 **FAIL**。修正 `lib/ui/liquid_glass.dart` 和 Shader 中错误的尺寸注释；没有改变生产渲染行为。测试提交 `e520e48d807915cff9ec7751e7737911036df52d`。
+- 相关默认后端回归 **99 PASS / 6 SKIP**（其中 5 项需要 Impeller，1 项为已知未修复问题）；无头 Impeller 相关回归 **23 PASS / 1 SKIP**（已知问题）；`flutter analyze --no-pub` **No issues found**。显式开启的缺陷回归 **1 FAIL**，未计为通过。日志和临时探针位于忽略目录 `check_out/glass-translation/`。
+- 没有 `/dev/kvm`、已连接 Android 设备或 `/dev/dri` render 节点。无头 Impeller 捕获证明上述测试场景存在位置依赖，不证明 Android 所有后端的同样表现；真机动态折射、视觉、性能和 Release 启动仍 **UNVERIFIED**。阶段一/二设备验收、阶段三玻璃边缘裁切、阶段四/五、页面按需构建初始化影响及番茄钟跨进程结算风险保留，不交付最终 Beta。
+- 下一轮从本分支继续，先核对远程和设备。针对上述问题设计显式镜片尺寸与输入纹理原点/变换映射，先覆盖移动、不同位置、DPR、离屏层与变换；不能直接把 screen global 当作任意捕获纹理坐标。完成修复后移除已知问题跳过并让回归真正通过。拟议 PR 目标 `codex/visual-glass-moving-backdrop`，外部连接先确认是否已有 PR。本轮停止。
+
+## 前轮模块：液态玻璃移动与背景采样（无头 Impeller 像素回归完成）
 
 - 基于 `codex/visual-glass-live-filter` 的 `d2dd7cfbc5543f315c773b408e2e0639c0bf87f0` 建立 `codex/visual-glass-moving-backdrop`。Fetch 分支及 PR head refs 后 main 为 `bac8a5883acac65852b35dc58c3c38f8890c842c`，beta-candidate 为 `d36dbd36e3d7c910efa37b1afa9c991007e4a56b`。Git refs 不能确定 PR 的状态或目标，已按用户要求准备 PR；没有绕过代理或反复请求 GitHub API。
 - `test/glass_filter_update_test.dart` 新增两项无头 Impeller 真实 BackdropFilter 像素回归：实际 LiquidGlassLens 在深、浅背景间移动，镜片中心红通道为 41→176，固定镜片后切换背景恢复为 41；表明所测场景读取当前背景位置。第二项在合成棋盘纹理的三个位置分别与相同材质的零折射对照，镜片区域 RGB 差值分别为 283887、25301、259602，区域外差值均为 0。它们属于真实测试器渲染，但背景为合成纹理，不是 Android 真机、界面截图或性能测量。本轮未发现需修改生产代码的问题。
