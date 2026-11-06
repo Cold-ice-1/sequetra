@@ -78,6 +78,7 @@ void main() {
 
           final gesture = await tester.startGesture(Offset(
               dock.left + (right ? width / 8 : width * 7 / 8), dock.center.dy));
+          await tester.pump();
           await tester.pump(const Duration(milliseconds: 120));
           check('pressed at edge');
           expect(tester.getRect(find.byType(LiquidGlassLens)).center.dx,
@@ -118,6 +119,7 @@ void main() {
     ));
     final dock = tester.getRect(find.byType(NavigationDock));
     final gesture = await tester.startGesture(dock.center);
+    await tester.pump();
     await tester.pump(const Duration(milliseconds: 200));
     final lens = tester.getRect(find.byType(LiquidGlassLens));
     expect(lens.left, greaterThanOrEqualTo(dock.left - .01));

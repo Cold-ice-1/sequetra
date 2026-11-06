@@ -347,23 +347,30 @@ class _NavigationDockState extends State<NavigationDock>
                     .toDouble();
                 final lensRect = baseLensRect
                     .shift(Offset(centerX - baseLensRect.center.dx, 0));
+                // The refracted glyph layer must cover the transformed lens,
+                // including its pressed and spring-stretched edges.
+                final sourceRect = Rect.fromCenter(
+                  center: lensRect.center,
+                  width: lensRect.width * (scaleX > 1 ? scaleX : 1),
+                  height: lensRect.height * (scaleY > 1 ? scaleY : 1),
+                );
                 return Stack(
                   children: [
                     // Refraction source: the segment of the glyph row
-                    // that sits under the lens, clipped to the lens rect.
+                    // that sits under the lens, clipped to its scaled extent.
                     // The lens's backdrop filter samples this (plus the
                     // dock surface), so the glyphs visibly bend as the
                     // lens travels — the perceptible part of the effect.
                     if (widget.glassLevel != XushiGlassLevel.none)
                       Positioned.fromRect(
-                        rect: lensRect,
+                        rect: sourceRect,
                         child: ClipRect(
                           child: OverflowBox(
                             alignment: Alignment.topLeft,
                             maxWidth: g.width,
                             maxHeight: widget.height,
                             child: Transform.translate(
-                              offset: Offset(-lensRect.left, -lensRect.top),
+                              offset: Offset(-sourceRect.left, -sourceRect.top),
                               child: SizedBox(
                                 width: g.width,
                                 height: widget.height,
