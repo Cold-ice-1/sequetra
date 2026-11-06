@@ -74,6 +74,7 @@ jobs:
           name: sequetra-debug-apk
           path: build/app/outputs/flutter-apk/*.apk
           if-no-files-found: error
+          retention-days: 3
 
   tour:
     name: Emulator tour and screenshots
@@ -158,3 +159,4 @@ jobs:
             tour_out/*.png
             tour_out/drive.log
           if-no-files-found: warn
+          retention-days: 3
