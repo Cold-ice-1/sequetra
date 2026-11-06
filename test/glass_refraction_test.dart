@@ -28,7 +28,9 @@ Future<ui.Image> _texture(int width, int height,
 Future<Uint8List> _render(ui.FragmentProgram program, ui.Image source,
     {required double refraction,
     required double radius,
-    double rim = 0}) async {
+    double rim = 0,
+    ui.Offset shapeOrigin = ui.Offset.zero,
+    ui.Size? shapeSize}) async {
   final width = source.width;
   final height = source.height;
   final shader = program.fragmentShader()
@@ -43,6 +45,10 @@ Future<Uint8List> _render(ui.FragmentProgram program, ui.Image source,
     ..setFloat(8, rim)
     ..setFloat(9, .5)
     ..setFloat(10, 0)
+    ..setFloat(11, shapeSize == null ? 0 : shapeOrigin.dx)
+    ..setFloat(12, shapeSize == null ? 0 : shapeOrigin.dy)
+    ..setFloat(13, shapeSize?.width ?? 0)
+    ..setFloat(14, shapeSize?.height ?? 0)
     ..setImageSampler(0, source);
   final recorder = ui.PictureRecorder();
   final canvas = ui.Canvas(recorder);
@@ -64,6 +70,90 @@ int _red(Uint8List pixels, int width, int x, int y) =>
     pixels[(y * width + x) * 4];
 
 void main() {
+  testWidgets('invalid shape size falls back to input-space geometry',
+      (tester) async {
+    await tester.runAsync(() async {
+      final program =
+          await ui.FragmentProgram.fromAsset('shaders/liquid_glass.frag');
+      final source = await _texture(128, 64, horizontal: false);
+      final legacy = await _render(program, source, refraction: 12, radius: 16);
+      final fallback = await _render(program, source,
+          refraction: 12,
+          radius: 16,
+          shapeOrigin: const ui.Offset(50, 20),
+          shapeSize: ui.Size.zero);
+      expect(fallback, orderedEquals(legacy));
+      source.dispose();
+    });
+  });
+
+  for (final scale in [1, 2]) {
+    testWidgets(
+        'explicit shape coordinates preserve translation at scale $scale',
+        (tester) async {
+      await tester.runAsync(() async {
+        final program =
+            await ui.FragmentProgram.fromAsset('shaders/liquid_glass.frag');
+        final width = 320 * scale;
+        final height = 140 * scale;
+        final recorder = ui.PictureRecorder();
+        final canvas = ui.Canvas(recorder);
+        final paint = ui.Paint();
+        for (var y = 0; y < height; y += 12 * scale) {
+          for (var x = 0; x < width; x += 12 * scale) {
+            final light = (x ~/ (12 * scale) + y ~/ (12 * scale)).isEven;
+            paint.color =
+                light ? const ui.Color(0xffd0d0d0) : const ui.Color(0xff303030);
+            canvas.drawRect(
+                ui.Rect.fromLTWH(
+                    x.toDouble(), y.toDouble(), 12.0 * scale, 12.0 * scale),
+                paint);
+          }
+        }
+        final picture = recorder.endRecording();
+        final source = await picture.toImage(width, height);
+        picture.dispose();
+        final size = ui.Size(80.0 * scale, 64.0 * scale);
+        Future<Uint8List> at(int x, int y, double refraction) => _render(
+              program,
+              source,
+              refraction: refraction * scale,
+              radius: 24.0 * scale,
+              shapeOrigin:
+                  ui.Offset(x * scale.toDouble(), y * scale.toDouble()),
+              shapeSize: size,
+            );
+        final first = await at(20, 38, 26);
+        final flat = await at(20, 38, 0);
+        var refractedDifference = 0;
+        for (var y = 0; y < 64 * scale; y++) {
+          for (var x = 0; x < 80 * scale; x++) {
+            final i = ((y + 38 * scale) * width + x + 20 * scale) * 4;
+            refractedDifference += (first[i] - flat[i]).abs();
+          }
+        }
+        expect(refractedDifference, greaterThan(1000));
+        for (final (x, yOrigin) in [(116, 62), (212, 14)]) {
+          final moved = await at(x, yOrigin, 26);
+          var difference = 0;
+          for (var y = 0; y < 64 * scale; y++) {
+            for (var px = 0; px < 80 * scale; px++) {
+              final a = ((y + 38 * scale) * width + px + 20 * scale) * 4;
+              final b = ((y + yOrigin * scale) * width + px + x * scale) * 4;
+              for (var c = 0; c < 3; c++) {
+                difference += (first[a + c] - moved[b + c]).abs();
+              }
+            }
+          }
+          final mean = difference / (80 * 64 * scale * scale * 3);
+          expect(mean, lessThan(1),
+              reason: 'Shape-local rendering must move with the texture.');
+        }
+        source.dispose();
+      });
+    });
+  }
+
   testWidgets('rim light stays near both contours', (tester) async {
     await tester.runAsync(() async {
       final program =

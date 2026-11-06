@@ -95,6 +95,92 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   final skip = !ui.ImageFilter.isShaderFilterSupported;
 
+  testWidgets('explicit geometry follows a translated BackdropFilter input',
+      (tester) async {
+    _viewport(tester);
+    const key = ValueKey('explicit-geometry-capture');
+    final left = ValueNotifier<double>(20);
+    final program = await tester.runAsync(
+        () => ui.FragmentProgram.fromAsset('shaders/liquid_glass.frag'));
+    final shader = program!.fragmentShader();
+    addTearDown(() async {
+      await tester.pumpWidget(const SizedBox.shrink());
+      shader.dispose();
+      left.dispose();
+    });
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: Center(
+          child: RepaintBoundary(
+            key: key,
+            child: SizedBox(
+              width: 320,
+              height: 140,
+              child: Stack(children: [
+                const Positioned.fill(child: CustomPaint(painter: _Checker())),
+                ValueListenableBuilder<double>(
+                  valueListenable: left,
+                  builder: (context, x, _) {
+                    shader
+                      ..setFloat(0, 320)
+                      ..setFloat(1, 140)
+                      ..setFloat(2, 24)
+                      ..setFloat(3, Colors.blueGrey.r)
+                      ..setFloat(4, Colors.blueGrey.g)
+                      ..setFloat(5, Colors.blueGrey.b)
+                      ..setFloat(6, .16)
+                      ..setFloat(7, 26)
+                      ..setFloat(8, .5)
+                      ..setFloat(9, .5)
+                      ..setFloat(10, .6)
+                      ..setFloat(11, x)
+                      ..setFloat(12, 38)
+                      ..setFloat(13, 80)
+                      ..setFloat(14, 64);
+                    return Positioned(
+                      left: x,
+                      top: 38,
+                      width: 80,
+                      height: 64,
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(24),
+                        child: BackdropFilter(
+                          filter: ui.ImageFilter.shader(shader),
+                          child: const SizedBox.expand(),
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ]),
+            ),
+          ),
+        ),
+      ),
+    ));
+    await tester.pump();
+    final first = await _capture(tester, key);
+    for (final x in [116, 212]) {
+      left.value = x.toDouble();
+      await tester.pump();
+      final moved = await _capture(tester, key);
+      var difference = 0;
+      for (var y = 0; y < 64; y++) {
+        for (var px = 0; px < 80; px++) {
+          final a = ((y + 38) * 320 + px + 20) * 4;
+          final b = ((y + 38) * 320 + px + x) * 4;
+          for (var c = 0; c < 3; c++) {
+            difference += (first[a + c] - moved[b + c]).abs();
+          }
+        }
+      }
+      final mean = difference / (80 * 64 * 3);
+      debugPrint('explicit input geometry x=$x: mean RGB error=$mean');
+      expect(mean, lessThan(1));
+    }
+    expect(tester.takeException(), isNull);
+  }, skip: skip);
+
   testWidgets('known issue: repeating texture remains consistent when moved',
       (tester) async {
     _viewport(tester);
@@ -326,7 +412,11 @@ void main() {
       ..setFloat(7, 0)
       ..setFloat(8, .5)
       ..setFloat(9, .5)
-      ..setFloat(10, .6);
+      ..setFloat(10, .6)
+      ..setFloat(11, 0)
+      ..setFloat(12, 0)
+      ..setFloat(13, 0)
+      ..setFloat(14, 0);
     for (final x in [20.0, 110.0, 220.0]) {
       left.value = x;
       refraction.value = true;
@@ -475,7 +565,11 @@ void main() {
       ..setFloat(7, 0)
       ..setFloat(8, .5)
       ..setFloat(9, .5)
-      ..setFloat(10, .6);
+      ..setFloat(10, .6)
+      ..setFloat(11, 0)
+      ..setFloat(12, 0)
+      ..setFloat(13, 0)
+      ..setFloat(14, 0);
     await tester.pumpWidget(_fixture(
       key,
       ClipRRect(

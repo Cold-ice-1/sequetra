@@ -152,8 +152,8 @@ class GlassProgram {
 ///
 /// Spatial uniforms are passed in physical pixels. ImageFilter.shader
 /// replaces the first vec2 with its input texture size, which can differ from
-/// the surface size; the current shader's shape calculation assumes equality.
-/// The opt-in translation regression records this unresolved limitation.
+/// the surface size. The caller still uses the shader's input-size fallback;
+/// the opt-in translation regression records the unresolved origin mapping.
 class LiquidGlassSurface extends StatefulWidget {
   const LiquidGlassSurface({
     super.key,
@@ -276,7 +276,13 @@ class _LiquidGlassSurfaceState extends State<LiquidGlassSurface> {
                           ..setFloat(7, 22 * dpr) // refraction, physical px
                           ..setFloat(8, 0.35) // rim strength
                           ..setFloat(9, 0.5) // highlight center
-                          ..setFloat(10, 0.6); // highlight strength
+                          ..setFloat(10, 0.6) // highlight strength
+                          // Geometry mapping is not wired to the widget yet.
+                          // Zero size preserves the existing input-size path.
+                          ..setFloat(11, 0)
+                          ..setFloat(12, 0)
+                          ..setFloat(13, 0)
+                          ..setFloat(14, 0);
                         final filter = _tryShaderFilter();
                         if (filter == null) {
                           return BackdropFilter(
@@ -432,7 +438,11 @@ class _LiquidGlassLensState extends State<LiquidGlassLens> {
                     ..setFloat(7, 26 * dpr)
                     ..setFloat(8, 0.5)
                     ..setFloat(9, widget.highlightX.clamp(0.0, 1.0))
-                    ..setFloat(10, widget.highlightStrength);
+                    ..setFloat(10, widget.highlightStrength)
+                    ..setFloat(11, 0)
+                    ..setFloat(12, 0)
+                    ..setFloat(13, 0)
+                    ..setFloat(14, 0);
                   final filter = _tryFilter();
                   if (filter == null) {
                     return BackdropFilter(
