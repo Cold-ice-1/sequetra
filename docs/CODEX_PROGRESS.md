@@ -1,6 +1,6 @@
 # Codex 开发进度
 
-更新时间：2026-11-06。当前任务：**五阶段视觉重构；阶段一/二保留设备与视觉验收阻断，本轮核实阶段四滤镜窗口与离屏层的坐标原点。** 用户允许设备/KVM/网络受限时推进独立任务，最终设备与视觉验收不可豁免。每轮完成有限模块、测试提交推送、记录后主动停止，不读取或猜测额度。
+更新时间：2026-11-06。当前任务：**五阶段视觉重构；阶段一/二保留设备与视觉验收阻断，本轮修复阶段四实际玻璃组件的移动坐标映射。** 用户允许设备/KVM/网络受限时推进独立任务，最终设备与视觉验收不可豁免。每轮完成有限模块、测试提交推送、记录后主动停止，不读取或猜测额度。
 
 ## 五阶段状态与本轮起点
 
@@ -9,10 +9,19 @@
 | 1 启动图标 | 代码、Release 构建、DEX/JNI 和 APK 图标资源 PASS；整体未完成 | Android 启动器普通/主题图标与系统遮罩真实截图 |
 | 2 四模块与主题中心 UI | IN_PROGRESS：已有布局、表单/详情、编辑/删除及主题保存反馈回归；视觉待验收 | Android 实际视觉验收（阻断保留，不能用 Widget 测试替代） |
 | 3 Dock、手势与动画 | IN_PROGRESS：松手命中、滚动归属、回弹中断、快速切页、模式切换同步、局部状态、父级确认衔接和快速滑动回弹中心边界 Widget 回归完成 | 玻璃形状与按压缩放的边缘裁切、其他页面初始化影响及真实触摸与交互录屏 |
-| 4 Liquid Glass | IN_PROGRESS：边缘折射/高光、镜片等级及实时更新回归通过；窗口/离屏输入坐标对照已验证；实际镜片移动坐标错误仍未修复 | Android Impeller 背景采样、纹理折射截图/位置变化录屏、降级与性能验证 |
+| 4 Liquid Glass | IN_PROGRESS：边缘折射/高光、镜片等级及实时更新回归通过；实际镜片和表面接入窗口/离屏输入坐标，移动与保留图层回归通过 | Android Impeller 背景采样、纹理折射截图/位置变化录屏、降级与性能验证 |
 | 5 性能、全局回归与 Beta | NOT_STARTED | 实测性能、Release/JNI、数据与真机体验；用户反馈前不得宣布正式完成 |
 
-## 本轮唯一模块：液态玻璃窗口与离屏输入坐标（受控验证完成，实际缺陷未修复）
+## 本轮唯一模块：液态玻璃实时坐标映射
+
+- 基于 `codex/visual-glass-source-origin` 的 `132cdb12d20f3e0319c99def57bc37abc8329681` 创建 `codex/visual-glass-runtime-geometry`。Fetch 后 main 为 `bac8a5883acac65852b35dc58c3c38f8890c842c`，beta-candidate 为 `d36dbd36e3d7c910efa37b1afa9c991007e4a56b`；Git refs 不能确认 PR/CI，未重复受限的 GitHub API 请求。
+- `lib/ui/liquid_glass.dart` 在场景组合时计算实际镜片及表面的位置、尺寸和到最近 ImageFilter 离屏层或窗口的变换，再更新滤镜快照；即使父组件移动时保留子图层，也能在移动帧更新。`shaders/liquid_glass.frag` 在采样时使用局部到输入空间的二维仿射变换，覆盖平移、旋转和缩放；没有新增依赖。对于透视变换、其他特殊离屏层和不同后端不作全面保证。
+- `test/glass_coordinate_context_test.dart`、`test/glass_filter_update_test.dart`、`test/glass_refraction_test.dart` 增加/启用回归：无头 Impeller 对真实组件的完整窗口 1×/2×、ImageFiltered、裁剪捕获、保留子图层的首个移动帧及旋转缩放进行纹理像素比较；旋转 Shader 另外与等效轴对齐形状比较。此前四项已知移动回归均已启用且通过。此前保留层移动测试的首次尝试平均 RGB 差最高 72.71，修正后约 0；这属于无头合成纹理结果，不是 Android 实际效果。
+- 无头 Impeller 玻璃及 Dock 针对性回归 **49 PASS**；`flutter analyze --no-pub` **No issues found**。完整 Flutter 测试结果：**393 PASS / 16 SKIP**（默认后端不支持 Shader ImageFilter 的测试跳过）。日志在忽略目录 `check_out/glass-runtime-geometry/`。代码提交 `c47ec976de6c1bfe9589cdc40106817be633d973`；进度记录位于后续提交。
+- `/dev/kvm` 不存在、ADB 无已连接设备、无 `/dev/dri` render 节点：Android Impeller/GLES 方向、实际折射和交互、视觉、性能及 Release 启动均 **UNVERIFIED**。场景每次组合需要更新滤镜快照；实际性能与层合成开销尚未测量。阶段一/二设备验收、阶段三玻璃边缘裁切、阶段五及番茄钟跨进程结算风险仍待处理，不交付最终 Beta。
+- 下一轮先核对设备和远程状态；若设备可用，优先以真实 Android 纹理及移动录屏验收折射、方向与性能。若仍不可用，检查 Dock 两端缩放边缘裁切或其他已有明确证据的独立任务；不要重复实现本轮坐标修复。拟议 PR 源 `codex/visual-glass-runtime-geometry`，目标 `codex/visual-glass-source-origin`，由外部 GitHub 连接先核对是否已有 PR。
+
+## 前轮模块：液态玻璃窗口与离屏输入坐标（当时实际缺陷未修复）
 
 - 基于 `codex/visual-glass-coordinate-map` 的 `2b3227f52b422d044beb74e81db454c380b0b2ba` 建立 `codex/visual-glass-source-origin`。Fetch 分支及 PR head refs 后 main 为 `bac8a5883acac65852b35dc58c3c38f8890c842c`、beta-candidate 为 `d36dbd36e3d7c910efa37b1afa9c991007e4a56b`；Git refs 不证明 PR/CI，未重试已知 Forbidden API。
 - 无头 Impeller 坐标探针分别捕获完整 500×300 测试窗口和其内 320×140 的 `ImageFiltered` 离屏层：窗口输入约 500px 宽、镜片中心 x 约 150/246/342；离屏输入约 320px 宽、中心 x 约 60/156/252。两者位于不同原点。探针只改临时 Shader 编码并恢复原文件，没有修改或交付模拟截图。
