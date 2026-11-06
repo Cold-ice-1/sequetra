@@ -1,6 +1,6 @@
 # Codex 开发进度
 
-更新时间：2026-11-06。当前任务：**五阶段视觉重构；阶段一/二保留设备与视觉验收阻断，按最新安排优先完善 Liquid Glass，本轮修复玻璃对照卡在窄屏拖动和尺寸变化时的边界。** 用户允许设备/KVM/网络受限时推进独立任务，最终设备与视觉验收不可豁免。每轮完成有限模块、测试提交推送、记录后主动停止，不读取或猜测额度。
+更新时间：2026-11-06。当前任务：**五阶段视觉重构；阶段一/二保留设备与视觉验收阻断，按最新安排优先完善 Liquid Glass，本轮为玻璃对照卡增加可辨识的背景纹理。** 用户允许设备/KVM/网络受限时推进独立任务，最终设备与视觉验收不可豁免。每轮完成有限模块、测试提交推送、记录后主动停止，不读取或猜测额度。
 
 用户最新交付顺序：Liquid Glass → 性能优化 → 全量自动化 → 独立内部 Beta → 用户 Android 实机验收。既有图标与四模块真机验收继续保留，不能以本地测试代替；用户验收前不得宣布最终完成。每轮仍只完成有限模块、验证、提交推送并停止。
 
@@ -11,10 +11,19 @@
 | 1 启动图标 | 代码、Release 构建、DEX/JNI 和 APK 图标资源 PASS；整体未完成 | Android 启动器普通/主题图标与系统遮罩真实截图 |
 | 2 四模块与主题中心 UI | IN_PROGRESS：已有布局、表单/详情、编辑/删除及主题保存反馈回归；视觉待验收 | Android 实际视觉验收（阻断保留，不能用 Widget 测试替代） |
 | 3 Dock、手势与动画 | IN_PROGRESS：松手命中、滚动归属、回弹中断、快速切页、模式切换同步、局部状态、父级确认衔接和快速滑动回弹中心边界 Widget 回归完成 | 端点缩放/回弹边缘、折射背景覆盖、导航语义及底部系统安全区域已做 Widget 回归；其他页面初始化影响及真实触摸与交互录屏 |
-| 4 Liquid Glass | IN_PROGRESS：边缘折射/高光、镜片等级及实时更新回归通过；实际镜片和表面接入窗口/离屏输入坐标；Ultra Dock 背景细节、移动及圆角归一化回归通过；对照卡拖动边界已修复 | Android Impeller 背景采样、纹理折射截图/位置变化录屏、降级与性能验证 |
+| 4 Liquid Glass | IN_PROGRESS：边缘折射/高光、镜片等级及实时更新回归通过；实际镜片和表面接入窗口/离屏输入坐标；Ultra Dock 背景细节、移动及圆角归一化回归通过；对照卡拖动边界及背景纹理已完成无头回归 | Android Impeller 背景采样、纹理折射截图/位置变化录屏、降级与性能验证 |
 | 5 性能、全局回归与 Beta | IN_PROGRESS：帧统计新鲜度与 90Hz 阈值诊断完成；设备测量未开始 | 实测性能、Release/JNI、数据与真机体验；用户反馈前不得宣布正式完成 |
 
-## 本轮唯一模块：玻璃对照卡拖动边界
+## 本轮唯一模块：玻璃对照卡背景纹理
+
+- 从 `codex/glass-proof-drag-bounds` 的 `bbde70ac110246d73da5c7b985ad08c39fe5cdd0` 创建 `codex/glass-proof-texture`。Fetch 后 main 为 `4b390ac4c00345172d210e24415215da4f710e48`；PR #21/#22 的 Actions 存储保留期和按需 APK 上传仍须在候选集成时保留。Git refs 不证明 PR/CI 状态，未重复受限 API 请求。
+- `lib/pages/theme_center.dart` 在现有渐变上的药丸区域添加静态细斜线和柔和阴影，作为可观察的折射纹理；不增加 BackdropFilter，不遮挡标题说明或拦截手势，保留原玻璃和拖动实现。真实设备的观感及绘制成本仍需测量。
+- 在无头 Impeller 的真实 `ThemeCenterPage` 进行同位置对照：临时将 Shader 折射位移设为零，纹理加入前后比较镜片区域平均 RGB 差由约 **1.14** 增至 **5.53** 色阶；临时 Shader 已恢复且未提交。这是合成渲染结果，不是真机截图或视觉验收。
+- `test/glass_proof_texture_test.dart` 使用实际设置页，覆盖 1×/2× 和可用 Shader/不支持 Shader 的降级路径，验证背景包含清晰边缘、玻璃拖动时纹理静止且降级有诊断。移除纹理时 **2 FAIL**，恢复后 **2 PASS**；设置、主题、Dock 和玻璃默认后端回归 **46 PASS**，无头 Impeller 相关回归 **45 PASS**；`flutter analyze --no-pub` **No issues found**。日志在忽略目录 `check_out/glass-proof-texture/`；代码提交 `03be42fd8361c01d1c8817e3aead71b81c1b8722`。
+- 无 `/dev/kvm`、ADB 设备及 `/dev/dri` render 节点，Android 实际折射、触摸、GLES、性能、启动、图标和数据升级均 **UNVERIFIED**；未构建或交付本轮 Beta APK，番茄钟跨进程结算风险仍未解决。
+- 下一轮先核对远程与设备；优先 Android 真机或可运行模拟器验证纹理折射、触摸和性能。环境仍受阻时，选择有证据的独立问题；最终 Beta 集成须保留 main 的 PR #21/#22 并完成构建与自动化，等待用户手机验收。拟议 PR 源 `codex/glass-proof-texture`，目标 `codex/glass-proof-drag-bounds`。
+
+## 前轮模块：玻璃对照卡拖动边界
 
 - 从 `codex/frame-budget-90hz` 的 `d9eafb633eaacc2333e9985bc1b2a3b521e4657f` 创建 `codex/glass-proof-drag-bounds`。Fetch 后 main 为 `4b390ac4c00345172d210e24415215da4f710e48`；PR #21/#22 的 Actions 存储保留期与按需 APK 上传仍需在候选集成时保留。Git refs 不证明 PR/CI 状态，未重复受限 API 请求。
 - 在真实 `ThemeCenterPage` Widget 中复现：320 逻辑像素视口下，原固定 190px 拖动上限使 Ultra 药丸右边超出卡片约 **44px**，也超出预留右边距约 **60px**；宽屏拖动后切到窄屏同样复现。测试明确确认药丸实际发生拖动，避免无效手势造成假通过。
