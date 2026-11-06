@@ -1273,52 +1273,52 @@ class _GlassProofCardState extends State<_GlassProofCard> {
           borderRadius: BorderRadius.circular(24),
           child: SizedBox(
             height: 148,
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                const DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                      colors: [
-                        Color(0xFF2B6CDE),
-                        Color(0xFF18B7B0),
-                        Color(0xFFF2A93B),
-                        Color(0xFFE5484D),
-                      ],
+            child: LayoutBuilder(builder: (context, constraints) {
+              final maxDx =
+                  (constraints.maxWidth - 16 - 118 - 16).clamp(0.0, 190.0);
+              final dx = _dx.clamp(0.0, maxDx);
+              return Stack(
+                fit: StackFit.expand,
+                children: [
+                  const DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: [
+                          Color(0xFF2B6CDE),
+                          Color(0xFF18B7B0),
+                          Color(0xFFF2A93B),
+                          Color(0xFFE5484D),
+                        ],
+                      ),
                     ),
                   ),
-                ),
-                Positioned(
-                  left: 16,
-                  top: 12,
-                  child: Text('序时 SEQUETRA · 折射对比',
-                      style: theme.textTheme.titleSmall
-                          ?.copyWith(color: Colors.white)),
-                ),
-                Positioned(
-                  left: 16,
-                  bottom: 12,
-                  child: Text('纹理背景上的玻璃才看得出折射',
-                      style: theme.textTheme.bodySmall
-                          ?.copyWith(color: Colors.white70)),
-                ),
-                Positioned(
-                  left: 16 + _dx,
-                  top: 52,
-                  child: GestureDetector(
-                    onPanUpdate: (d) => setState(() {
-                      _dx = (_dx + d.delta.dx).clamp(0, 190);
-                    }),
-                    child: const LiquidGlassSurface(
-                      level: XushiGlassLevel.ultra,
+                  Positioned(
+                    left: 16,
+                    top: 12,
+                    child: Text('序时 SEQUETRA · 折射对比',
+                        style: theme.textTheme.titleSmall
+                            ?.copyWith(color: Colors.white)),
+                  ),
+                  Positioned(
+                    left: 16,
+                    bottom: 12,
+                    child: Text('纹理背景上的玻璃才看得出折射',
+                        style: theme.textTheme.bodySmall
+                            ?.copyWith(color: Colors.white70)),
+                  ),
+                  const Positioned(
+                    right: 16,
+                    top: 52,
+                    child: LiquidGlassSurface(
+                      level: XushiGlassLevel.standard,
                       borderRadius: BorderRadius.all(Radius.circular(20)),
                       child: SizedBox(
                         width: 118,
                         height: 46,
                         child: Center(
-                          child: Text('极致 · 可拖动',
+                          child: Text('标准',
                               style: TextStyle(
                                   color: Colors.white,
                                   fontWeight: FontWeight.w600)),
@@ -1326,27 +1326,33 @@ class _GlassProofCardState extends State<_GlassProofCard> {
                       ),
                     ),
                   ),
-                ),
-                const Positioned(
-                  right: 16,
-                  top: 52,
-                  child: LiquidGlassSurface(
-                    level: XushiGlassLevel.standard,
-                    borderRadius: BorderRadius.all(Radius.circular(20)),
-                    child: SizedBox(
-                      width: 118,
-                      height: 46,
-                      child: Center(
-                        child: Text('标准',
-                            style: TextStyle(
-                                color: Colors.white,
-                                fontWeight: FontWeight.w600)),
+                  Positioned(
+                    left: 16 + dx,
+                    top: 52,
+                    child: GestureDetector(
+                      onPanUpdate: (d) => setState(() {
+                        _dx = (_dx.clamp(0.0, maxDx) + d.delta.dx)
+                            .clamp(0.0, maxDx);
+                      }),
+                      child: const LiquidGlassSurface(
+                        level: XushiGlassLevel.ultra,
+                        borderRadius: BorderRadius.all(Radius.circular(20)),
+                        child: SizedBox(
+                          width: 118,
+                          height: 46,
+                          child: Center(
+                            child: Text('极致 · 可拖动',
+                                style: TextStyle(
+                                    color: Colors.white,
+                                    fontWeight: FontWeight.w600)),
+                          ),
+                        ),
                       ),
                     ),
                   ),
-                ),
-              ],
-            ),
+                ],
+              );
+            }),
           ),
         ),
         const SizedBox(height: 6),

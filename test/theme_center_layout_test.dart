@@ -13,6 +13,7 @@ import 'package:xushi/theme/theme_settings.dart';
 import 'package:xushi/theme/theme_store.dart';
 import 'package:xushi/ui/controls.dart';
 import 'package:xushi/ui/navigation_dock.dart';
+import 'package:xushi/ui/liquid_glass.dart';
 
 const _themeKey = 'xushi_theme_v1';
 const _sectionLabels = [
@@ -431,6 +432,94 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
     await _animate(tester);
   });
+
+  for (final startWidth in [320.0, 600.0]) {
+    testWidgets(
+        'glass proof stays inside its card after drag and resize, width=$startWidth',
+        (tester) async {
+      _viewport(tester, size: Size(startWidth, 900));
+      await _open(tester);
+      final pillText = find.text('极致 · 可拖动');
+      await _reach(tester, pillText);
+      final position =
+          tester.state<ScrollableState>(find.byType(Scrollable).first).position;
+      position
+          .jumpTo((position.pixels - 250).clamp(0.0, position.maxScrollExtent));
+      await _animate(tester);
+      expect(pillText.hitTestable(), findsOneWidget);
+      final surface = find.ancestor(
+        of: pillText,
+        matching: find.byType(LiquidGlassSurface),
+      );
+      final card = find.ancestor(
+        of: pillText,
+        matching:
+            find.byWidgetPredicate((w) => w is SizedBox && w.height == 148),
+      );
+      expect(surface, findsOneWidget);
+      expect(card, findsOneWidget);
+      void checkBounds() {
+        final cardRect = tester.getRect(card);
+        final pillRect = tester.getRect(surface);
+        expect(pillRect.left, greaterThanOrEqualTo(cardRect.left + 16 - .01));
+        expect(pillRect.right, lessThanOrEqualTo(cardRect.right - 16 + .01));
+      }
+
+      checkBounds();
+      final before = tester.getRect(surface).left;
+      final gesture = await tester.startGesture(tester.getCenter(pillText));
+      for (final dx in [30.0, 100.0, 200.0]) {
+        await gesture.moveBy(Offset(dx, 0));
+        await tester.pump();
+      }
+      await gesture.up();
+      await _animate(tester);
+      expect(tester.getRect(surface).left, greaterThan(before + 40),
+          reason: 'The drag must actually move the proof surface.');
+      checkBounds();
+      if (startWidth > 320) {
+        tester.view.physicalSize = const Size(320, 900);
+        await _animate(tester);
+        checkBounds();
+      }
+      expect(pillText.hitTestable(), findsOneWidget);
+      final reverse = await tester.startGesture(tester.getCenter(pillText));
+      for (final dx in [-30.0, -100.0, -200.0]) {
+        await reverse.moveBy(Offset(dx, 0));
+        await tester.pump();
+      }
+      await reverse.up();
+      await _animate(tester);
+      final cardRect = tester.getRect(card);
+      final pillRect = tester.getRect(surface);
+      expect(pillRect.left, closeTo(cardRect.left + 16, .01));
+      checkBounds();
+      final rapid = await tester.startGesture(tester.getCenter(pillText));
+      for (var i = 0; i < 4; i++) {
+        await rapid.moveBy(const Offset(30, 0));
+      }
+      await tester.pump();
+      expect(tester.getRect(surface).left, greaterThan(pillRect.left + 45),
+          reason: 'Pointer updates in one frame must accumulate.');
+      checkBounds();
+      await rapid.up();
+      await _animate(tester);
+      final scrollBefore = position.pixels;
+      final leftBefore = tester.getRect(surface).left;
+      final scroll = await tester.startGesture(tester.getCenter(pillText));
+      for (final dy in [-30.0, -60.0, -80.0]) {
+        await scroll.moveBy(Offset(0, dy));
+        await tester.pump();
+      }
+      await scroll.up();
+      await _animate(tester);
+      expect(position.pixels, greaterThan(scrollBefore + 30),
+          reason: 'Vertical gestures must still scroll the settings page.');
+      expect(tester.getRect(surface).left, closeTo(leftBefore, .01));
+      await tester.pumpWidget(const SizedBox.shrink());
+      await _animate(tester);
+    });
+  }
 
   testWidgets('dock animation and glass choices still update the live preview',
       (tester) async {
