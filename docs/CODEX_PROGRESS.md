@@ -1,6 +1,8 @@
 # Codex 开发进度
 
-更新时间：2026-11-06。当前任务：**五阶段视觉重构；阶段一/二保留设备与视觉验收阻断，本轮验证阶段四玻璃在离屏滤镜开关及透明图层中的坐标。** 用户允许设备/KVM/网络受限时推进独立任务，最终设备与视觉验收不可豁免。每轮完成有限模块、测试提交推送、记录后主动停止，不读取或猜测额度。
+更新时间：2026-11-06。当前任务：**五阶段视觉重构；阶段一/二保留设备与视觉验收阻断，按最新安排优先完善 Liquid Glass，本轮提升真实 Dock 背景纹理的可辨识度。** 用户允许设备/KVM/网络受限时推进独立任务，最终设备与视觉验收不可豁免。每轮完成有限模块、测试提交推送、记录后主动停止，不读取或猜测额度。
+
+用户最新交付顺序：Liquid Glass → 性能优化 → 全量自动化 → 独立内部 Beta → 用户 Android 实机验收。既有图标与四模块真机验收继续保留，不能以本地测试代替；用户验收前不得宣布最终完成。每轮仍只完成有限模块、验证、提交推送并停止。
 
 ## 五阶段状态与本轮起点
 
@@ -9,10 +11,19 @@
 | 1 启动图标 | 代码、Release 构建、DEX/JNI 和 APK 图标资源 PASS；整体未完成 | Android 启动器普通/主题图标与系统遮罩真实截图 |
 | 2 四模块与主题中心 UI | IN_PROGRESS：已有布局、表单/详情、编辑/删除及主题保存反馈回归；视觉待验收 | Android 实际视觉验收（阻断保留，不能用 Widget 测试替代） |
 | 3 Dock、手势与动画 | IN_PROGRESS：松手命中、滚动归属、回弹中断、快速切页、模式切换同步、局部状态、父级确认衔接和快速滑动回弹中心边界 Widget 回归完成 | 端点缩放/回弹边缘、折射背景覆盖、导航语义及底部系统安全区域已做 Widget 回归；其他页面初始化影响及真实触摸与交互录屏 |
-| 4 Liquid Glass | IN_PROGRESS：边缘折射/高光、镜片等级及实时更新回归通过；实际镜片和表面接入窗口/离屏输入坐标，移动、保留图层及父级滤镜切换回归通过 | Android Impeller 背景采样、纹理折射截图/位置变化录屏、降级与性能验证 |
+| 4 Liquid Glass | IN_PROGRESS：边缘折射/高光、镜片等级及实时更新回归通过；实际镜片和表面接入窗口/离屏输入坐标；Ultra Dock 背景细节及移动回归通过 | Android Impeller 背景采样、纹理折射截图/位置变化录屏、降级与性能验证 |
 | 5 性能、全局回归与 Beta | NOT_STARTED | 实测性能、Release/JNI、数据与真机体验；用户反馈前不得宣布正式完成 |
 
-## 本轮唯一模块：玻璃父级图层动态变化回归
+## 本轮唯一模块：Ultra Dock 背景纹理可辨识度
+
+- 从 `codex/glass-subpass-toggle` 的 `e9f3a2367ee810e33b4a1535601b72c3896fd135` 创建 `codex/dock-visible-refraction`。Fetch 后 main 为 `4b390ac4c00345172d210e24415215da4f710e48`；PR #21/#22 已进入 main，其 CI 存储保留期与按需 APK 上传尚未进入视觉链，后续独立 Beta 集成必须保留。Git refs 不代表 PR/CI 当前状态，未重复受限 API 请求。
+- 无头 Impeller 中用真实 NavigationDock、12 逻辑像素高对比条纹及同亮度纯色对照：原有 18 模糊下，实际镜片内纹理/纯色平均 RGB 差在 1×/2× 分别约 **0.80/0.87**；实际 Dock 的背景纹理被大幅抹平。临时将 Shader 位移设为 0 做条纹及纯色四组对照，恢复原文件后未提交实验 Shader；背景相关折射响应平均差约 **0.76** 色阶。这是合成场景测量，不是真机可见性或性能证明。
+- `lib/ui/liquid_glass.dart` 增加默认值 18 的可配置标准/降级模糊；`lib/ui/navigation_dock.dart` 仅对浮动 Ultra Dock 背景使用 6 的模糊，保留原 Shader、交互、普通标准模式和降级路径。调整后相同条件下条纹/纯色差约 **8.71–11.05**，受控折射响应约 **7.88**；不同纹理、设备与主题的实际观感待验收。无 Shader 时仍回退到模糊，并在诊断中标记；Ultra Dock 回退的背景模糊亦为 6，实际可读性待设备确认。
+- `test/dock_background_visibility_test.dart` 覆盖真实 Dock、纹理和纯色对照、1×/2×、两个选中位置及普通/Ultra 切换；新测试在旧参数下 **2 FAIL**，新参数下 **3 PASS**。全量默认后端 Flutter 测试 **421 PASS / 22 SKIP（默认后端不支持 Shader ImageFilter）**；无头 Impeller 玻璃/Dock 针对性回归 **49 PASS**；`flutter analyze --no-pub` **No issues found**。测试集有重叠，日志位于忽略目录 `check_out/dock-visible-refraction/`；代码提交 `d141d368e60058ab689d4a54dc2cd57824f76404`。
+- 无 `/dev/kvm`、ADB 设备及 `/dev/dri` render 节点；前期软件模拟器已尝试约 365 秒仍未完成引导，设备条件未改变，本轮不重复。Android 实际折射、动态触摸、GLES 方向、启动、图标、性能、数据及升级均 **UNVERIFIED**；未生成或交付本轮 APK，番茄钟跨进程结算风险仍未解决。
+- 下一轮优先在可用 Android 环境验证真实 Dock 纹理折射、不同主题、手势及性能；无设备时选择确有证据的独立玻璃问题或可测性能改进，不以合成结果代替用户视觉验收。后续 Beta 须从本链整合 main 的 PR #21/#22，不覆盖安全/数据修复；完成构建和自动化后交付私有内部测试 APK，等待用户验收。拟议 PR 源 `codex/dock-visible-refraction`，目标 `codex/glass-subpass-toggle`。
+
+## 前轮模块：玻璃父级图层动态变化回归
 
 - 从 `codex/dock-system-inset` 的 `52ba85f776b83663630c9bc6b7f5acf0dc732a84` 创建 `codex/glass-subpass-toggle`。Fetch 后 main 为 `4b390ac4c00345172d210e24415215da4f710e48`；main 的 Actions 保留期及按需 APK 上传变更仍待后续集成。Git refs 不能确认 PR/CI 状态，未重复受限 API 请求。
 - `test/glass_coordinate_context_test.dart` 在真实无头 Impeller BackdropFilter 下增加 4 个测试：对 1×/2×、保留镜片子层反复开关父级 `ImageFiltered`，与分别独立挂载的开/关参照比较首帧；先核实滤镜确实改变背景。另检查 `Opacity(.8)` 父层中镜片平移前后的周期纹理像素一致，并检查原背景确实重复。
