@@ -141,6 +141,12 @@ class GlassProgram {
   }
 }
 
+// Flutter scales all rounded-rectangle radii together when they do not fit.
+// The shader currently uses a single radius, matching the circular radii used
+// by the application; use Flutter's normalized top-left value as input.
+double _effectiveShaderRadius(BorderRadius radius, Size size) =>
+    radius.toRRect(Offset.zero & size).scaleRadii().tlRadiusX;
+
 /// A surface with three material levels:
 ///
 /// * [XushiGlassLevel.none] — plain themed surface, no backdrop work.
@@ -270,10 +276,12 @@ class _LiquidGlassSurfaceState extends State<LiquidGlassSurface> {
                         final dpr = MediaQuery.devicePixelRatioOf(context);
                         final w = constraints.maxWidth;
                         final h = constraints.maxHeight;
+                        final shaderRadius =
+                            _effectiveShaderRadius(radius, Size(w, h));
                         shader
                           ..setFloat(0, w * dpr)
                           ..setFloat(1, h * dpr)
-                          ..setFloat(2, radius.topLeft.x * dpr)
+                          ..setFloat(2, shaderRadius * dpr)
                           ..setFloat(3, tint.r)
                           ..setFloat(4, tint.g)
                           ..setFloat(5, tint.b)
@@ -438,10 +446,14 @@ class _LiquidGlassLensState extends State<LiquidGlassLens> {
               ? LayoutBuilder(builder: (context, constraints) {
                   final dpr = MediaQuery.devicePixelRatioOf(context);
                   final shader = _shader!;
+                  final shaderRadius = _effectiveShaderRadius(
+                    widget.borderRadius,
+                    Size(constraints.maxWidth, constraints.maxHeight),
+                  );
                   shader
                     ..setFloat(0, constraints.maxWidth * dpr)
                     ..setFloat(1, constraints.maxHeight * dpr)
-                    ..setFloat(2, widget.borderRadius.topLeft.x * dpr)
+                    ..setFloat(2, shaderRadius * dpr)
                     ..setFloat(3, widget.tint.r)
                     ..setFloat(4, widget.tint.g)
                     ..setFloat(5, widget.tint.b)
