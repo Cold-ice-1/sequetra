@@ -163,13 +163,17 @@ class LiquidGlassSurface extends StatefulWidget {
     required this.child,
     this.tint,
     this.fallbackColor,
-  });
+    this.blurSigma = 18,
+  }) : assert(blurSigma >= 0);
 
   final XushiGlassLevel level;
   final BorderRadius borderRadius;
   final Widget child;
   final Color? tint;
   final Color? fallbackColor;
+
+  /// Blur used for the standard surface and shader fallback.
+  final double blurSigma;
 
   @override
   State<LiquidGlassSurface> createState() => _LiquidGlassSurfaceState();
@@ -289,7 +293,9 @@ class _LiquidGlassSurfaceState extends State<LiquidGlassSurface> {
                         final filter = _tryShaderFilter();
                         if (filter == null) {
                           return BackdropFilter(
-                            filter: ui.ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+                            filter: ui.ImageFilter.blur(
+                                sigmaX: widget.blurSigma,
+                                sigmaY: widget.blurSigma),
                             child:
                                 ColoredBox(color: tint.withValues(alpha: 0.35)),
                           );
@@ -301,7 +307,8 @@ class _LiquidGlassSurfaceState extends State<LiquidGlassSurface> {
                         );
                       })
                     : BackdropFilter(
-                        filter: ui.ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+                        filter: ui.ImageFilter.blur(
+                            sigmaX: widget.blurSigma, sigmaY: widget.blurSigma),
                         child: ColoredBox(color: tint.withValues(alpha: 0.35)),
                       ),
               ),

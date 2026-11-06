@@ -435,7 +435,9 @@ class _NavigationDockState extends State<NavigationDock>
         child: RepaintBoundary(
           child: LiquidGlassSurface(
             // The wide surface stays a cheap blur even at Ultra: the
-            // shader budget is spent on the moving lens instead.
+            // shader budget is spent on the moving lens instead. Keep
+            // the Ultra backdrop detailed enough for visible refraction.
+            blurSigma: widget.glassLevel == XushiGlassLevel.ultra ? 6 : 18,
             level: widget.glassLevel == XushiGlassLevel.ultra
                 ? XushiGlassLevel.standard
                 : widget.glassLevel,
