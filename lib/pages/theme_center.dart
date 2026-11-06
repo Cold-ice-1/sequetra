@@ -1294,6 +1294,9 @@ class _GlassProofCardState extends State<_GlassProofCard> {
                       ),
                     ),
                   ),
+                  const IgnorePointer(
+                    child: CustomPaint(painter: _GlassProofTexture()),
+                  ),
                   Positioned(
                     left: 16,
                     top: 12,
@@ -1362,4 +1365,30 @@ class _GlassProofCardState extends State<_GlassProofCard> {
       ],
     );
   }
+}
+
+/// Fine diagonal markers make displacement observable without obscuring the
+/// card's labels. This is a static vector layer, not another backdrop filter.
+class _GlassProofTexture extends CustomPainter {
+  const _GlassProofTexture();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.save();
+    canvas.clipRect(Rect.fromLTWH(0, 44, size.width, 60));
+    final shadow = Paint()
+      ..color = Colors.black.withValues(alpha: 0.18)
+      ..strokeWidth = 1.2;
+    final highlight = Paint()
+      ..color = Colors.white.withValues(alpha: 0.38)
+      ..strokeWidth = 1.5;
+    for (var x = -48.0; x < size.width + 24; x += 24) {
+      canvas.drawLine(Offset(x + 3, 44), Offset(x + 39, 104), shadow);
+      canvas.drawLine(Offset(x, 44), Offset(x + 36, 104), highlight);
+    }
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(covariant _GlassProofTexture oldDelegate) => false;
 }
