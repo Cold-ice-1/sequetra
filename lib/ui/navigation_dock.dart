@@ -374,7 +374,11 @@ class _NavigationDockState extends State<NavigationDock>
                               child: SizedBox(
                                 width: g.width,
                                 height: widget.height,
-                                child: _glyphRow(pos, press, scheme),
+                                // This copy is only an input texture, not a
+                                // second set of accessible navigation items.
+                                child: ExcludeSemantics(
+                                  child: _glyphRow(pos, press, scheme),
+                                ),
                               ),
                             ),
                           ),
@@ -451,6 +455,7 @@ class _NavigationDockState extends State<NavigationDock>
         for (var i = 0; i < widget.items.length; i++)
           Expanded(
             child: Semantics(
+              excludeSemantics: true,
               button: true,
               selected: i == widget.selectedIndex,
               label: widget.items[i].label,
