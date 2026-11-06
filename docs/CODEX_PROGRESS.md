@@ -1,6 +1,6 @@
 # Codex 开发进度
 
-更新时间：2026-11-06。当前任务：**五阶段视觉重构；阶段一/二保留设备与视觉验收阻断，按最新安排优先完善 Liquid Glass，本轮修复小尺寸玻璃的 Shader 圆角与裁切轮廓不一致。** 用户允许设备/KVM/网络受限时推进独立任务，最终设备与视觉验收不可豁免。每轮完成有限模块、测试提交推送、记录后主动停止，不读取或猜测额度。
+更新时间：2026-11-06。当前任务：**五阶段视觉重构；阶段一/二保留设备与视觉验收阻断，按最新安排优先完善 Liquid Glass，设备验收受阻时，本轮修复性能帧统计读取与显示滞后。** 用户允许设备/KVM/网络受限时推进独立任务，最终设备与视觉验收不可豁免。每轮完成有限模块、测试提交推送、记录后主动停止，不读取或猜测额度。
 
 用户最新交付顺序：Liquid Glass → 性能优化 → 全量自动化 → 独立内部 Beta → 用户 Android 实机验收。既有图标与四模块真机验收继续保留，不能以本地测试代替；用户验收前不得宣布最终完成。每轮仍只完成有限模块、验证、提交推送并停止。
 
@@ -12,9 +12,18 @@
 | 2 四模块与主题中心 UI | IN_PROGRESS：已有布局、表单/详情、编辑/删除及主题保存反馈回归；视觉待验收 | Android 实际视觉验收（阻断保留，不能用 Widget 测试替代） |
 | 3 Dock、手势与动画 | IN_PROGRESS：松手命中、滚动归属、回弹中断、快速切页、模式切换同步、局部状态、父级确认衔接和快速滑动回弹中心边界 Widget 回归完成 | 端点缩放/回弹边缘、折射背景覆盖、导航语义及底部系统安全区域已做 Widget 回归；其他页面初始化影响及真实触摸与交互录屏 |
 | 4 Liquid Glass | IN_PROGRESS：边缘折射/高光、镜片等级及实时更新回归通过；实际镜片和表面接入窗口/离屏输入坐标；Ultra Dock 背景细节、移动及圆角归一化回归通过 | Android Impeller 背景采样、纹理折射截图/位置变化录屏、降级与性能验证 |
-| 5 性能、全局回归与 Beta | NOT_STARTED | 实测性能、Release/JNI、数据与真机体验；用户反馈前不得宣布正式完成 |
+| 5 性能、全局回归与 Beta | IN_PROGRESS：帧统计新鲜度修复；设备测量未开始 | 实测性能、Release/JNI、数据与真机体验；用户反馈前不得宣布正式完成 |
 
-## 本轮唯一模块：玻璃 Shader 圆角归一化
+## 本轮唯一模块：帧统计读取与通知新鲜度
+
+- 从 `codex/glass-clamped-radius` 的 `5d0eb99b9f85befe524af4ea6812cbbad250e555` 创建 `codex/frame-stat-freshness`。Fetch 后 main 仍为 `4b390ac4c00345172d210e24415215da4f710e48`；PR #21/#22 的 Actions 优化仍须在 Beta 集成时保留。Git refs 不能证明 PR/CI 状态，未重复请求受限 GitHub API。
+- 在 `test/frame_stats_test.dart` 中构造 Flutter `FrameTiming` 批次：修复前连续输入 10ms、40ms 时，样本数为 2 但最差帧仍是 10ms；重置后若处于节流窗口，首批统计也可能保持 0。这是统计逻辑复现，不是设备性能测量。
+- `lib/perf/frame_stats.dart` 将聚合结果改为读取时按需更新；通知仍以约 500ms 合并，并在最后一批后补发通知以刷新界面。没有监听者时不创建通知计时器；重置会清除待发通知和数据。保留 600 帧窗口、百分位与现有预算定义，不宣称 FPS 或性能达标。
+- 新增回归 **5 PASS**：连续批次、最终通知、重置取消、600 帧窗口及实际 Widget 更新；主题中心、应用、Dock 和玻璃相关回归 **40 PASS**；`flutter analyze --no-pub` **No issues found**。日志在忽略目录 `check_out/frame-stat-freshness/`，代码提交 `3d3d2805c8854a7683f25d1cb1093dccf12da1cb`。
+- 无 `/dev/kvm`、ADB 设备及 `/dev/dri` render 节点：真实 Android 折射、触摸、GLES、性能、启动、图标和数据升级均 **UNVERIFIED**。此修复只保证所测统计逻辑反映输入，不是设备性能优化或帧率证明。没有生成 Beta APK；跨进程番茄钟结算风险仍未解决。
+- 下一轮先核对远程与设备，优先 Android 真实玻璃与性能验证；仍受阻时选择有证据的独立问题。最终候选分支需整合 main 的 PR #21/#22、通过构建及自动化，并等待用户真机验收。拟议 PR 源 `codex/frame-stat-freshness`，目标 `codex/glass-clamped-radius`。
+
+## 前轮模块：玻璃 Shader 圆角归一化
 
 - 从 `codex/dock-visible-refraction` 的 `cdf0e035abb539f46b8807e623091bb8b096d0db` 创建 `codex/glass-clamped-radius`。Fetch 后 main 仍为 `4b390ac4c00345172d210e24415215da4f710e48`；main 的 PR #21/#22 Actions 保留期和按需 APK 上传配置仍待 Beta 集成，不能覆盖。Git refs 不能确认 PR/CI 状态，未重复受限 API 请求。
 - `test/glass_corner_radius_test.dart` 使用真实无头 Impeller 镜片/玻璃面、纹理背景和完整窗口截图，比较过大圆形半径与 Flutter 归一化后等效圆角：修复前窄/矮组件在 1×/2× 的 8 项对照均失败，平均 RGB 差约 47–90。与轮廓大小不同的普通半径另做对照，避免把所有半径都固定成同一个值。
