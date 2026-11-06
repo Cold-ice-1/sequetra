@@ -31,6 +31,7 @@ class FrameStats extends ChangeNotifier {
   double _p95TotalMs = 0;
   double _p99TotalMs = 0;
   double _overBudget60 = 0;
+  double _overBudget90 = 0;
   double _overBudget120 = 0;
 
   double get avgBuildMs {
@@ -68,12 +69,17 @@ class FrameStats extends ChangeNotifier {
     return _p99TotalMs;
   }
 
-  /// Share of sampled frames whose total span exceeded the 60 Hz frame
-  /// budget (16.7 ms) and the 120 Hz budget (8.3 ms). Reported as raw
-  /// measurements of this device/run — never as an FPS certification.
+  /// Share of sampled frames whose total span exceeds the rounded frame
+  /// periods for 60, 90 and 120 Hz. These are latency comparisons, not
+  /// measurements of dropped frames or a refresh-rate certification.
   double get overBudget60 {
     _recomputeIfDirty();
     return _overBudget60;
+  }
+
+  double get overBudget90 {
+    _recomputeIfDirty();
+    return _overBudget90;
   }
 
   double get overBudget120 {
@@ -133,6 +139,7 @@ class FrameStats extends ChangeNotifier {
     _p95TotalMs = pct(totals, 0.95);
     _p99TotalMs = pct(totals, 0.99);
     _overBudget60 = totals.where((v) => v > 16.7).length / totals.length * 100;
+    _overBudget90 = totals.where((v) => v > 11.1).length / totals.length * 100;
     _overBudget120 = totals.where((v) => v > 8.3).length / totals.length * 100;
   }
 
@@ -147,7 +154,7 @@ class FrameStats extends ChangeNotifier {
     totalFrames = 0;
     _avgBuildMs = _avgRasterMs = _p95BuildMs = _p95RasterMs = _worstTotalMs = 0;
     _p95TotalMs = _p99TotalMs = 0;
-    _overBudget60 = _overBudget120 = 0;
+    _overBudget60 = _overBudget90 = _overBudget120 = 0;
     notifyListeners();
   }
 }

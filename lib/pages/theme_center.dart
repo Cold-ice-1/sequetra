@@ -615,23 +615,25 @@ class ThemeCenterPage extends StatelessWidget {
           builder: (context, _) {
             final f = FrameStats.instance;
             final gd = GlassDiagnostics.instance;
+            final hasSamples = f.sampleCount > 0;
             String ms(double v) => '${v.toStringAsFixed(2)} ms';
+            String pair(double a, double b) =>
+                hasSamples ? '${ms(a)} / ${ms(b)}' : '暂无样本';
+            String single(double v) => hasSamples ? ms(v) : '暂无样本';
+            String percentage(double v) =>
+                hasSamples ? '${v.toStringAsFixed(1)}%' : '暂无样本';
             return Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 _PerfRow(
                     '采样帧（最近 ${f.sampleCount} 帧 / 累计 ${f.totalFrames}）', ''),
-                _PerfRow('构建耗时 平均 / P95',
-                    '${ms(f.avgBuildMs)} / ${ms(f.p95BuildMs)}'),
-                _PerfRow('光栅耗时 平均 / P95',
-                    '${ms(f.avgRasterMs)} / ${ms(f.p95RasterMs)}'),
-                _PerfRow('单帧总耗时 P95 / P99',
-                    '${ms(f.p95TotalMs)} / ${ms(f.p99TotalMs)}'),
-                _PerfRow('最差单帧总耗时', ms(f.worstTotalMs)),
-                _PerfRow('超 16.7ms 帧预算占比（60Hz）',
-                    '${f.overBudget60.toStringAsFixed(1)}%'),
-                _PerfRow('超 8.3ms 帧预算占比（120Hz）',
-                    '${f.overBudget120.toStringAsFixed(1)}%'),
+                _PerfRow('构建耗时 平均 / P95', pair(f.avgBuildMs, f.p95BuildMs)),
+                _PerfRow('光栅耗时 平均 / P95', pair(f.avgRasterMs, f.p95RasterMs)),
+                _PerfRow('单帧总耗时 P95 / P99', pair(f.p95TotalMs, f.p99TotalMs)),
+                _PerfRow('最差单帧总耗时', single(f.worstTotalMs)),
+                _PerfRow('超 16.7ms 帧预算占比（60Hz）', percentage(f.overBudget60)),
+                _PerfRow('超 11.1ms 帧预算占比（90Hz）', percentage(f.overBudget90)),
+                _PerfRow('超 8.3ms 帧预算占比（120Hz）', percentage(f.overBudget120)),
                 const SizedBox(height: 6),
                 _PerfRow('玻璃渲染后端', gd.backendLabel),
                 _PerfRow('玻璃 Shader 状态', gd.programState.name),
@@ -642,7 +644,8 @@ class ThemeCenterPage extends StatelessWidget {
                 const SizedBox(height: 6),
                 Text(
                   '数据来自当前正在运行的这台设备/模拟器（FrameTiming 实测）。'
-                  '模拟器软件渲染的数值不代表真机，本应用不作刷新率宣称。',
+                  '模拟器软件渲染的数值不代表真机，本应用不作刷新率宣称。'
+                  '总耗时阈值占比不等于实际掉帧率。',
                   style: theme.textTheme.bodySmall
                       ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
                 ),

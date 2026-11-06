@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:ui' as ui;
 import 'dart:ui' show Tristate;
 
 import 'package:flutter/material.dart';
@@ -6,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:xushi/data/services.dart';
 import 'package:xushi/pages/theme_center.dart';
+import 'package:xushi/perf/frame_stats.dart';
 import 'package:xushi/theme/scheme_factory.dart';
 import 'package:xushi/theme/theme_settings.dart';
 import 'package:xushi/theme/theme_store.dart';
@@ -263,6 +265,7 @@ void main() {
         '单帧总耗时 P95 / P99',
         '最差单帧总耗时',
         '超 16.7ms 帧预算占比（60Hz）',
+        '超 11.1ms 帧预算占比（90Hz）',
         '超 8.3ms 帧预算占比（120Hz）',
         '玻璃渲染后端',
         '玻璃 Shader 状态',
@@ -279,6 +282,47 @@ void main() {
       await _animate(tester);
     });
   }
+
+  testWidgets('frame budget diagnostics distinguish no samples from data',
+      (tester) async {
+    _viewport(tester);
+    await _open(tester);
+    final stats = FrameStats.instance;
+    stats.reset();
+    try {
+      final label = find.text('超 11.1ms 帧预算占比（90Hz）');
+      await _reach(tester, label);
+      final row = find.ancestor(
+        of: label,
+        matching: find
+            .byWidgetPredicate((w) => w.runtimeType.toString() == '_PerfRow'),
+      );
+      expect(find.descendant(of: row, matching: find.text('暂无样本')),
+          findsOneWidget);
+      ui.FrameTiming frame(int micros) => ui.FrameTiming(
+            vsyncStart: 0,
+            buildStart: 0,
+            buildFinish: 1000,
+            rasterStart: 1000,
+            rasterFinish: micros,
+            rasterFinishWallTime: micros,
+          );
+      tester.binding.platformDispatcher
+          .onReportTimings!([frame(10000), frame(12000)]);
+      await tester.pump();
+      expect(find.descendant(of: row, matching: find.text('50.0%')),
+          findsOneWidget);
+      expect(find.textContaining('总耗时阈值占比不等于实际掉帧率'), findsOneWidget);
+      stats.reset();
+      await tester.pump();
+      expect(find.descendant(of: row, matching: find.text('暂无样本')),
+          findsOneWidget);
+    } finally {
+      stats.reset();
+      await tester.pumpWidget(const SizedBox.shrink());
+      await _animate(tester);
+    }
+  });
 
   testWidgets('wide layout stays centered and respects safe areas and back',
       (tester) async {

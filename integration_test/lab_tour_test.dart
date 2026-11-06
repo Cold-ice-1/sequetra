@@ -61,8 +61,7 @@ void main() {
     expect(find.text('今日任务'), findsOneWidget);
     await tester.tap(find.byIcon(Icons.add).last);
     await settle(tester);
-    await tester.enterText(
-        find.byType(TextField).first, '巡演任务：验证快速新建');
+    await tester.enterText(find.byType(TextField).first, '巡演任务：验证快速新建');
     await tester.tap(find.text('保存任务'));
     await settle(tester);
     expect(find.text('巡演任务：验证快速新建'), findsOneWidget);
@@ -74,14 +73,21 @@ void main() {
     await shot('06-schedule');
 
     final f = FrameStats.instance;
-    stdout.writeln('FRAMESTATS frames=${f.totalFrames} '
-        'avgBuild=${f.avgBuildMs.toStringAsFixed(2)}ms '
-        'avgRaster=${f.avgRasterMs.toStringAsFixed(2)}ms '
-        'p95Total=${f.p95TotalMs.toStringAsFixed(2)}ms '
-        'p99Total=${f.p99TotalMs.toStringAsFixed(2)}ms '
-        'worst=${f.worstTotalMs.toStringAsFixed(2)}ms '
-        'over16.7=${f.overBudget60.toStringAsFixed(1)}% '
-        'over8.3=${f.overBudget120.toStringAsFixed(1)}%');
+    if (f.sampleCount == 0) {
+      stdout.writeln(
+          'FRAMESTATS frames=${f.totalFrames} samples=0 status=no_samples');
+    } else {
+      stdout.writeln(
+          'FRAMESTATS frames=${f.totalFrames} samples=${f.sampleCount} '
+          'avgBuild=${f.avgBuildMs.toStringAsFixed(2)}ms '
+          'avgRaster=${f.avgRasterMs.toStringAsFixed(2)}ms '
+          'p95Total=${f.p95TotalMs.toStringAsFixed(2)}ms '
+          'p99Total=${f.p99TotalMs.toStringAsFixed(2)}ms '
+          'worst=${f.worstTotalMs.toStringAsFixed(2)}ms '
+          'over16.7=${f.overBudget60.toStringAsFixed(1)}% '
+          'over11.1=${f.overBudget90.toStringAsFixed(1)}% '
+          'over8.3=${f.overBudget120.toStringAsFixed(1)}%');
+    }
     final gd = GlassDiagnostics.instance;
     stdout.writeln('GLASSDIAG backend=${gd.backendLabel} '
         'state=${gd.programState.name} requested=${gd.requestedLevel.name} '

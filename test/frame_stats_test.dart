@@ -4,13 +4,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:xushi/perf/frame_stats.dart';
 
-ui.FrameTiming _frame(int totalMs) => ui.FrameTiming(
+ui.FrameTiming _frame(int totalMs) => _frameMicros(totalMs * 1000);
+
+ui.FrameTiming _frameMicros(int totalUs) => ui.FrameTiming(
       vsyncStart: 0,
       buildStart: 0,
       buildFinish: 2000,
       rasterStart: 2000,
-      rasterFinish: totalMs * 1000,
-      rasterFinishWallTime: totalMs * 1000,
+      rasterFinish: totalUs,
+      rasterFinishWallTime: totalUs,
     );
 
 void main() {
@@ -127,6 +129,29 @@ void main() {
       expect(find.text('2/40.0'), findsOneWidget);
     } finally {
       await tester.pumpWidget(const SizedBox.shrink());
+      stats.reset();
+    }
+  });
+  testWidgets('60, 90 and 120 Hz thresholds use the stated boundaries',
+      (tester) async {
+    final stats = FrameStats.instance;
+    stats.reset();
+    try {
+      tester.binding.platformDispatcher.onReportTimings!([
+        _frameMicros(8300),
+        _frameMicros(8301),
+        _frameMicros(11100),
+        _frameMicros(11101),
+        _frameMicros(16700),
+        _frameMicros(16701),
+      ]);
+      expect(stats.sampleCount, 6);
+      expect(stats.overBudget60, closeTo(100 / 6, .0001));
+      expect(stats.overBudget90, 50);
+      expect(stats.overBudget120, closeTo(500 / 6, .0001));
+      stats.reset();
+      expect(stats.overBudget90, 0);
+    } finally {
       stats.reset();
     }
   });
