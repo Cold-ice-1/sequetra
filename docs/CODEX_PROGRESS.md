@@ -1,6 +1,6 @@
 # Codex 开发进度
 
-更新时间：2026-11-06。当前任务：**五阶段视觉重构；阶段一/二保留设备与视觉验收阻断，本轮修复阶段三 Dock 镜片缩放时折射图标背景的覆盖范围。** 用户允许设备/KVM/网络受限时推进独立任务，最终设备与视觉验收不可豁免。每轮完成有限模块、测试提交推送、记录后主动停止，不读取或猜测额度。
+更新时间：2026-11-06。当前任务：**五阶段视觉重构；阶段一/二保留设备与视觉验收阻断，本轮修复阶段三 Dock 的重复无障碍语义。** 用户允许设备/KVM/网络受限时推进独立任务，最终设备与视觉验收不可豁免。每轮完成有限模块、测试提交推送、记录后主动停止，不读取或猜测额度。
 
 ## 五阶段状态与本轮起点
 
@@ -8,11 +8,20 @@
 | --- | --- | --- |
 | 1 启动图标 | 代码、Release 构建、DEX/JNI 和 APK 图标资源 PASS；整体未完成 | Android 启动器普通/主题图标与系统遮罩真实截图 |
 | 2 四模块与主题中心 UI | IN_PROGRESS：已有布局、表单/详情、编辑/删除及主题保存反馈回归；视觉待验收 | Android 实际视觉验收（阻断保留，不能用 Widget 测试替代） |
-| 3 Dock、手势与动画 | IN_PROGRESS：松手命中、滚动归属、回弹中断、快速切页、模式切换同步、局部状态、父级确认衔接和快速滑动回弹中心边界 Widget 回归完成 | 端点缩放/回弹边缘及折射背景覆盖已做 Widget 几何回归；其他页面初始化影响及真实触摸与交互录屏 |
+| 3 Dock、手势与动画 | IN_PROGRESS：松手命中、滚动归属、回弹中断、快速切页、模式切换同步、局部状态、父级确认衔接和快速滑动回弹中心边界 Widget 回归完成 | 端点缩放/回弹边缘、折射背景覆盖及导航语义已做 Widget 回归；其他页面初始化影响及真实触摸与交互录屏 |
 | 4 Liquid Glass | IN_PROGRESS：边缘折射/高光、镜片等级及实时更新回归通过；实际镜片和表面接入窗口/离屏输入坐标，移动与保留图层回归通过 | Android Impeller 背景采样、纹理折射截图/位置变化录屏、降级与性能验证 |
 | 5 性能、全局回归与 Beta | NOT_STARTED | 实测性能、Release/JNI、数据与真机体验；用户反馈前不得宣布正式完成 |
 
-## 本轮唯一模块：Dock 折射背景覆盖
+## 本轮唯一模块：Dock 导航无障碍语义
+
+- 从 `codex/dock-glass-backdrop-coverage` 的 `cf7818f9926573a25d41875037d87c2327da561f` 创建 `codex/dock-glass-semantics`。Fetch 后 main 仍为 `4b390ac4c00345172d210e24415215da4f710e48`；main 新增的 Actions 保留期及按需 APK 上传配置仍须后续集成保留。Git refs 不能证明 PR/CI 状态，未重复请求受限 GitHub API。
+- 测试语义树复现两个问题：导航 `Semantics` 的标签与内部文本合并为重复标签；standard/ultra 玻璃模式下，作为折射纹理的图标副本还会暴露一个无点击动作的额外导航节点。实际 TalkBack 朗读效果尚未设备验证。
+- `lib/ui/navigation_dock.dart` 对纯折射图标副本排除语义，并让前景导航项只使用明确标签，保留 button、selected 和 tap；不改变视觉、触摸或折射渲染。`test/dock_glass_semantics_test.dart` 覆盖 none/standard/ultra 与浮动/平面共 6 种组合，检查每个标签只出现一次、选中状态和语义点击，且在拖动及取消期间不产生重复节点。
+- 新增语义测试 **6 PASS**；常规 Dock、手势及玻璃相关回归 **75 PASS**；无头 Impeller 语义、背景覆盖、端点和玻璃坐标/滤镜回归 **39 PASS**；`flutter analyze --no-pub` **No issues found**。两组测试有重叠，日志在忽略目录 `check_out/dock-glass-semantics/`。代码提交 `41e28fc9f6bb327c35ba91886ef11cd5a2f17bc3`。
+- 无 `/dev/kvm`、ADB 设备及 `/dev/dri` render 节点：Android TalkBack、真实触摸、折射视觉和性能、Release 启动均 **UNVERIFIED**。阶段一/二设备验收、阶段四/五及番茄钟跨进程结算风险仍保留，不交付最终 Beta。
+- 下一轮先核对设备和远程；优先真实 Android 验收 Dock、Liquid Glass 和性能，若仍受阻则选择一个可独立验证的现存问题。拟议 PR 源 `codex/dock-glass-semantics`，目标 `codex/dock-glass-backdrop-coverage`，外部连接先核对是否已有 PR。
+
+## 前轮模块：Dock 折射背景覆盖
 
 - 从 `codex/dock-lens-edge-fit` 的 `07433b353323af0806d08f9924a18f3da63a6386` 创建 `codex/dock-glass-backdrop-coverage`。Fetch 后 main 仍为 `4b390ac4c00345172d210e24415215da4f710e48`；其 Actions 保留期和按需 APK 上传变更仍待后续集成保留。Git refs 不能证明 PR/CI 状态，未重复受限 API 请求。
 - `test/dock_glass_backdrop_coverage_test.dart` 使用真实 Dock Widget 核对背景源和缩放后镜片：修复前中心项按压时背景源相对镜片每侧短约 2.25 逻辑像素；快速回弹首帧一侧短约 8.1。几何不足意味着边缘无法采样被裁掉的图标背景，但尚无真实设备像素证据证明用户必然看见断层。
