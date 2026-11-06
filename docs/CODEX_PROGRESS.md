@@ -1,6 +1,6 @@
 # Codex 开发进度
 
-更新时间：2026-11-06。当前任务：**五阶段视觉重构；阶段一/二保留设备与视觉验收阻断，按最新安排优先完善 Liquid Glass，设备验收受阻时，本轮修复性能帧统计读取与显示滞后。** 用户允许设备/KVM/网络受限时推进独立任务，最终设备与视觉验收不可豁免。每轮完成有限模块、测试提交推送、记录后主动停止，不读取或猜测额度。
+更新时间：2026-11-06。当前任务：**五阶段视觉重构；阶段一/二保留设备与视觉验收阻断，按最新安排优先完善 Liquid Glass，设备验收受阻时，本轮补充 90Hz 帧预算及无样本诊断。** 用户允许设备/KVM/网络受限时推进独立任务，最终设备与视觉验收不可豁免。每轮完成有限模块、测试提交推送、记录后主动停止，不读取或猜测额度。
 
 用户最新交付顺序：Liquid Glass → 性能优化 → 全量自动化 → 独立内部 Beta → 用户 Android 实机验收。既有图标与四模块真机验收继续保留，不能以本地测试代替；用户验收前不得宣布最终完成。每轮仍只完成有限模块、验证、提交推送并停止。
 
@@ -12,9 +12,17 @@
 | 2 四模块与主题中心 UI | IN_PROGRESS：已有布局、表单/详情、编辑/删除及主题保存反馈回归；视觉待验收 | Android 实际视觉验收（阻断保留，不能用 Widget 测试替代） |
 | 3 Dock、手势与动画 | IN_PROGRESS：松手命中、滚动归属、回弹中断、快速切页、模式切换同步、局部状态、父级确认衔接和快速滑动回弹中心边界 Widget 回归完成 | 端点缩放/回弹边缘、折射背景覆盖、导航语义及底部系统安全区域已做 Widget 回归；其他页面初始化影响及真实触摸与交互录屏 |
 | 4 Liquid Glass | IN_PROGRESS：边缘折射/高光、镜片等级及实时更新回归通过；实际镜片和表面接入窗口/离屏输入坐标；Ultra Dock 背景细节、移动及圆角归一化回归通过 | Android Impeller 背景采样、纹理折射截图/位置变化录屏、降级与性能验证 |
-| 5 性能、全局回归与 Beta | IN_PROGRESS：帧统计新鲜度修复；设备测量未开始 | 实测性能、Release/JNI、数据与真机体验；用户反馈前不得宣布正式完成 |
+| 5 性能、全局回归与 Beta | IN_PROGRESS：帧统计新鲜度与 90Hz 阈值诊断完成；设备测量未开始 | 实测性能、Release/JNI、数据与真机体验；用户反馈前不得宣布正式完成 |
 
-## 本轮唯一模块：帧统计读取与通知新鲜度
+## 本轮唯一模块：90Hz 帧预算与无样本诊断
+
+- 从 `codex/frame-stat-freshness` 的 `c11565ee700784b1101a19c16d68b85ab739e748` 创建 `codex/frame-budget-90hz`。Fetch 后 main 为 `4b390ac4c00345172d210e24415215da4f710e48`；后续内部 Beta 集成仍须保留 main 中 PR #21/#22 的 Actions 保留期及按需 APK 上传配置。Git refs 不证明 PR/CI 状态，未重复受限 GitHub API 请求。
+- `lib/perf/frame_stats.dart` 增加 90Hz 对应的 11.1ms 总耗时阈值占比，沿用原有 60Hz 的 16.7ms、120Hz 的 8.3ms 四舍五入阈值；`lib/pages/theme_center.dart` 显示 90Hz 对照、无样本时显示“暂无样本”，并说明总耗时阈值占比不等于实际掉帧率。`integration_test/lab_tour_test.dart` 输出 90Hz 数值且无样本时标记 `no_samples`，不把零值当测量。
+- `test/frame_stats_test.dart` 用构造的 `FrameTiming` 覆盖三个阈值边界及重置；`test/theme_center_layout_test.dart` 覆盖小屏可达、无样本、输入后 90Hz 数据与重置。主题、持久化、应用、Dock 及玻璃相关回归共 **38 PASS**；`flutter analyze --no-pub` **No issues found**。这些是合成帧数据，集成巡检未在设备执行，不是设备性能报告。日志在忽略目录 `check_out/frame-budget-90hz/`；代码提交 `6ae7dd382055737d5777becaf4960fb6f3b6f69c`。
+- 无 `/dev/kvm`、ADB 设备及 `/dev/dri` render 节点；真实 Android 玻璃视觉、触摸、帧耗时、GLES、启动、图标与数据升级均 **UNVERIFIED**。未构建或交付本轮 APK；番茄钟跨进程结算风险仍未解决，不宣布 Beta 完成。
+- 下一轮先核对远程和设备；优先真机验证 Liquid Glass 与性能，条件仍受阻时选择有证据的独立问题。最终候选需整合 main 的 PR #21/#22、完成构建及自动化并等待用户实机验收。拟议 PR 源 `codex/frame-budget-90hz`，目标 `codex/frame-stat-freshness`。
+
+## 前轮模块：帧统计读取与通知新鲜度
 
 - 从 `codex/glass-clamped-radius` 的 `5d0eb99b9f85befe524af4ea6812cbbad250e555` 创建 `codex/frame-stat-freshness`。Fetch 后 main 仍为 `4b390ac4c00345172d210e24415215da4f710e48`；PR #21/#22 的 Actions 优化仍须在 Beta 集成时保留。Git refs 不能证明 PR/CI 状态，未重复请求受限 GitHub API。
 - 在 `test/frame_stats_test.dart` 中构造 Flutter `FrameTiming` 批次：修复前连续输入 10ms、40ms 时，样本数为 2 但最差帧仍是 10ms；重置后若处于节流窗口，首批统计也可能保持 0。这是统计逻辑复现，不是设备性能测量。
