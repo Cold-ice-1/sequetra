@@ -145,6 +145,7 @@ jobs:
           name: startup-check
           path: check_out/
           if-no-files-found: warn
+          retention-days: 7
 
       - name: Assert UI came up on both legs
         run: |
