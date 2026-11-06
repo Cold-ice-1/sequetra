@@ -222,4 +222,206 @@ void main() {
       expect(tester.takeException(), isNull);
     }, skip: noImpeller);
   }
+  for (final scale in [1, 2]) {
+    testWidgets(
+        'retained lens follows image-filter subpass toggles at ${scale}x',
+        (tester) async {
+      tester.view.devicePixelRatio = scale.toDouble();
+      tester.view.physicalSize = Size(500.0 * scale, 300.0 * scale);
+      addTearDown(tester.view.reset);
+      final enabled = ValueNotifier(false);
+      addTearDown(() async {
+        await tester.pumpWidget(const SizedBox.shrink());
+        enabled.dispose();
+      });
+      const key = ValueKey('subpass-toggle-capture');
+      final scene = SizedBox(
+        width: 320,
+        height: 140,
+        child: Stack(children: [
+          const Positioned.fill(child: CustomPaint(painter: _Checker())),
+          Positioned(
+            left: 116,
+            top: 38,
+            width: 80,
+            height: 64,
+            child: RepaintBoundary(
+                child: LiquidGlassLens(
+              level: XushiGlassLevel.ultra,
+              borderRadius: BorderRadius.circular(24),
+              tint: Colors.blueGrey,
+              highlightX: .5,
+              highlightStrength: .6,
+            )),
+          ),
+        ]),
+      );
+      Widget app() => MaterialApp(
+            home: RepaintBoundary(
+              key: key,
+              child: Scaffold(
+                  body: Center(
+                child: ValueListenableBuilder<bool>(
+                  valueListenable: enabled,
+                  child: scene,
+                  builder: (context, value, child) => ImageFiltered(
+                    enabled: value,
+                    imageFilter: ui.ImageFilter.blur(sigmaX: .5, sigmaY: .5),
+                    child: child,
+                  ),
+                ),
+              )),
+            ),
+          );
+      await tester.pumpWidget(app());
+      await tester.runAsync(() async {
+        for (var i = 0;
+            i < 40 && GlassProgram.state.value == GlassProgramState.loading;
+            i++) {
+          await Future<void>.delayed(const Duration(milliseconds: 25));
+        }
+      });
+      await tester.pump();
+      expect(GlassProgram.state.value, GlassProgramState.ready);
+      expect(GlassProgram.usageFailed, isFalse);
+      expect(GlassDiagnostics.instance.fallbackActive, isFalse);
+      final original = await _capture(tester, key, scale);
+      // Capture each reference from a freshly mounted tree. A toggle must
+      // match the independently rendered state on its very first frame.
+      await tester.pumpWidget(const SizedBox.shrink());
+      enabled.value = true;
+      await tester.pumpWidget(app());
+      await tester.pump();
+      final filtered = await _capture(tester, key, scale);
+      var filterDifference = 0;
+      for (var y = 190 * scale; y < 215 * scale; y++) {
+        for (var x = 90 * scale; x < 410 * scale; x++) {
+          final i = (y * 500 * scale + x) * 4;
+          for (var c = 0; c < 3; c++) {
+            filterDifference += (filtered[i + c] - original[i + c]).abs();
+          }
+        }
+      }
+      expect(filterDifference, greaterThan(1000),
+          reason:
+              'The enabled filter must visibly change the reference pixels.');
+      await tester.pumpWidget(const SizedBox.shrink());
+      enabled.value = false;
+      await tester.pumpWidget(app());
+      await tester.pump();
+      for (final state in [true, false, true, false]) {
+        enabled.value = state;
+        await tester.pump();
+        final current = await _capture(tester, key, scale);
+        final expected = state ? filtered : original;
+        var difference = 0;
+        for (var y = 118 * scale; y < 182 * scale; y++) {
+          for (var x = 206 * scale; x < 286 * scale; x++) {
+            final i = (y * 500 * scale + x) * 4;
+            for (var c = 0; c < 3; c++) {
+              difference += (current[i + c] - expected[i + c]).abs();
+            }
+          }
+        }
+        final mean = difference / (80 * 64 * scale * scale * 3);
+        debugPrint('subpass enabled=$state scale=$scale mean=$mean');
+        expect(mean, lessThan(1),
+            reason: 'The first frame must use the correct input space.');
+      }
+      expect(tester.takeException(), isNull);
+    }, skip: noImpeller);
+  }
+  for (final scale in [1, 2]) {
+    testWidgets('lens translation inside an opacity layer at ${scale}x',
+        (tester) async {
+      tester.view.devicePixelRatio = scale.toDouble();
+      tester.view.physicalSize = Size(500.0 * scale, 300.0 * scale);
+      addTearDown(tester.view.reset);
+      final left = ValueNotifier<double>(20);
+      addTearDown(() async {
+        await tester.pumpWidget(const SizedBox.shrink());
+        left.dispose();
+      });
+      const key = ValueKey('opacity-capture');
+      await tester.pumpWidget(MaterialApp(
+        home: RepaintBoundary(
+          key: key,
+          child: Scaffold(
+              body: Center(
+                  child: Opacity(
+            opacity: .8,
+            child: SizedBox(
+                width: 320,
+                height: 140,
+                child: Stack(children: [
+                  const Positioned.fill(
+                      child: CustomPaint(painter: _Checker())),
+                  ValueListenableBuilder<double>(
+                    valueListenable: left,
+                    child: LiquidGlassLens(
+                      level: XushiGlassLevel.ultra,
+                      borderRadius: BorderRadius.circular(24),
+                      tint: Colors.blueGrey,
+                      highlightX: .5,
+                      highlightStrength: .6,
+                    ),
+                    builder: (context, x, child) => Positioned(
+                      left: x,
+                      top: 38,
+                      width: 80,
+                      height: 64,
+                      child: RepaintBoundary(child: child!),
+                    ),
+                  ),
+                ])),
+          ))),
+        ),
+      ));
+      await tester.runAsync(() async {
+        for (var i = 0;
+            i < 40 && GlassProgram.state.value == GlassProgramState.loading;
+            i++) {
+          await Future<void>.delayed(const Duration(milliseconds: 25));
+        }
+      });
+      await tester.pump();
+      expect(GlassProgram.state.value, GlassProgramState.ready);
+      expect(GlassProgram.usageFailed, isFalse);
+      expect(GlassDiagnostics.instance.fallbackActive, isFalse);
+      final original = await _capture(tester, key, scale);
+      for (final x in [116, 212]) {
+        var sourceDifference = 0;
+        for (var y = 190 * scale; y < 215 * scale; y++) {
+          for (var px = 0; px < 80 * scale; px++) {
+            final a = (y * 500 * scale + px + 110 * scale) * 4;
+            final b = (y * 500 * scale + px + (90 + x) * scale) * 4;
+            for (var c = 0; c < 3; c++) {
+              sourceDifference += (original[a + c] - original[b + c]).abs();
+            }
+          }
+        }
+        expect(sourceDifference / (80 * 25 * scale * scale * 3), lessThan(.5),
+            reason: 'The unfiltered source must repeat at each position.');
+        left.value = x.toDouble();
+        await tester.pump();
+        final moved = await _capture(tester, key, scale);
+        var difference = 0;
+        for (var y = 0; y < 64 * scale; y++) {
+          for (var px = 0; px < 80 * scale; px++) {
+            final a = ((y + 118 * scale) * 500 * scale + px + 110 * scale) * 4;
+            final b =
+                ((y + 118 * scale) * 500 * scale + px + (90 + x) * scale) * 4;
+            for (var c = 0; c < 3; c++) {
+              difference += (original[a + c] - moved[b + c]).abs();
+            }
+          }
+        }
+        final mean = difference / (80 * 64 * scale * scale * 3);
+        debugPrint('opacity scale=$scale x=$x mean=$mean');
+        expect(mean, lessThan(1),
+            reason: 'A repeating texture should yield the same lens.');
+      }
+      expect(tester.takeException(), isNull);
+    }, skip: noImpeller);
+  }
 }
