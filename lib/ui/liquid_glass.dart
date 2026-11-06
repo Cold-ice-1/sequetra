@@ -150,10 +150,10 @@ class GlassProgram {
 ///   used and the fallback is *recorded* in [GlassDiagnostics] — never
 ///   silent.
 ///
-/// Uniforms are passed in physical pixels (size/radius/refraction scaled
-/// by the device pixel ratio): `FlutterFragCoord()` in an image-filter
-/// shader is in physical pixels, so logical-pixel uniforms collapse the
-/// SDF math on high-density screens and the effect all but disappears.
+/// Spatial uniforms are passed in physical pixels. ImageFilter.shader
+/// replaces the first vec2 with its input texture size, which can differ from
+/// the surface size; the current shader's shape calculation assumes equality.
+/// The opt-in translation regression records this unresolved limitation.
 class LiquidGlassSurface extends StatefulWidget {
   const LiquidGlassSurface({
     super.key,

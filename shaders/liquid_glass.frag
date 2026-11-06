@@ -8,7 +8,7 @@
 // velocity/press state), and a bright rim line on the SDF iso-contour.
 //
 // Uniforms (set from Dart, physical pixels where spatial):
-//   uSize        element size * devicePixelRatio
+//   uSize        input texture size, supplied by ImageFilter.shader
 //   uRadius      corner radius * devicePixelRatio
 //   uTint        tint color (rgb)
 //   uTintStrength
@@ -18,6 +18,9 @@
 //   uHighlightStrength
 #include <flutter/runtime_effect.glsl>
 
+// ImageFilter.shader overwrites the first vec2 with its input texture size.
+// The current shape calculation also treats it as the lens size; these can
+// differ. See the opt-in translation regression in glass_filter_update_test.
 uniform vec2 uSize;
 uniform float uRadius;
 uniform vec3 uTint;

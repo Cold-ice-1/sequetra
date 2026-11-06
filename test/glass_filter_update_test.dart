@@ -95,6 +95,92 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   final skip = !ui.ImageFilter.isShaderFilterSupported;
 
+  testWidgets('known issue: repeating texture remains consistent when moved',
+      (tester) async {
+    _viewport(tester);
+    const key = ValueKey('translation-capture');
+    final left = ValueNotifier<double>(20);
+    addTearDown(() async {
+      await tester.pumpWidget(const SizedBox.shrink());
+      left.dispose();
+    });
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: Center(
+          child: RepaintBoundary(
+            key: key,
+            child: SizedBox(
+              width: 320,
+              height: 140,
+              child: Stack(children: [
+                const Positioned.fill(child: CustomPaint(painter: _Checker())),
+                ValueListenableBuilder<double>(
+                  valueListenable: left,
+                  builder: (context, x, _) => Positioned(
+                    left: x,
+                    top: 38,
+                    width: 80,
+                    height: 64,
+                    child: LiquidGlassLens(
+                      level: XushiGlassLevel.ultra,
+                      borderRadius: BorderRadius.circular(24),
+                      tint: Colors.blueGrey,
+                      highlightX: .5,
+                      highlightStrength: .6,
+                    ),
+                  ),
+                ),
+              ]),
+            ),
+          ),
+        ),
+      ),
+    ));
+    await _ready(tester);
+    final first = await _capture(tester, key);
+    // Verify the unfiltered checker itself repeats at the chosen offsets.
+    for (final x in [116, 212]) {
+      var backgroundDifference = 0;
+      for (var y = 102; y < 140; y++) {
+        for (var px = 0; px < 80; px++) {
+          final a = (y * 320 + px + 20) * 4;
+          final b = (y * 320 + px + x) * 4;
+          for (var c = 0; c < 3; c++) {
+            backgroundDifference += (first[a + c] - first[b + c]).abs();
+          }
+        }
+      }
+      expect(backgroundDifference, 0);
+    }
+    final errors = <double>[];
+    for (final x in [116, 212]) {
+      // The checker repeats every 24px in x, so each lens has the same
+      // backdrop in local coordinates. A translation must not change it.
+      left.value = x.toDouble();
+      await tester.pump();
+      final moved = await _capture(tester, key);
+      var difference = 0;
+      for (var y = 0; y < 64; y++) {
+        for (var px = 0; px < 80; px++) {
+          final a = ((y + 38) * 320 + px + 20) * 4;
+          final b = ((y + 38) * 320 + px + x) * 4;
+          for (var c = 0; c < 3; c++) {
+            difference += (first[a + c] - moved[b + c]).abs();
+          }
+        }
+      }
+      final mean = difference / (80 * 64 * 3);
+      debugPrint('repeating backdrop translation x=$x: mean RGB error=$mean');
+      errors.add(mean);
+    }
+    expect(errors.reduce((a, b) => a > b ? a : b), lessThan(1),
+        reason: 'Identical local backgrounds should render the same lens.');
+    expect(tester.takeException(), isNull);
+  },
+      // Run explicitly with --enable-impeller and
+      // --dart-define=VERIFY_GLASS_TRANSLATION=true until the issue is fixed.
+      skip: skip || !const bool.fromEnvironment('VERIFY_GLASS_TRANSLATION'));
+
   testWidgets('moving lens and backdrop sample their current positions',
       (tester) async {
     _viewport(tester);
