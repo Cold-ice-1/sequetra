@@ -1,6 +1,6 @@
 # Codex 开发进度
 
-更新时间：2026-11-06。当前任务：**五阶段视觉重构；阶段一/二保留设备与视觉验收阻断，按最新安排优先完善 Liquid Glass，设备验收受阻时，本轮补充 90Hz 帧预算及无样本诊断。** 用户允许设备/KVM/网络受限时推进独立任务，最终设备与视觉验收不可豁免。每轮完成有限模块、测试提交推送、记录后主动停止，不读取或猜测额度。
+更新时间：2026-11-06。当前任务：**五阶段视觉重构；阶段一/二保留设备与视觉验收阻断，按最新安排优先完善 Liquid Glass，本轮修复玻璃对照卡在窄屏拖动和尺寸变化时的边界。** 用户允许设备/KVM/网络受限时推进独立任务，最终设备与视觉验收不可豁免。每轮完成有限模块、测试提交推送、记录后主动停止，不读取或猜测额度。
 
 用户最新交付顺序：Liquid Glass → 性能优化 → 全量自动化 → 独立内部 Beta → 用户 Android 实机验收。既有图标与四模块真机验收继续保留，不能以本地测试代替；用户验收前不得宣布最终完成。每轮仍只完成有限模块、验证、提交推送并停止。
 
@@ -11,10 +11,19 @@
 | 1 启动图标 | 代码、Release 构建、DEX/JNI 和 APK 图标资源 PASS；整体未完成 | Android 启动器普通/主题图标与系统遮罩真实截图 |
 | 2 四模块与主题中心 UI | IN_PROGRESS：已有布局、表单/详情、编辑/删除及主题保存反馈回归；视觉待验收 | Android 实际视觉验收（阻断保留，不能用 Widget 测试替代） |
 | 3 Dock、手势与动画 | IN_PROGRESS：松手命中、滚动归属、回弹中断、快速切页、模式切换同步、局部状态、父级确认衔接和快速滑动回弹中心边界 Widget 回归完成 | 端点缩放/回弹边缘、折射背景覆盖、导航语义及底部系统安全区域已做 Widget 回归；其他页面初始化影响及真实触摸与交互录屏 |
-| 4 Liquid Glass | IN_PROGRESS：边缘折射/高光、镜片等级及实时更新回归通过；实际镜片和表面接入窗口/离屏输入坐标；Ultra Dock 背景细节、移动及圆角归一化回归通过 | Android Impeller 背景采样、纹理折射截图/位置变化录屏、降级与性能验证 |
+| 4 Liquid Glass | IN_PROGRESS：边缘折射/高光、镜片等级及实时更新回归通过；实际镜片和表面接入窗口/离屏输入坐标；Ultra Dock 背景细节、移动及圆角归一化回归通过；对照卡拖动边界已修复 | Android Impeller 背景采样、纹理折射截图/位置变化录屏、降级与性能验证 |
 | 5 性能、全局回归与 Beta | IN_PROGRESS：帧统计新鲜度与 90Hz 阈值诊断完成；设备测量未开始 | 实测性能、Release/JNI、数据与真机体验；用户反馈前不得宣布正式完成 |
 
-## 本轮唯一模块：90Hz 帧预算与无样本诊断
+## 本轮唯一模块：玻璃对照卡拖动边界
+
+- 从 `codex/frame-budget-90hz` 的 `d9eafb633eaacc2333e9985bc1b2a3b521e4657f` 创建 `codex/glass-proof-drag-bounds`。Fetch 后 main 为 `4b390ac4c00345172d210e24415215da4f710e48`；PR #21/#22 的 Actions 存储保留期与按需 APK 上传仍需在候选集成时保留。Git refs 不证明 PR/CI 状态，未重复受限 API 请求。
+- 在真实 `ThemeCenterPage` Widget 中复现：320 逻辑像素视口下，原固定 190px 拖动上限使 Ultra 药丸右边超出卡片约 **44px**，也超出预留右边距约 **60px**；宽屏拖动后切到窄屏同样复现。测试明确确认药丸实际发生拖动，避免无效手势造成假通过。
+- `lib/pages/theme_center.dart` 按实时卡片宽度限制水平位置，并在缩窄时限制显示位置；可拖药丸绘制在标准对照之上，重叠后仍可拖回。连续指针事件在同一帧内按状态累计，纵向手势仍能滚动设置页；不修改 Shader、Dock、主题设置或数据。
+- `test/theme_center_layout_test.dart` 新增 **2 PASS**，覆盖窄屏、宽转窄、正反拖动、同帧事件及纵向滚动；临时复用旧式捕获位置更新时同帧测试 **2 FAIL**，已恢复实现。设置、主题、Dock 和玻璃默认后端回归 **44 PASS**，无头 Impeller 相关回归 **43 PASS**；`flutter analyze --no-pub` **No issues found**。日志在忽略目录 `check_out/glass-proof-drag-bounds/`；代码提交 `5f08a5438d33d6e21d28b296ed3011fafd0938f7`。
+- 对照卡目前背景主要是平滑渐变和卡片外文本，缺少能清楚显示折射位移的纹理；本轮没有声称其视觉效果通过。无 `/dev/kvm`、ADB 设备及 `/dev/dri` render 节点，Android 实际折射、触摸、性能、启动、图标和数据升级均 **UNVERIFIED**；未生成 Beta APK，番茄钟跨进程结算风险仍未解决。
+- 下一轮先核对设备与远程；优先实际 Android 玻璃与性能验证。设备仍受阻时，可针对对照卡背景缺少明显纹理进行单独的像素验证与最小改进；不能用无头截图代替用户设备验收。最终 Beta 须整合 main 的 PR #21/#22 并完成构建和自动化。拟议 PR 源 `codex/glass-proof-drag-bounds`，目标 `codex/frame-budget-90hz`。
+
+## 前轮模块：90Hz 帧预算与无样本诊断
 
 - 从 `codex/frame-stat-freshness` 的 `c11565ee700784b1101a19c16d68b85ab739e748` 创建 `codex/frame-budget-90hz`。Fetch 后 main 为 `4b390ac4c00345172d210e24415215da4f710e48`；后续内部 Beta 集成仍须保留 main 中 PR #21/#22 的 Actions 保留期及按需 APK 上传配置。Git refs 不证明 PR/CI 状态，未重复受限 GitHub API 请求。
 - `lib/perf/frame_stats.dart` 增加 90Hz 对应的 11.1ms 总耗时阈值占比，沿用原有 60Hz 的 16.7ms、120Hz 的 8.3ms 四舍五入阈值；`lib/pages/theme_center.dart` 显示 90Hz 对照、无样本时显示“暂无样本”，并说明总耗时阈值占比不等于实际掉帧率。`integration_test/lab_tour_test.dart` 输出 90Hz 数值且无样本时标记 `no_samples`，不把零值当测量。
