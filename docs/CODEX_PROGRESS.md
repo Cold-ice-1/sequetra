@@ -1,6 +1,6 @@
 # Codex 开发进度
 
-更新时间：2026-11-06。当前任务：**五阶段视觉重构；阶段一/二保留设备与视觉验收阻断，本轮修复阶段三固定 Dock 未避开系统底部安全区域。** 用户允许设备/KVM/网络受限时推进独立任务，最终设备与视觉验收不可豁免。每轮完成有限模块、测试提交推送、记录后主动停止，不读取或猜测额度。
+更新时间：2026-11-06。当前任务：**五阶段视觉重构；阶段一/二保留设备与视觉验收阻断，本轮验证阶段四玻璃在离屏滤镜开关及透明图层中的坐标。** 用户允许设备/KVM/网络受限时推进独立任务，最终设备与视觉验收不可豁免。每轮完成有限模块、测试提交推送、记录后主动停止，不读取或猜测额度。
 
 ## 五阶段状态与本轮起点
 
@@ -9,10 +9,19 @@
 | 1 启动图标 | 代码、Release 构建、DEX/JNI 和 APK 图标资源 PASS；整体未完成 | Android 启动器普通/主题图标与系统遮罩真实截图 |
 | 2 四模块与主题中心 UI | IN_PROGRESS：已有布局、表单/详情、编辑/删除及主题保存反馈回归；视觉待验收 | Android 实际视觉验收（阻断保留，不能用 Widget 测试替代） |
 | 3 Dock、手势与动画 | IN_PROGRESS：松手命中、滚动归属、回弹中断、快速切页、模式切换同步、局部状态、父级确认衔接和快速滑动回弹中心边界 Widget 回归完成 | 端点缩放/回弹边缘、折射背景覆盖、导航语义及底部系统安全区域已做 Widget 回归；其他页面初始化影响及真实触摸与交互录屏 |
-| 4 Liquid Glass | IN_PROGRESS：边缘折射/高光、镜片等级及实时更新回归通过；实际镜片和表面接入窗口/离屏输入坐标，移动与保留图层回归通过 | Android Impeller 背景采样、纹理折射截图/位置变化录屏、降级与性能验证 |
+| 4 Liquid Glass | IN_PROGRESS：边缘折射/高光、镜片等级及实时更新回归通过；实际镜片和表面接入窗口/离屏输入坐标，移动、保留图层及父级滤镜切换回归通过 | Android Impeller 背景采样、纹理折射截图/位置变化录屏、降级与性能验证 |
 | 5 性能、全局回归与 Beta | NOT_STARTED | 实测性能、Release/JNI、数据与真机体验；用户反馈前不得宣布正式完成 |
 
-## 本轮唯一模块：固定 Dock 底部安全区域
+## 本轮唯一模块：玻璃父级图层动态变化回归
+
+- 从 `codex/dock-system-inset` 的 `52ba85f776b83663630c9bc6b7f5acf0dc732a84` 创建 `codex/glass-subpass-toggle`。Fetch 后 main 为 `4b390ac4c00345172d210e24415215da4f710e48`；main 的 Actions 保留期及按需 APK 上传变更仍待后续集成。Git refs 不能确认 PR/CI 状态，未重复受限 API 请求。
+- `test/glass_coordinate_context_test.dart` 在真实无头 Impeller BackdropFilter 下增加 4 个测试：对 1×/2×、保留镜片子层反复开关父级 `ImageFiltered`，与分别独立挂载的开/关参照比较首帧；先核实滤镜确实改变背景。另检查 `Opacity(.8)` 父层中镜片平移前后的周期纹理像素一致，并检查原背景确实重复。
+- 四项新增回归 **4 PASS**：滤镜开关在测试区域的平均 RGB 差为 0；透明度图层移动测试最大平均 RGB 差约 0.009。指定测试场景未复现错位，因此本轮未修改生产渲染代码。这些结果只覆盖合成纹理与所测图层，不能证明其他混合层或设备表现。
+- 无头 Impeller 玻璃坐标、滤镜、Shader、生命周期和 Dock 背景相关回归 **40 PASS**；`flutter analyze --no-pub` **No issues found**。日志在忽略目录 `check_out/glass-subpass-toggle/`；测试提交 `80fae4d13d83fdf0334f1224a8033742c1e860fb`。
+- 无 `/dev/kvm`、ADB 设备及 `/dev/dri` render 节点：Android 系统导航栏、软键盘、真实触摸、TalkBack、液态折射视觉、性能及 Release 启动均 **UNVERIFIED**。阶段一/二设备验收、阶段四/五和番茄钟跨进程结算风险保留，不交付最终 Beta。
+- 下一轮先核对远程与设备；优先真实 Android 上验证 Dock、Liquid Glass 动态效果及性能。环境仍受阻时选择一个已有证据、可独立修复的问题，不重复本轮图层测试。拟议 PR 源 `codex/glass-subpass-toggle`，目标 `codex/dock-system-inset`，外部连接先确认是否已有 PR。
+
+## 前轮模块：固定 Dock 底部安全区域
 
 - 从 `codex/dock-glass-semantics` 的 `ca71ef52030e0acde512d6a72cd20b05442cdbb8` 创建 `codex/dock-system-inset`。Fetch 后 main 为 `4b390ac4c00345172d210e24415215da4f710e48`；Actions 保留期和按需 APK 上传的 main 新变更仍需后续集成保留。Git refs 不能确认 PR/CI 状态，未重复请求受限 GitHub API。
 - `test/shell_dock_safe_area_test.dart` 使用真实 `XushiLabApp` 和 24 逻辑像素的模拟系统底部内边距：修复前浮动模式在安全区域上方，固定模式的底边位于屏幕底部、与该区域重叠 24 逻辑像素，1×/3× 均复现。此结果是 Widget 布局证据，不是真机截图。
