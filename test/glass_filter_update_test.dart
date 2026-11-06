@@ -29,6 +29,28 @@ int _difference(Uint8List a, Uint8List b) {
   return sum;
 }
 
+class _Checker extends CustomPainter {
+  const _Checker();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint();
+    const cell = 12.0;
+    for (var y = 0; y < size.height; y += cell.toInt()) {
+      for (var x = 0; x < size.width; x += cell.toInt()) {
+        paint.color = ((x ~/ cell + y ~/ cell) % 2 == 0)
+            ? const Color(0xff303030)
+            : const Color(0xffd0d0d0);
+        canvas.drawRect(
+            Rect.fromLTWH(x.toDouble(), y.toDouble(), cell, cell), paint);
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _Checker oldDelegate) => false;
+}
+
 void _viewport(WidgetTester tester) {
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = const Size(500, 300);
@@ -72,6 +94,183 @@ Widget _fixture(Key key, Widget child,
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   final skip = !ui.ImageFilter.isShaderFilterSupported;
+
+  testWidgets('moving lens and backdrop sample their current positions',
+      (tester) async {
+    _viewport(tester);
+    const key = ValueKey('moving-capture');
+    final left = ValueNotifier<double>(20);
+    final swapped = ValueNotifier<bool>(false);
+    addTearDown(() async {
+      await tester.pumpWidget(const SizedBox.shrink());
+      left.dispose();
+      swapped.dispose();
+    });
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: Center(
+          child: RepaintBoundary(
+            key: key,
+            child: SizedBox(
+              width: 320,
+              height: 100,
+              child: Stack(children: [
+                Positioned.fill(
+                  child: ValueListenableBuilder<bool>(
+                    valueListenable: swapped,
+                    builder: (context, value, _) => DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          colors: value
+                              ? const [Color(0xffc0c0c0), Color(0xff202020)]
+                              : const [Color(0xff202020), Color(0xffc0c0c0)],
+                          stops: const [.5, .5],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                ValueListenableBuilder<double>(
+                  valueListenable: left,
+                  builder: (context, value, _) => Positioned(
+                    left: value,
+                    top: 18,
+                    width: 80,
+                    height: 64,
+                    child: LiquidGlassLens(
+                      level: XushiGlassLevel.ultra,
+                      borderRadius: BorderRadius.circular(24),
+                      tint: Colors.blueGrey,
+                      highlightX: .5,
+                      highlightStrength: 0,
+                    ),
+                  ),
+                ),
+              ]),
+            ),
+          ),
+        ),
+      ),
+    ));
+    await _ready(tester);
+    int red(Uint8List pixels, int x) => pixels[(50 * 320 + x) * 4];
+    final first = await _capture(tester, key);
+    final dark = red(first, 60);
+    left.value = 220;
+    await tester.pump();
+    final moved = await _capture(tester, key);
+    final light = red(moved, 260);
+    expect(light - dark, greaterThan(60),
+        reason:
+            'A moved lens must sample the background under its new center.');
+    swapped.value = true;
+    await tester.pump();
+    final changed = await _capture(tester, key);
+    final darkAgain = red(changed, 260);
+    expect(light - darkAgain, greaterThan(60),
+        reason: 'A stationary lens must respond to background changes.');
+    expect((darkAgain - dark).abs(), lessThan(8));
+    expect(tester.takeException(), isNull);
+    debugPrint('moving lens center red: $dark -> $light -> $darkAgain');
+  }, skip: skip);
+
+  testWidgets('moving lens refracts textured background at each position',
+      (tester) async {
+    _viewport(tester);
+    const key = ValueKey('checker-capture');
+    const tint = Colors.blueGrey;
+    final left = ValueNotifier<double>(20);
+    final refraction = ValueNotifier<bool>(true);
+    ui.FragmentShader? flatShader;
+    addTearDown(() async {
+      await tester.pumpWidget(const SizedBox.shrink());
+      flatShader?.dispose();
+      left.dispose();
+      refraction.dispose();
+    });
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: Center(
+          child: RepaintBoundary(
+            key: key,
+            child: SizedBox(
+              width: 320,
+              height: 140,
+              child: Stack(children: [
+                const Positioned.fill(child: CustomPaint(painter: _Checker())),
+                AnimatedBuilder(
+                  animation: Listenable.merge([left, refraction]),
+                  builder: (context, _) => Positioned(
+                    left: left.value,
+                    top: 38,
+                    width: 80,
+                    height: 64,
+                    child: refraction.value
+                        ? LiquidGlassLens(
+                            level: XushiGlassLevel.ultra,
+                            borderRadius: BorderRadius.circular(24),
+                            tint: tint,
+                            highlightX: .5,
+                            highlightStrength: .6,
+                          )
+                        : ClipRRect(
+                            borderRadius: BorderRadius.circular(24),
+                            child: BackdropFilter(
+                              filter: ui.ImageFilter.shader(flatShader!),
+                              child: const SizedBox.expand(),
+                            ),
+                          ),
+                  ),
+                ),
+              ]),
+            ),
+          ),
+        ),
+      ),
+    ));
+    await _ready(tester);
+    flatShader = GlassProgram.program!.fragmentShader()
+      ..setFloat(0, 80)
+      ..setFloat(1, 64)
+      ..setFloat(2, 24)
+      ..setFloat(3, tint.r)
+      ..setFloat(4, tint.g)
+      ..setFloat(5, tint.b)
+      ..setFloat(6, .16)
+      ..setFloat(7, 0)
+      ..setFloat(8, .5)
+      ..setFloat(9, .5)
+      ..setFloat(10, .6);
+    for (final x in [20.0, 110.0, 220.0]) {
+      left.value = x;
+      refraction.value = true;
+      await tester.pump();
+      final bent = await _capture(tester, key);
+      refraction.value = false;
+      await tester.pump();
+      final flat = await _capture(tester, key);
+      var inside = 0;
+      var outside = 0;
+      for (var y = 0; y < 140; y++) {
+        for (var px = 0; px < 320; px++) {
+          final i = (y * 320 + px) * 4;
+          final difference = (bent[i] - flat[i]).abs() +
+              (bent[i + 1] - flat[i + 1]).abs() +
+              (bent[i + 2] - flat[i + 2]).abs();
+          if (px >= x && px < x + 80 && y >= 38 && y < 102) {
+            inside += difference;
+          } else {
+            outside += difference;
+          }
+        }
+      }
+      debugPrint('moving lens x=$x: inside=$inside outside=$outside');
+      expect(inside, greaterThan(1000),
+          reason: 'The lens must refract the checker at this position.');
+      expect(outside, 0, reason: 'The lens must not change outside pixels.');
+    }
+    expect(tester.takeException(), isNull);
+  }, skip: skip);
 
   testWidgets('changing a mounted lens highlight updates its rendered pixels',
       (tester) async {
