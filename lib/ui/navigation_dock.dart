@@ -322,7 +322,31 @@ class _NavigationDockState extends State<NavigationDock>
                 final press = Curves.easeOut.transform(_press.value);
                 final stretch =
                     (_position.velocity * 0.02).clamp(-0.10, 0.18).toDouble();
-                final lensRect = g.lensRectFor(pos, widget.height);
+                final baseLensRect = g.lensRectFor(pos, widget.height);
+                // The floating surface has rounded corners; a small inset
+                // keeps the scaled lens inside that contour as it settles.
+                final edgeInset = widget.floating ? 5.0 : 0.0;
+                // Preserve the exact cell center while pressed: reduce the
+                // horizontal stretch near an edge before shifting the lens.
+                final targetCenter = baseLensRect.center.dx
+                    .clamp(g.cellWidth / 2, g.width - g.cellWidth / 2);
+                final availableHalf = targetCenter < g.width / 2
+                    ? targetCenter
+                    : g.width - targetCenter;
+                final scaleX = ((1 + stretch) * (1 + 0.05 * press)).clamp(
+                    0.0, 2 * (availableHalf - edgeInset) / baseLensRect.width);
+                final scaleY = ((1 - stretch * 0.35) * (1 + 0.08 * press))
+                    .clamp(0.0, widget.height / baseLensRect.height);
+                // The spring can overshoot the end cell while the pressed
+                // lens is stretched. Keep the entire transformed lens in
+                // the dock without changing pointer or spring state.
+                final halfWidth = baseLensRect.width * scaleX / 2;
+                final centerX = baseLensRect.center.dx
+                    .clamp(
+                        halfWidth + edgeInset, g.width - halfWidth - edgeInset)
+                    .toDouble();
+                final lensRect = baseLensRect
+                    .shift(Offset(centerX - baseLensRect.center.dx, 0));
                 return Stack(
                   children: [
                     // Refraction source: the segment of the glyph row
@@ -354,8 +378,8 @@ class _NavigationDockState extends State<NavigationDock>
                       child: RepaintBoundary(
                         child: Transform.scale(
                           key: const ValueKey('dock-lens'),
-                          scaleX: (1 + stretch) * (1 + 0.05 * press),
-                          scaleY: (1 - stretch * 0.35) * (1 + 0.08 * press),
+                          scaleX: scaleX,
+                          scaleY: scaleY,
                           child: LiquidGlassLens(
                             level: widget.glassLevel,
                             borderRadius: BorderRadius.circular(26),
