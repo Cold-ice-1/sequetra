@@ -16,6 +16,7 @@
 
 - 基于 `codex/visual-glass-live-filter` 的 `d2dd7cfbc5543f315c773b408e2e0639c0bf87f0` 建立 `codex/visual-glass-moving-backdrop`。Fetch 分支及 PR head refs 后 main 为 `bac8a5883acac65852b35dc58c3c38f8890c842c`，beta-candidate 为 `d36dbd36e3d7c910efa37b1afa9c991007e4a56b`。Git refs 不能确定 PR 的状态或目标，已按用户要求准备 PR；没有绕过代理或反复请求 GitHub API。
 - `test/glass_filter_update_test.dart` 新增两项无头 Impeller 真实 BackdropFilter 像素回归：实际 LiquidGlassLens 在深、浅背景间移动，镜片中心红通道为 41→176，固定镜片后切换背景恢复为 41；表明所测场景读取当前背景位置。第二项在合成棋盘纹理的三个位置分别与相同材质的零折射对照，镜片区域 RGB 差值分别为 283887、25301、259602，区域外差值均为 0。它们属于真实测试器渲染，但背景为合成纹理，不是 Android 真机、界面截图或性能测量。本轮未发现需修改生产代码的问题。
+- 按用户要求创建 PR 前，仅执行一次 `gh pr list` 查询当前源分支的开放 PR；CLI 返回 `Forbidden`，未给出可确认的 HTTP 状态码，故停止 GitHub API 请求，未重复尝试或创建 PR。正常 Git 推送可用；外部 GitHub 连接需具备对应仓库 Pull requests 读取和创建权限，并先查询是否已有同源/目标 PR。
 - 使用 `--enable-impeller` 的玻璃及 Dock 相关回归 **23/23 PASS**；默认后端相关回归 **99/99 PASS**（两组重叠，不相加）；静态检查 **No issues found**。新增两个测试所在文件在默认不支持 ImageFilter.shader 的后端共 **5 项显式跳过**，需用 `--enable-impeller` 运行，不能计为默认后端通过。证据保存在忽略目录 `check_out/glass-moving-backdrop/`。测试提交 `a6affbb7745312511b9405ed66f50de063811989`；文档提交及推送/PR 结果见本轮报告。
 - 没有 `/dev/kvm`、已连接 Android 设备或 `/dev/dri` render 节点。Android 真机/GLES/Vulkan 的采样坐标、动态视觉效果、触摸、性能与 Release 启动均 **UNVERIFIED**；阶段一/二设备验收、阶段三玻璃边缘裁切、阶段四/五、页面按需构建的其他初始化影响和番茄钟跨进程结算风险仍保留。不发布 Beta。
 - 下一轮先核对远程、已有 PR 和设备；优先用 Android Impeller 验证真实纹理背景、镜片连续移动和性能。环境仍受限时只推进一个有证据的玻璃小模块。拟议 PR 源 `codex/visual-glass-moving-backdrop`、目标 `codex/visual-glass-live-filter`，外部连接须先检查是否已有 PR。本轮停止。
