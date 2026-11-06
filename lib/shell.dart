@@ -116,12 +116,17 @@ class _ShellPageState extends State<ShellPage> with TickerProviderStateMixin {
           ),
         ),
         if (!floating)
-          NavigationDock(
-            items: xushiDockItems,
-            selectedIndex: _tab,
-            onSelect: (i) => setState(() => _tab = i),
-            glassLevel: settings.glassLevel,
-            floating: false,
+          SafeArea(
+            top: false,
+            left: false,
+            right: false,
+            child: NavigationDock(
+              items: xushiDockItems,
+              selectedIndex: _tab,
+              onSelect: (i) => setState(() => _tab = i),
+              glassLevel: settings.glassLevel,
+              floating: false,
+            ),
           ),
       ],
     );
