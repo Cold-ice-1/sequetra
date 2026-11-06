@@ -1,6 +1,6 @@
 # Codex 开发进度
 
-更新时间：2026-11-06。当前任务：**五阶段视觉重构；阶段一/二保留设备与视觉验收阻断，按最新安排优先完善 Liquid Glass，本轮提升真实 Dock 背景纹理的可辨识度。** 用户允许设备/KVM/网络受限时推进独立任务，最终设备与视觉验收不可豁免。每轮完成有限模块、测试提交推送、记录后主动停止，不读取或猜测额度。
+更新时间：2026-11-06。当前任务：**五阶段视觉重构；阶段一/二保留设备与视觉验收阻断，按最新安排优先完善 Liquid Glass，本轮修复小尺寸玻璃的 Shader 圆角与裁切轮廓不一致。** 用户允许设备/KVM/网络受限时推进独立任务，最终设备与视觉验收不可豁免。每轮完成有限模块、测试提交推送、记录后主动停止，不读取或猜测额度。
 
 用户最新交付顺序：Liquid Glass → 性能优化 → 全量自动化 → 独立内部 Beta → 用户 Android 实机验收。既有图标与四模块真机验收继续保留，不能以本地测试代替；用户验收前不得宣布最终完成。每轮仍只完成有限模块、验证、提交推送并停止。
 
@@ -11,10 +11,19 @@
 | 1 启动图标 | 代码、Release 构建、DEX/JNI 和 APK 图标资源 PASS；整体未完成 | Android 启动器普通/主题图标与系统遮罩真实截图 |
 | 2 四模块与主题中心 UI | IN_PROGRESS：已有布局、表单/详情、编辑/删除及主题保存反馈回归；视觉待验收 | Android 实际视觉验收（阻断保留，不能用 Widget 测试替代） |
 | 3 Dock、手势与动画 | IN_PROGRESS：松手命中、滚动归属、回弹中断、快速切页、模式切换同步、局部状态、父级确认衔接和快速滑动回弹中心边界 Widget 回归完成 | 端点缩放/回弹边缘、折射背景覆盖、导航语义及底部系统安全区域已做 Widget 回归；其他页面初始化影响及真实触摸与交互录屏 |
-| 4 Liquid Glass | IN_PROGRESS：边缘折射/高光、镜片等级及实时更新回归通过；实际镜片和表面接入窗口/离屏输入坐标；Ultra Dock 背景细节及移动回归通过 | Android Impeller 背景采样、纹理折射截图/位置变化录屏、降级与性能验证 |
+| 4 Liquid Glass | IN_PROGRESS：边缘折射/高光、镜片等级及实时更新回归通过；实际镜片和表面接入窗口/离屏输入坐标；Ultra Dock 背景细节、移动及圆角归一化回归通过 | Android Impeller 背景采样、纹理折射截图/位置变化录屏、降级与性能验证 |
 | 5 性能、全局回归与 Beta | NOT_STARTED | 实测性能、Release/JNI、数据与真机体验；用户反馈前不得宣布正式完成 |
 
-## 本轮唯一模块：Ultra Dock 背景纹理可辨识度
+## 本轮唯一模块：玻璃 Shader 圆角归一化
+
+- 从 `codex/dock-visible-refraction` 的 `cdf0e035abb539f46b8807e623091bb8b096d0db` 创建 `codex/glass-clamped-radius`。Fetch 后 main 仍为 `4b390ac4c00345172d210e24415215da4f710e48`；main 的 PR #21/#22 Actions 保留期和按需 APK 上传配置仍待 Beta 集成，不能覆盖。Git refs 不能确认 PR/CI 状态，未重复受限 API 请求。
+- `test/glass_corner_radius_test.dart` 使用真实无头 Impeller 镜片/玻璃面、纹理背景和完整窗口截图，比较过大圆形半径与 Flutter 归一化后等效圆角：修复前窄/矮组件在 1×/2× 的 8 项对照均失败，平均 RGB 差约 47–90。与轮廓大小不同的普通半径另做对照，避免把所有半径都固定成同一个值。
+- `lib/ui/liquid_glass.dart` 根据实际组件尺寸调用 Flutter `RRect.scaleRadii()`，将归一化后的半径传给镜片和玻璃面 Shader，使现有圆形圆角的 SDF 与裁切一致；保留其余渲染及降级逻辑。当前应用调用均使用圆形统一圆角；Shader 仍只有一个半径，对各角或椭圆半径不同的形状不保证精确匹配。
+- 新增像素测试 **12 PASS**（8 项等效轮廓、4 项有效半径变化）；无头 Impeller 玻璃/Dock 相关回归 **61 PASS**；默认后端相关回归 **14 PASS / 2 SKIP**（Shader ImageFilter 不受支持）；`flutter analyze --no-pub` **No issues found**。上一轮全量为 421 PASS / 22 SKIP，本轮没有重复全量。日志在忽略目录 `check_out/glass-clamped-radius/`；代码提交 `adc0d804c7b3090ec0c04c3e727f6163c99c5c3c`。
+- 无 `/dev/kvm`、ADB 设备及 `/dev/dri` render 节点：真实 Android 玻璃视觉、触摸、GLES 方向、性能、启动和数据升级均 **UNVERIFIED**。没有构建或交付本轮 APK；番茄钟跨进程结算风险仍未解决，不宣布 Beta 完成。
+- 下一轮先核对远程和设备；优先真实 Android 测试 Dock 纹理折射与性能，条件仍受阻时选择有证据的独立玻璃问题。最终内部 Beta 需安全整合 main 的 PR #21/#22、完成全量自动化并等待用户真机验收。拟议 PR 源 `codex/glass-clamped-radius`，目标 `codex/dock-visible-refraction`。
+
+## 前轮模块：Ultra Dock 背景纹理可辨识度
 
 - 从 `codex/glass-subpass-toggle` 的 `e9f3a2367ee810e33b4a1535601b72c3896fd135` 创建 `codex/dock-visible-refraction`。Fetch 后 main 为 `4b390ac4c00345172d210e24415215da4f710e48`；PR #21/#22 已进入 main，其 CI 存储保留期与按需 APK 上传尚未进入视觉链，后续独立 Beta 集成必须保留。Git refs 不代表 PR/CI 当前状态，未重复受限 API 请求。
 - 无头 Impeller 中用真实 NavigationDock、12 逻辑像素高对比条纹及同亮度纯色对照：原有 18 模糊下，实际镜片内纹理/纯色平均 RGB 差在 1×/2× 分别约 **0.80/0.87**；实际 Dock 的背景纹理被大幅抹平。临时将 Shader 位移设为 0 做条纹及纯色四组对照，恢复原文件后未提交实验 Shader；背景相关折射响应平均差约 **0.76** 色阶。这是合成场景测量，不是真机可见性或性能证明。
