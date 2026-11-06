@@ -1,6 +1,6 @@
 # Codex 开发进度
 
-更新时间：2026-11-06。当前任务：**五阶段视觉重构；阶段一/二保留设备与视觉验收阻断，本轮修复阶段三 Dock 镜片在端点回弹时的边缘越界。** 用户允许设备/KVM/网络受限时推进独立任务，最终设备与视觉验收不可豁免。每轮完成有限模块、测试提交推送、记录后主动停止，不读取或猜测额度。
+更新时间：2026-11-06。当前任务：**五阶段视觉重构；阶段一/二保留设备与视觉验收阻断，本轮修复阶段三 Dock 镜片缩放时折射图标背景的覆盖范围。** 用户允许设备/KVM/网络受限时推进独立任务，最终设备与视觉验收不可豁免。每轮完成有限模块、测试提交推送、记录后主动停止，不读取或猜测额度。
 
 ## 五阶段状态与本轮起点
 
@@ -8,11 +8,20 @@
 | --- | --- | --- |
 | 1 启动图标 | 代码、Release 构建、DEX/JNI 和 APK 图标资源 PASS；整体未完成 | Android 启动器普通/主题图标与系统遮罩真实截图 |
 | 2 四模块与主题中心 UI | IN_PROGRESS：已有布局、表单/详情、编辑/删除及主题保存反馈回归；视觉待验收 | Android 实际视觉验收（阻断保留，不能用 Widget 测试替代） |
-| 3 Dock、手势与动画 | IN_PROGRESS：松手命中、滚动归属、回弹中断、快速切页、模式切换同步、局部状态、父级确认衔接和快速滑动回弹中心边界 Widget 回归完成 | 端点缩放/回弹边缘已做 Widget 几何回归；其他页面初始化影响及真实触摸与交互录屏 |
+| 3 Dock、手势与动画 | IN_PROGRESS：松手命中、滚动归属、回弹中断、快速切页、模式切换同步、局部状态、父级确认衔接和快速滑动回弹中心边界 Widget 回归完成 | 端点缩放/回弹边缘及折射背景覆盖已做 Widget 几何回归；其他页面初始化影响及真实触摸与交互录屏 |
 | 4 Liquid Glass | IN_PROGRESS：边缘折射/高光、镜片等级及实时更新回归通过；实际镜片和表面接入窗口/离屏输入坐标，移动与保留图层回归通过 | Android Impeller 背景采样、纹理折射截图/位置变化录屏、降级与性能验证 |
 | 5 性能、全局回归与 Beta | NOT_STARTED | 实测性能、Release/JNI、数据与真机体验；用户反馈前不得宣布正式完成 |
 
-## 本轮唯一模块：Dock 镜片端点回弹边缘
+## 本轮唯一模块：Dock 折射背景覆盖
+
+- 从 `codex/dock-lens-edge-fit` 的 `07433b353323af0806d08f9924a18f3da63a6386` 创建 `codex/dock-glass-backdrop-coverage`。Fetch 后 main 仍为 `4b390ac4c00345172d210e24415215da4f710e48`；其 Actions 保留期和按需 APK 上传变更仍待后续集成保留。Git refs 不能证明 PR/CI 状态，未重复受限 API 请求。
+- `test/dock_glass_backdrop_coverage_test.dart` 使用真实 Dock Widget 核对背景源和缩放后镜片：修复前中心项按压时背景源相对镜片每侧短约 2.25 逻辑像素；快速回弹首帧一侧短约 8.1。几何不足意味着边缘无法采样被裁掉的图标背景，但尚无真实设备像素证据证明用户必然看见断层。
+- `lib/ui/navigation_dock.dart` 使用镜片缩放后与原有尺寸的较大范围作为折射图标背景裁切区，并调整源行平移保持与 Dock 原坐标对齐；不改变命中、动画、Shader 或业务。`test/dock_lens_edge_fit_test.dart` 补充首帧 pump，确保上轮端点与单项测试确实推进到按压动画，而不只验证动画启动前的状态。
+- 新增测试 **8 PASS**：standard/ultra、浮动/平面、DPR 1/3 的按压、拖动和 30 帧回弹，验证裁切区包含镜片且原图标行保持对齐；已修正的端点测试 **9 PASS**。常规 Dock、手势及玻璃相关回归 **69 PASS**；无头 Impeller 中新测试、端点和玻璃坐标/滤镜回归 **33 PASS**；`flutter analyze --no-pub` **No issues found**。测试集有重叠，日志在忽略目录 `check_out/dock-glass-backdrop-coverage/`。代码提交 `da5d482d08df78af58d07cae85595225a682e06f`。
+- 无 `/dev/kvm`、ADB 设备及 `/dev/dri` render 节点：Android 实际折射、抗锯齿、触摸手感、性能、Release 启动仍 **UNVERIFIED**。本轮验证源层几何，不将其视为真实像素或视觉验收；阶段一/二设备验收、阶段四/五和番茄钟跨进程结算风险仍保留，不交付最终 Beta。
+- 下一轮先核对设备及远程，优先真实 Android 的 Dock/Liquid Glass 动态效果和性能；若仍受阻，选择可独立验证的现存问题。拟议 PR 源 `codex/dock-glass-backdrop-coverage`，目标 `codex/dock-lens-edge-fit`，外部连接先核对是否已有 PR。
+
+## 前轮模块：Dock 镜片端点回弹边缘
 
 - 从 `codex/visual-glass-runtime-geometry` 的 `cb81d5f8734f329c8cc1e31542d7c927bc71147e` 创建 `codex/dock-lens-edge-fit`。Fetch 发现 main 已更新为 `4b390ac4c00345172d210e24415215da4f710e48`，合入 PR #21/#22 的 Actions 保留期和手动触发时 APK 上传配置；本分支未包含 main 新提交。未来集成须保留 `.github/workflows/ci.yml`、`startup-check.yml` 和 `docs/actions-storage-maintenance.md` 的新变更，不覆盖已有隐私防护。Git refs 不能确认当前 PR/CI 状态；未重复受限 GitHub API 请求。
 - `test/dock_lens_edge_fit_test.dart` 在真实 Dock Widget 模拟 400 宽、8ms 快速左右滑动；修复前平面/浮动四个场景均越界，最先观察到回弹帧左侧约 5.77、右侧约 3.10 逻辑像素超出矩形容器。浮动圆角轮廓还有裁切风险，不能仅凭指示器中心在范围内断言整个形状可见。这是 Widget 几何数据，不是真机截图。
