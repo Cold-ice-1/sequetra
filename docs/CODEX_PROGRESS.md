@@ -1,6 +1,6 @@
 # Codex 开发进度
 
-更新时间：2026-11-06。当前任务：**五阶段视觉重构；阶段一/二保留设备与视觉验收阻断，按最新安排优先完善 Liquid Glass，本轮将 main 的 Actions 维护更新安全整合到视觉开发链。** 用户允许设备/KVM/网络受限时推进独立任务，最终设备与视觉验收不可豁免。每轮完成有限模块、测试提交推送、记录后主动停止，不读取或猜测额度。
+更新时间：2026-11-06。当前任务：**五阶段视觉重构；阶段一/二保留设备与视觉验收阻断，按最新安排优先完善 Liquid Glass，本轮修复同一存储实例下专注历史并发覆盖风险。** 用户允许设备/KVM/网络受限时推进独立任务，最终设备与视觉验收不可豁免。每轮完成有限模块、测试提交推送、记录后主动停止，不读取或猜测额度。
 
 用户最新交付顺序：Liquid Glass → 性能优化 → 全量自动化 → 独立内部 Beta → 用户 Android 实机验收。既有图标与四模块真机验收继续保留，不能以本地测试代替；用户验收前不得宣布最终完成。每轮仍只完成有限模块、验证、提交推送并停止。
 
@@ -12,9 +12,18 @@
 | 2 四模块与主题中心 UI | IN_PROGRESS：已有布局、表单/详情、编辑/删除及主题保存反馈回归；视觉待验收 | Android 实际视觉验收（阻断保留，不能用 Widget 测试替代） |
 | 3 Dock、手势与动画 | IN_PROGRESS：松手命中、滚动归属、回弹中断、快速切页、模式切换同步、局部状态、父级确认衔接和快速滑动回弹中心边界 Widget 回归完成 | 端点缩放/回弹边缘、折射背景覆盖、导航语义及底部系统安全区域已做 Widget 回归；其他页面初始化影响及真实触摸与交互录屏 |
 | 4 Liquid Glass | IN_PROGRESS：边缘折射/高光、镜片等级及实时更新回归通过；实际镜片和表面接入窗口/离屏输入坐标；Ultra Dock 背景细节、移动及圆角归一化回归通过；对照卡拖动边界及背景纹理已完成无头回归 | Android Impeller 背景采样、纹理折射截图/位置变化录屏、降级与性能验证 |
-| 5 性能、全局回归与 Beta | IN_PROGRESS：帧统计与 main Actions 维护更新已整合；设备测量未开始 | 实测性能、Release/JNI、数据与真机体验；用户反馈前不得宣布正式完成 |
+| 5 性能、全局回归与 Beta | IN_PROGRESS：帧统计与 main Actions 维护更新已整合；专注历史同实例并发保护完成，设备测量未开始 | 实测性能、Release/JNI、数据与真机体验；用户反馈前不得宣布正式完成 |
 
-## 本轮唯一模块：视觉开发链整合 main 的 Actions 维护更新
+## 本轮唯一模块：同一存储实例的专注历史并发保护
+
+- 从 `codex/visual-main-maintenance-sync` 的 `f82cdfd15f302f74b108d53d0c769ef4611e05f7` 创建 `codex/focus-history-shared-state`。Fetch 后 main 为 `4b390ac4c00345172d210e24415215da4f710e48`，当前分支继承 PR #21/#22 的 Actions 维护更新。Git refs 不证明 PR/CI 状态，未重复受限 GitHub API 请求。
+- 复现 `FocusRepo` 共用同一 `SharedPreferences` 时各自持有旧历史快照：两次并发记录原本应为 2 次、40 分钟，修复前落盘只有 1 次。缓存先更新而平台尚未确认或写入失败时，新仓库原来也可能把未确认值当作有效历史。
+- `lib/data/repos.dart` 为同一 preferences 实例共享最近确认的历史快照及可见状态，记录在既有队列中以确认快照为基准；写入进行中或失败后的不确定缓存不能被当作已确认数据。检测到外部变化或损坏时阻止覆盖，并使此前排队请求失效；明确恢复后可重新加载。共享通知只在有监听者时订阅，处理监听者移除及仓库销毁；平台错误只暴露类型和存储键。没有更改存储键、历史 JSON 结构或现有用户数据。
+- `test/focus_history_shared_state_test.dart` **18 PASS**，覆盖真实 SharedPreferences 接口的模拟存储与缓存优先失败、两仓库并发、失败后队列、外部损坏、未确认写入、恢复、通知与销毁。全量默认后端 Flutter 测试 **450 PASS / 34 SKIP（默认后端不支持 Shader ImageFilter）**；`flutter analyze --no-pub` **No issues found**。日志位于忽略目录 `check_out/focus-history-shared-state/`；代码提交 `ac5868d0530861eb6689262a174d327d3c24acd2`。
+- 此保护仅协调**同一 isolate 内共用同一 preferences 实例**的仓库。它不提供跨 isolate/同时多进程的事务；写入失败但平台实际持久化的模糊结果仍需设备验证。历史与会话仍是两个键，进程恰在两次写入之间终止时的重复结算风险**未修复**。真实 Android 数据、重启、升级和玻璃/性能均 **UNVERIFIED**，本轮未构建或交付 APK。
+- 下一轮先核对远程与设备；继续处理跨进程结算前，先验证可兼容旧会话与历史的持久化检查点及中断恢复方案，不能重置或覆盖用户数据。内部 Beta 仍须完成自动化、构建与用户真机验收。拟议 PR 源 `codex/focus-history-shared-state`，目标 `codex/visual-main-maintenance-sync`。
+
+## 前轮模块：视觉开发链整合 main 的 Actions 维护更新
 
 - 从 `codex/glass-proof-texture` 的 `8e0108445d9512dd2adde1babb7f217f8542d428` 创建 `codex/visual-main-maintenance-sync`，将最新 main `4b390ac4c00345172d210e24415215da4f710e48` 合入该独立分支，合并提交 `05675343ad6c12342a245a17d0cf5f743e7c6e4c`。两父提交关系已核对，未修改 main 或自动合并 PR。
 - 继承 main 中 PR #21/#22 的短保留期和手动上传条件。无文本冲突，但发现视觉链额外的 Release 诊断附件仍会在普通 CI 上传，原 Debug 通配符也会包含 Release APK；`ci.yml` 现将 Release 诊断上传限定为手动运行并保留 3 天，Debug 附件只包含 `app-debug.apk`。普通 CI 的 Release 构建和 DEX/JNI 检查继续执行；Startup 证据保留 7 天。`docs/actions-storage-maintenance.md` 追加集成后的实际策略，原维护记录保留。
