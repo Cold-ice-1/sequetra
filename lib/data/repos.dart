@@ -470,6 +470,7 @@ class FocusRepo extends ChangeNotifier {
   _FocusSessionState get _sessionState =>
       _sessionStates[prefs] ??= _FocusSessionState();
   bool _sessionLoaded = false;
+  int? _localSessionRevision;
   final _settlements = Expando<_FocusSettlement>();
   Map<String, dynamic>? _pendingClearSession;
 
@@ -485,6 +486,14 @@ class FocusRepo extends ChangeNotifier {
   bool _ownsPendingClear(_FocusSettlement settlement) =>
       session == null &&
       settlement.clearRevision == _sessionState.intentRevision;
+
+  /// Whether a failed page restoration still owns the current session intent.
+  /// Another repository sharing these preferences can replace the session while
+  /// this repository's in-memory snapshot remains unchanged.
+  bool canRetrySettlement(Map<String, dynamic> snapshot) =>
+      (identical(session, snapshot) &&
+          _localSessionRevision == _sessionState.intentRevision) ||
+      identical(pendingSettlementSession, snapshot);
 
   /// Share an in-flight settlement across pages using this repository. After
   /// history succeeds, an explicit retry only clears the same session intent.
@@ -553,6 +562,7 @@ class FocusRepo extends ChangeNotifier {
       }
       // No memory or storage changes until the entire record is validated.
       state.intentRevision++;
+      _localSessionRevision = state.intentRevision;
       session = decoded;
       _sessionLoaded = true;
       state.loadFailed = false;
@@ -580,6 +590,7 @@ class FocusRepo extends ChangeNotifier {
       // Publish intent immediately for the page's completion ownership checks.
       // Never replace it with an older request when that request finishes.
       state.intentRevision++;
+      _localSessionRevision = state.intentRevision;
       session = next == null ? null : Map<String, dynamic>.of(next);
       final write = state.tail.then<void>((_) async {
         // A later explicit reload may unlock new requests, but must not revive

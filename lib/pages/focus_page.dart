@@ -34,6 +34,7 @@ class _FocusPageState extends State<FocusPage> {
   int _settingsRevision = 0;
   bool _settingsSaving = false;
   bool _settingsFailed = false;
+  Map<String, dynamic>? _failedRestore;
   final _settingsErrorKey = GlobalKey();
 
   Future<void> _saveSettings(FocusRepo repo) async {
@@ -119,13 +120,42 @@ class _FocusPageState extends State<FocusPage> {
         _armTicker();
         return;
       }
-      unawaited(_settleAfterRestore(repo, s).catchError(_reportPersistenceError));
+      _beginRestoreSettlement(repo, s);
       return;
     }
     _run = _Run.paused;
     _remaining = Duration(
         milliseconds:
             s['remainingMs'] as int? ?? _phaseMinutes(repo) * 60000);
+  }
+
+  void _beginRestoreSettlement(dynamic repo, Map<String, dynamic> snapshot) {
+    final revision = _sessionRevision;
+    unawaited(_settleAfterRestore(repo, snapshot).catchError(
+      (Object error, StackTrace stack) {
+        if (mounted &&
+            revision == _sessionRevision &&
+            repo.canRetrySettlement(snapshot) == true) {
+          setState(() => _failedRestore = snapshot);
+        }
+        _reportPersistenceError(error, stack);
+      },
+    ));
+  }
+
+  void _retryRestoreSettlement(dynamic repo) {
+    final snapshot = _failedRestore;
+    if (snapshot == null) return;
+    setState(() => _failedRestore = null);
+    if (repo.canRetrySettlement(snapshot) != true) {
+      final messenger = ScaffoldMessenger.maybeOf(context);
+      messenger?.removeCurrentSnackBar();
+      messenger?.showSnackBar(const SnackBar(
+        content: Text('专注状态已更新，请重新打开页面。'),
+      ));
+      return;
+    }
+    _beginRestoreSettlement(repo, snapshot);
   }
 
   Future<void> _settleAfterRestore(
@@ -157,6 +187,7 @@ class _FocusPageState extends State<FocusPage> {
   void _persist(dynamic repo) {
     // Even an idle reset/phase selection (null -> null) supersedes restoration.
     _sessionRevision++;
+    _failedRestore = null;
     final Future<void> write = repo.saveSession(
       _run == _Run.idle
           ? null
@@ -297,6 +328,16 @@ class _FocusPageState extends State<FocusPage> {
               _Run.idle => '准备开始',
             },
           ),
+          if (_failedRestore != null)
+            Column(
+              children: [
+                Text('专注记录尚未完成保存，请重试。', style: TextStyle(color: scheme.error)),
+                TextButton(
+                  onPressed: () => _retryRestoreSettlement(repo),
+                  child: const Text('重试保存专注记录'),
+                ),
+              ],
+            ),
           const SizedBox(height: LayoutTokens.sectionGap),
           Wrap(
             alignment: WrapAlignment.center,
