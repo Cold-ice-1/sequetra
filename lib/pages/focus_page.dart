@@ -34,7 +34,7 @@ class _FocusPageState extends State<FocusPage> {
   int _settingsRevision = 0;
   bool _settingsSaving = false;
   bool _settingsFailed = false;
-  Map<String, dynamic>? _failedRestore;
+  Map<String, dynamic>? _failedSettlement;
   final _settingsErrorKey = GlobalKey();
 
   Future<void> _saveSettings(FocusRepo repo) async {
@@ -120,7 +120,7 @@ class _FocusPageState extends State<FocusPage> {
         _armTicker();
         return;
       }
-      _beginRestoreSettlement(repo, s);
+      _beginSettlement(repo, s);
       return;
     }
     _run = _Run.paused;
@@ -129,24 +129,24 @@ class _FocusPageState extends State<FocusPage> {
             s['remainingMs'] as int? ?? _phaseMinutes(repo) * 60000);
   }
 
-  void _beginRestoreSettlement(dynamic repo, Map<String, dynamic> snapshot) {
+  void _beginSettlement(dynamic repo, Map<String, dynamic> snapshot) {
     final revision = _sessionRevision;
-    unawaited(_settleAfterRestore(repo, snapshot).catchError(
+    unawaited(_settleSnapshot(repo, snapshot).catchError(
       (Object error, StackTrace stack) {
         if (mounted &&
             revision == _sessionRevision &&
             repo.canRetrySettlement(snapshot) == true) {
-          setState(() => _failedRestore = snapshot);
+          setState(() => _failedSettlement = snapshot);
         }
         _reportPersistenceError(error, stack);
       },
     ));
   }
 
-  void _retryRestoreSettlement(dynamic repo) {
-    final snapshot = _failedRestore;
+  void _retrySettlement(dynamic repo) {
+    final snapshot = _failedSettlement;
     if (snapshot == null) return;
-    setState(() => _failedRestore = null);
+    setState(() => _failedSettlement = null);
     if (repo.canRetrySettlement(snapshot) != true) {
       final messenger = ScaffoldMessenger.maybeOf(context);
       messenger?.removeCurrentSnackBar();
@@ -155,10 +155,10 @@ class _FocusPageState extends State<FocusPage> {
       ));
       return;
     }
-    _beginRestoreSettlement(repo, snapshot);
+    _beginSettlement(repo, snapshot);
   }
 
-  Future<void> _settleAfterRestore(
+  Future<void> _settleSnapshot(
       dynamic repo, Map<String, dynamic> restoringSession) async {
     final restoringRevision = _sessionRevision;
     final completedFocus = _phase == _Phase.focus;
@@ -187,7 +187,7 @@ class _FocusPageState extends State<FocusPage> {
   void _persist(dynamic repo) {
     // Even an idle reset/phase selection (null -> null) supersedes restoration.
     _sessionRevision++;
-    _failedRestore = null;
+    _failedSettlement = null;
     final Future<void> write = repo.saveSession(
       _run == _Run.idle
           ? null
@@ -265,10 +265,25 @@ class _FocusPageState extends State<FocusPage> {
     final repo = Services.of(context).focus;
     final completingSession = repo.session;
     final completingEndAt = _endAt;
+    final completingRevision = _sessionRevision;
     final completedFocus = _phase == _Phase.focus;
     final nextCycle = _cycle + (completedFocus ? 1 : 0);
-    final settled = await repo.settleSession(completingSession,
-        minutes: completedFocus ? repo.focusMinutes : null);
+    final bool settled;
+    try {
+      settled = await repo.settleSession(completingSession,
+          minutes: completedFocus ? repo.focusMinutes : null);
+    } catch (error, stack) {
+      if (mounted &&
+          completingSession != null &&
+          _sessionRevision == completingRevision &&
+          identical(_endAt, completingEndAt) &&
+          _run == _Run.running &&
+          repo.canRetrySettlement(completingSession)) {
+        setState(() => _failedSettlement = completingSession);
+      }
+      _reportPersistenceError(error, stack);
+      return;
+    }
     if (!settled ||
         !mounted ||
         !identical(_endAt, completingEndAt) ||
@@ -328,12 +343,12 @@ class _FocusPageState extends State<FocusPage> {
               _Run.idle => '准备开始',
             },
           ),
-          if (_failedRestore != null)
+          if (_failedSettlement != null)
             Column(
               children: [
                 Text('专注记录尚未完成保存，请重试。', style: TextStyle(color: scheme.error)),
                 TextButton(
-                  onPressed: () => _retryRestoreSettlement(repo),
+                  onPressed: () => _retrySettlement(repo),
                   child: const Text('重试保存专注记录'),
                 ),
               ],
