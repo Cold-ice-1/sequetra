@@ -1,6 +1,6 @@
 # Codex 开发进度
 
-更新时间：2026-11-06。当前任务：**五阶段视觉重构；阶段一/二保留设备与视觉验收阻断，按最新安排优先完善 Liquid Glass，本轮为玻璃对照卡增加可辨识的背景纹理。** 用户允许设备/KVM/网络受限时推进独立任务，最终设备与视觉验收不可豁免。每轮完成有限模块、测试提交推送、记录后主动停止，不读取或猜测额度。
+更新时间：2026-11-06。当前任务：**五阶段视觉重构；阶段一/二保留设备与视觉验收阻断，按最新安排优先完善 Liquid Glass，本轮将 main 的 Actions 维护更新安全整合到视觉开发链。** 用户允许设备/KVM/网络受限时推进独立任务，最终设备与视觉验收不可豁免。每轮完成有限模块、测试提交推送、记录后主动停止，不读取或猜测额度。
 
 用户最新交付顺序：Liquid Glass → 性能优化 → 全量自动化 → 独立内部 Beta → 用户 Android 实机验收。既有图标与四模块真机验收继续保留，不能以本地测试代替；用户验收前不得宣布最终完成。每轮仍只完成有限模块、验证、提交推送并停止。
 
@@ -12,9 +12,17 @@
 | 2 四模块与主题中心 UI | IN_PROGRESS：已有布局、表单/详情、编辑/删除及主题保存反馈回归；视觉待验收 | Android 实际视觉验收（阻断保留，不能用 Widget 测试替代） |
 | 3 Dock、手势与动画 | IN_PROGRESS：松手命中、滚动归属、回弹中断、快速切页、模式切换同步、局部状态、父级确认衔接和快速滑动回弹中心边界 Widget 回归完成 | 端点缩放/回弹边缘、折射背景覆盖、导航语义及底部系统安全区域已做 Widget 回归；其他页面初始化影响及真实触摸与交互录屏 |
 | 4 Liquid Glass | IN_PROGRESS：边缘折射/高光、镜片等级及实时更新回归通过；实际镜片和表面接入窗口/离屏输入坐标；Ultra Dock 背景细节、移动及圆角归一化回归通过；对照卡拖动边界及背景纹理已完成无头回归 | Android Impeller 背景采样、纹理折射截图/位置变化录屏、降级与性能验证 |
-| 5 性能、全局回归与 Beta | IN_PROGRESS：帧统计新鲜度与 90Hz 阈值诊断完成；设备测量未开始 | 实测性能、Release/JNI、数据与真机体验；用户反馈前不得宣布正式完成 |
+| 5 性能、全局回归与 Beta | IN_PROGRESS：帧统计与 main Actions 维护更新已整合；设备测量未开始 | 实测性能、Release/JNI、数据与真机体验；用户反馈前不得宣布正式完成 |
 
-## 本轮唯一模块：玻璃对照卡背景纹理
+## 本轮唯一模块：视觉开发链整合 main 的 Actions 维护更新
+
+- 从 `codex/glass-proof-texture` 的 `8e0108445d9512dd2adde1babb7f217f8542d428` 创建 `codex/visual-main-maintenance-sync`，将最新 main `4b390ac4c00345172d210e24415215da4f710e48` 合入该独立分支，合并提交 `05675343ad6c12342a245a17d0cf5f743e7c6e4c`。两父提交关系已核对，未修改 main 或自动合并 PR。
+- 继承 main 中 PR #21/#22 的短保留期和手动上传条件。无文本冲突，但发现视觉链额外的 Release 诊断附件仍会在普通 CI 上传，原 Debug 通配符也会包含 Release APK；`ci.yml` 现将 Release 诊断上传限定为手动运行并保留 3 天，Debug 附件只包含 `app-debug.apk`。普通 CI 的 Release 构建和 DEX/JNI 检查继续执行；Startup 证据保留 7 天。`docs/actions-storage-maintenance.md` 追加集成后的实际策略，原维护记录保留。
+- 本地 YAML 解析及策略断言通过：普通 push/PR 的构建作业不上传 APK，手动上传保留 3 天，巡演保留 3 天，Startup 证据保留 7 天，CI/Startup 仍为 `contents: read`；相关 3 个工作流全部 `run` 段的 Bash 语法检查通过，Release 工作流相对原视觉链无变化。Startup、DEX、偏好采集与 Shell 回归 **21 PASS**；本轮未改变 Dart/Shader，未重复 Flutter 测试。代码提交 `2b4b07411e7d2ecf32a666ea06b5f520154a564a`。
+- 没有触发 GitHub Actions，Git refs 不能证明当前 PR/CI 状态；未重复受限 GitHub API。无 `/dev/kvm`、ADB 设备及 `/dev/dri` render 节点：Android 真机玻璃、性能、启动、图标、数据保存与升级均 **UNVERIFIED**。未创建 Release、构建或交付本轮 APK；番茄钟跨进程结算风险仍未解决。
+- 下一轮先核对远程和设备；优先实际 Android 玻璃及性能验证。设备仍受阻时优先处理已有证据的 P0 数据安全问题，尤其是跨进程重复结算，需先验证兼容性和中断恢复，不能重置用户数据。最终内部 Beta 须完成构建、自动化并等待用户手机验收。拟议 PR 源 `codex/visual-main-maintenance-sync`，目标 `codex/glass-proof-texture`；该 PR 会包含 main 维护提交的合并关系。
+
+## 前轮模块：玻璃对照卡背景纹理
 
 - 从 `codex/glass-proof-drag-bounds` 的 `bbde70ac110246d73da5c7b985ad08c39fe5cdd0` 创建 `codex/glass-proof-texture`。Fetch 后 main 为 `4b390ac4c00345172d210e24415215da4f710e48`；PR #21/#22 的 Actions 存储保留期和按需 APK 上传仍须在候选集成时保留。Git refs 不证明 PR/CI 状态，未重复受限 API 请求。
 - `lib/pages/theme_center.dart` 在现有渐变上的药丸区域添加静态细斜线和柔和阴影，作为可观察的折射纹理；不增加 BackdropFilter，不遮挡标题说明或拦截手势，保留原玻璃和拖动实现。真实设备的观感及绘制成本仍需测量。
