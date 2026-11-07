@@ -186,6 +186,63 @@ void main() {
     });
   }
 
+  for (final readDuringHistory in [false, true]) {
+    test(
+        'another repository reading the same session ${readDuringHistory ? 'during' : 'before'} settlement does not cancel it',
+        () async {
+      SharedPreferences.setMockInitialValues({
+        'seq.focus.session': jsonEncode(_session()),
+      });
+      final prefs = await SharedPreferences.getInstance();
+      final repo = _DelayedRepo(prefs)..load();
+      final snapshot = repo.session;
+      final pending = readDuringHistory
+          ? repo.settleSession(snapshot, minutes: 25)
+          : null;
+      FocusRepo(prefs).loadSession();
+      repo.release.complete();
+      expect(await (pending ?? repo.settleSession(snapshot, minutes: 25)),
+          isTrue);
+      expect(repo.records, 1);
+      expect(repo.clears, 1);
+      expect(repo.today.sessions, 1);
+      expect(prefs.getString('seq.focus.session'), isNull);
+    });
+  }
+
+  test('another repository reading an externally replaced session blocks stale settlement',
+      () async {
+    SharedPreferences.setMockInitialValues({
+      'seq.focus.session': jsonEncode(_session()),
+    });
+    final prefs = await SharedPreferences.getInstance();
+    final repo = _DelayedRepo(prefs)..load();
+    final snapshot = repo.session;
+    final replacement = _session(expired: false);
+    await prefs.setString('seq.focus.session', jsonEncode(replacement));
+    FocusRepo(prefs).loadSession();
+    repo.release.complete();
+    expect(await repo.settleSession(snapshot, minutes: 25), isFalse);
+    expect(repo.records, 0);
+    expect(jsonDecode(prefs.getString('seq.focus.session')!), replacement);
+  });
+
+  test('explicitly saving an identical session still supersedes old settlement',
+      () async {
+    SharedPreferences.setMockInitialValues({
+      'seq.focus.session': jsonEncode(_session()),
+    });
+    final prefs = await SharedPreferences.getInstance();
+    final repo = _DelayedRepo(prefs)..load();
+    final snapshot = repo.session;
+    await FocusRepo(prefs).saveSession(_session());
+    repo.release.complete();
+    expect(await repo.settleSession(snapshot, minutes: 25), isFalse);
+    expect(repo.records, 0);
+    expect(repo.clears, 0);
+    expect(jsonDecode(prefs.getString('seq.focus.session')!), _session());
+  });
+
   test('stale break completion cannot clear another repository session',
       () async {
     final oldBreak = {..._session(), 'phase': 1};

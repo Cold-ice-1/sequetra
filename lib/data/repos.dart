@@ -470,7 +470,7 @@ class FocusRepo extends ChangeNotifier {
   _FocusSessionState get _sessionState =>
       _sessionStates[prefs] ??= _FocusSessionState();
   bool _sessionLoaded = false;
-  int? _localSessionRevision;
+  int? _localSessionChangeRevision;
   final _settlements = Expando<_FocusSettlement>();
   Map<String, dynamic>? _pendingClearSession;
 
@@ -492,7 +492,7 @@ class FocusRepo extends ChangeNotifier {
   /// this repository's in-memory snapshot remains unchanged.
   bool canRetrySettlement(Map<String, dynamic> snapshot) =>
       (identical(session, snapshot) &&
-          _localSessionRevision == _sessionState.intentRevision) ||
+          _localSessionChangeRevision == _sessionState.changeRevision) ||
       identical(pendingSettlementSession, snapshot);
 
   /// Share an in-flight settlement across pages using this repository. After
@@ -561,7 +561,14 @@ class FocusRepo extends ChangeNotifier {
       }
       // No memory or storage changes until the entire record is validated.
       state.intentRevision++;
-      _localSessionRevision = state.intentRevision;
+      // A read of the same session is not a replacement. An observed change,
+      // including one made outside this repository, invalidates old snapshots.
+      if (!state.hasObservedRaw || state.observedRaw != raw) {
+        state.changeRevision++;
+      }
+      state.observedRaw = raw;
+      state.hasObservedRaw = true;
+      _localSessionChangeRevision = state.changeRevision;
       session = decoded;
       _sessionLoaded = true;
       state.loadFailed = false;
@@ -589,7 +596,10 @@ class FocusRepo extends ChangeNotifier {
       // Publish intent immediately for the page's completion ownership checks.
       // Never replace it with an older request when that request finishes.
       state.intentRevision++;
-      _localSessionRevision = state.intentRevision;
+      state.changeRevision++;
+      state.observedRaw = encoded;
+      state.hasObservedRaw = true;
+      _localSessionChangeRevision = state.changeRevision;
       session = next == null ? null : Map<String, dynamic>.of(next);
       final write = state.tail.then<void>((_) async {
         // A later explicit reload may unlock new requests, but must not revive
@@ -635,6 +645,9 @@ class _FocusSessionState {
   bool loadFailed = false;
   int failureRevision = 0;
   int intentRevision = 0;
+  int changeRevision = 0;
+  bool hasObservedRaw = false;
+  String? observedRaw;
 }
 
 class _FocusSettlement {
