@@ -66,3 +66,14 @@ Artifacts 存储，不计入上述 0.5 GB 额度。
 3. 不得通过删除整个 Workflow Run 来间接清理附件。
 4. 注意：删除附件减少的是未来占用，GitHub 已经累计的本周期计费用量不会
    因此立即清零。
+
+## 视觉开发分支的后续集成
+
+视觉开发分支还包含 Release 构建与 DEX/JNI 检查。整合本维护更新后：
+
+- 普通 push 和 PR 仍执行已有构建与 DEX/JNI 检查，但不上传 Debug 或 Release APK；
+- 手动运行 `ci.yml` 时可上传独立的 Debug APK 与 Release 诊断附件，两者保留 3 天；
+- Debug 附件只包含 `app-debug.apk`，Release 诊断附件包含 Release APK 与 R8 配置；
+- 手动 Startup Check 证据保留 7 天；巡演附件保留 3 天。
+
+这些短期附件不是长期 Beta 交付渠道。`release.yml` 未因本次集成改变，也没有创建 Release。
