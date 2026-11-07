@@ -159,6 +159,49 @@ void main() {
     expect(jsonDecode(prefs.getString('seq.focus.session')!), replacement);
   });
 
+  for (final replaceDuringHistory in [false, true]) {
+    test(
+        'another repository replacement ${replaceDuringHistory ? 'during' : 'before'} settlement is retained',
+        () async {
+      SharedPreferences.setMockInitialValues({
+        'seq.focus.session': jsonEncode(_session()),
+      });
+      final prefs = await SharedPreferences.getInstance();
+      final repo = _DelayedRepo(prefs)..load();
+      final snapshot = repo.session;
+      final pending = replaceDuringHistory
+          ? repo.settleSession(snapshot, minutes: 25)
+          : null;
+      final replacement = _session(expired: false);
+      await FocusRepo(prefs).saveSession(replacement);
+      repo.release.complete();
+      final settled =
+          await (pending ?? repo.settleSession(snapshot, minutes: 25));
+
+      expect(settled, isFalse);
+      expect(repo.records, replaceDuringHistory ? 1 : 0);
+      expect(repo.clears, 0);
+      expect(jsonDecode(prefs.getString('seq.focus.session')!), replacement);
+      expect(repo.today.sessions, replaceDuringHistory ? 1 : 0);
+    });
+  }
+
+  test('stale break completion cannot clear another repository session',
+      () async {
+    final oldBreak = {..._session(), 'phase': 1};
+    SharedPreferences.setMockInitialValues({
+      'seq.focus.session': jsonEncode(oldBreak),
+    });
+    final prefs = await SharedPreferences.getInstance();
+    final repo = FocusRepo(prefs)..load();
+    final snapshot = repo.session;
+    final replacement = _session(expired: false);
+    await FocusRepo(prefs).saveSession(replacement);
+    expect(await repo.settleSession(snapshot), isFalse);
+    expect(jsonDecode(prefs.getString('seq.focus.session')!), replacement);
+    expect(repo.today.sessions, 0);
+  });
+
   test('failed session reload blocks settlement before recording history',
       () async {
     SharedPreferences.setMockInitialValues({

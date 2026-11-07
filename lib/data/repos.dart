@@ -487,7 +487,7 @@ class FocusRepo extends ChangeNotifier {
       session == null &&
       settlement.clearRevision == _sessionState.intentRevision;
 
-  /// Whether a failed page restoration still owns the current session intent.
+  /// Whether this snapshot still owns the current session intent.
   /// Another repository sharing these preferences can replace the session while
   /// this repository's in-memory snapshot remains unchanged.
   bool canRetrySettlement(Map<String, dynamic> snapshot) =>
@@ -516,8 +516,7 @@ class FocusRepo extends ChangeNotifier {
   Future<bool> _settleSession(Map<String, dynamic> completedSession,
       int? minutes, _FocusSettlement settlement) async {
     _ensureSessionLoaded();
-    bool ownsSession() =>
-        identical(session, completedSession) || _ownsPendingClear(settlement);
+    bool ownsSession() => canRetrySettlement(completedSession);
     if (!ownsSession()) return false;
     if (!settlement.historyComplete) {
       if (minutes != null) await recordSession(minutes);
