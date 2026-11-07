@@ -269,7 +269,59 @@ class FocusRepo extends ChangeNotifier {
   bool _loaded = false;
   bool _loadFailed = false;
 
-  final Map<String, FocusDay> days = {};
+  // SharedPreferences exposes cache-first writes. Repositories using the same
+  // instance must base queued increments on an acknowledged snapshot, not a
+  // stale per-repository copy or a cache value from a failed write.
+  static final _historyStates = Expando<_FocusHistoryState>();
+  _FocusHistoryState get _historyState =>
+      _historyStates[prefs] ??= _FocusHistoryState();
+
+  static Map<String, FocusDay> _copyHistory(Map<String, FocusDay> source) =>
+      source.map((key, day) => MapEntry(
+          key, FocusDay(sessions: day.sessions, minutes: day.minutes)));
+
+  Map<String, FocusDay> get days => _historyState.visible;
+
+  bool _historySubscribed = false;
+
+  void _onSharedHistoryChanged() {
+    notifyListeners();
+    // A listener can remove itself during notification; ChangeNotifier only
+    // updates hasListeners after the notification stack has unwound.
+    _unsubscribeHistoryIfIdle();
+  }
+
+  void _unsubscribeHistoryIfIdle() {
+    if (_historySubscribed && !hasListeners) {
+      _historyState.removeListener(_onSharedHistoryChanged);
+      _historySubscribed = false;
+    }
+  }
+
+  @override
+  void addListener(VoidCallback listener) {
+    super.addListener(listener);
+    if (!_historySubscribed) {
+      _historyState.addListener(_onSharedHistoryChanged);
+      _historySubscribed = true;
+    }
+  }
+
+  @override
+  void removeListener(VoidCallback listener) {
+    super.removeListener(listener);
+    _unsubscribeHistoryIfIdle();
+  }
+
+  @override
+  void dispose() {
+    if (_historySubscribed) {
+      _historyState.removeListener(_onSharedHistoryChanged);
+      _historySubscribed = false;
+    }
+    super.dispose();
+  }
+
   int focusMinutes = 25;
   int shortBreakMinutes = 5;
   int longBreakMinutes = 15;
@@ -284,11 +336,16 @@ class FocusRepo extends ChangeNotifier {
 
   void _load({required bool reloadSession}) {
     try {
+      final historyState = _historyState;
+      final raw = prefs.getString('seq.focus.days');
+      if (historyState.writePending ||
+          (historyState.cacheUncertain && raw != historyState.committedRaw)) {
+        throw const _UnconfirmedFocusHistory();
+      }
       final focus = prefs.getInt('seq.focus.len') ?? 25;
       final short = prefs.getInt('seq.focus.short') ?? 5;
       final long = prefs.getInt('seq.focus.long') ?? 15;
       final cycles = prefs.getInt('seq.focus.cycles') ?? 4;
-      final raw = prefs.getString('seq.focus.days');
       final map = raw == null
           ? <String, dynamic>{}
           : jsonDecode(raw) as Map<String, dynamic>;
@@ -299,6 +356,11 @@ class FocusRepo extends ChangeNotifier {
       days
         ..clear()
         ..addAll(decoded);
+      historyState.committed = _copyHistory(decoded);
+      historyState.committedRaw = raw;
+      historyState.cacheUncertain = false;
+      historyState.failedRaw = null;
+      historyState.loadFailed = false;
       focusMinutes = focus;
       shortBreakMinutes = short;
       longBreakMinutes = long;
@@ -307,6 +369,10 @@ class FocusRepo extends ChangeNotifier {
       _loadFailed = false;
     } catch (error) {
       _loadFailed = true;
+      if (error is! _UnconfirmedFocusHistory) {
+        _historyState.loadFailed = true;
+        _historyState.failureRevision++;
+      }
       throw StateError(
           'Cannot decode focus preferences (${error.runtimeType}); data retained');
     }
@@ -322,21 +388,49 @@ class FocusRepo extends ChangeNotifier {
 
   Future<void> recordSession(int minutes) {
     final key = keyOf(DateTime.now());
+    final historyState = _historyState;
+    final revision = historyState.failureRevision;
     return _queueFor(prefs).run(() async {
+      if (historyState.loadFailed || historyState.failureRevision != revision) {
+        throw StateError('Focus history write blocked after a failed load');
+      }
       _ensureLoaded();
-      final next = days.map((k, v) =>
-          MapEntry(k, FocusDay(sessions: v.sessions, minutes: v.minutes)));
+      try {
+        final cached = prefs.getString('seq.focus.days');
+        if (cached != historyState.committedRaw &&
+            !(historyState.cacheUncertain &&
+                cached == historyState.failedRaw)) {
+          throw StateError('Focus history changed outside this repository');
+        }
+      } catch (_) {
+        historyState.loadFailed = true;
+        historyState.failureRevision++;
+        throw StateError('Focus history must be reloaded before saving');
+      }
+      final next = _copyHistory(historyState.committed ?? days);
       final day = next.putIfAbsent(key, FocusDay.new);
       day.sessions++;
       day.minutes += minutes;
-      await _checkWrite(
-          'seq.focus.days',
-          prefs.setString('seq.focus.days',
-              jsonEncode(next.map((k, v) => MapEntry(k, v.toJson())))));
+      final encoded = jsonEncode(next.map((k, v) => MapEntry(k, v.toJson())));
+      historyState.writePending = true;
+      try {
+        await _checkWrite(
+            'seq.focus.days', prefs.setString('seq.focus.days', encoded));
+      } catch (error) {
+        historyState.cacheUncertain = true;
+        historyState.failedRaw = encoded;
+        throw StateError('Cannot save seq.focus.days (${error.runtimeType})');
+      } finally {
+        historyState.writePending = false;
+      }
+      historyState.committed = _copyHistory(next);
+      historyState.committedRaw = encoded;
+      historyState.cacheUncertain = false;
+      historyState.failedRaw = null;
       days
         ..clear()
         ..addAll(next);
-      notifyListeners();
+      historyState.publish();
     });
   }
 
@@ -402,18 +496,16 @@ class FocusRepo extends ChangeNotifier {
     final settlement = _settlements[completedSession] ??= _FocusSettlement();
     final pending = settlement.pending;
     if (pending != null) return pending;
-    final attempt = _settleSession(completedSession, minutes, settlement)
-        .whenComplete(() {
+    final attempt =
+        _settleSession(completedSession, minutes, settlement).whenComplete(() {
       settlement.pending = null;
     });
     settlement.pending = attempt;
     return attempt;
   }
 
-  Future<bool> _settleSession(
-      Map<String, dynamic> completedSession,
-      int? minutes,
-      _FocusSettlement settlement) async {
+  Future<bool> _settleSession(Map<String, dynamic> completedSession,
+      int? minutes, _FocusSettlement settlement) async {
     _ensureSessionLoaded();
     bool ownsSession() =>
         identical(session, completedSession) || _ownsPendingClear(settlement);
@@ -441,9 +533,8 @@ class FocusRepo extends ChangeNotifier {
     final state = _sessionState;
     try {
       final raw = prefs.getString('seq.focus.session');
-      final decoded = raw == null
-          ? null
-          : jsonDecode(raw) as Map<String, dynamic>;
+      final decoded =
+          raw == null ? null : jsonDecode(raw) as Map<String, dynamic>;
       if (decoded != null) {
         // Preserve the page's legacy defaults, nullable fields and phase clamp.
         for (final key in ['phase', 'cycle', 'remainingMs', 'endAtMs']) {
@@ -502,15 +593,31 @@ class FocusRepo extends ChangeNotifier {
         if (!saved) throw StateError('Preference write rejected');
       });
       // Recover only the queue; the original failure still belongs to its caller.
-      state.tail = write.then<void>((_) {},
-          onError: (Object _, StackTrace __) {});
+      state.tail =
+          write.then<void>((_) {}, onError: (Object _, StackTrace __) {});
       await write;
     } catch (error) {
       // Platform errors can contain payloads; expose only the key and error type.
-      throw StateError(
-          'Cannot save seq.focus.session (${error.runtimeType})');
+      throw StateError('Cannot save seq.focus.session (${error.runtimeType})');
     }
   }
+}
+
+class _FocusHistoryState extends ChangeNotifier {
+  final Map<String, FocusDay> visible = {};
+  Map<String, FocusDay>? committed;
+  String? committedRaw;
+  String? failedRaw;
+  bool writePending = false;
+  bool cacheUncertain = false;
+  bool loadFailed = false;
+  int failureRevision = 0;
+
+  void publish() => notifyListeners();
+}
+
+class _UnconfirmedFocusHistory implements Exception {
+  const _UnconfirmedFocusHistory();
 }
 
 class _FocusSessionState {
