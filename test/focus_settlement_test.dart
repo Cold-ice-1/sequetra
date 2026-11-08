@@ -186,6 +186,25 @@ void main() {
     });
   }
 
+  test('unreadable replacement is retained and error is sanitized', () async {
+    SharedPreferences.setMockInitialValues({
+      'seq.focus.session': jsonEncode(_session()),
+    });
+    final prefs = await SharedPreferences.getInstance();
+    final repo = _DelayedRepo(prefs)..load();
+    final snapshot = repo.session;
+    const corrupt = 'fixture-private-broken-json';
+    await prefs.setString('seq.focus.session', corrupt);
+    repo.release.complete();
+    await expectLater(
+        repo.settleSession(snapshot, minutes: 25),
+        throwsA(isA<StateError>().having(
+            (e) => e.toString(), 'safe error', isNot(contains(corrupt)))));
+    expect(prefs.getString('seq.focus.session'), corrupt);
+    expect(repo.records, 0);
+    await expectLater(repo.saveSession(null), throwsStateError);
+  });
+
   for (final readDuringHistory in [false, true]) {
     test(
         'another repository reading the same session ${readDuringHistory ? 'during' : 'before'} settlement does not cancel it',
@@ -196,13 +215,12 @@ void main() {
       final prefs = await SharedPreferences.getInstance();
       final repo = _DelayedRepo(prefs)..load();
       final snapshot = repo.session;
-      final pending = readDuringHistory
-          ? repo.settleSession(snapshot, minutes: 25)
-          : null;
+      final pending =
+          readDuringHistory ? repo.settleSession(snapshot, minutes: 25) : null;
       FocusRepo(prefs).loadSession();
       repo.release.complete();
-      expect(await (pending ?? repo.settleSession(snapshot, minutes: 25)),
-          isTrue);
+      expect(
+          await (pending ?? repo.settleSession(snapshot, minutes: 25)), isTrue);
       expect(repo.records, 1);
       expect(repo.clears, 1);
       expect(repo.today.sessions, 1);
@@ -210,7 +228,39 @@ void main() {
     });
   }
 
-  test('another repository reading an externally replaced session blocks stale settlement',
+  for (final replaceDuringHistory in [false, true]) {
+    test(
+        'direct session replacement ${replaceDuringHistory ? 'during' : 'before'} settlement is retained',
+        () async {
+      SharedPreferences.setMockInitialValues({
+        'seq.focus.session': jsonEncode(_session()),
+      });
+      final prefs = await SharedPreferences.getInstance();
+      final repo = _DelayedRepo(prefs)..load();
+      final snapshot = repo.session;
+      final pending = replaceDuringHistory
+          ? repo.settleSession(snapshot, minutes: 25)
+          : null;
+      if (replaceDuringHistory) {
+        await Future<void>.delayed(Duration.zero);
+        expect(repo.records, 1);
+      }
+      final replacement = _session(expired: false);
+      await prefs.setString('seq.focus.session', jsonEncode(replacement));
+      repo.release.complete();
+      await expectLater(pending ?? repo.settleSession(snapshot, minutes: 25),
+          throwsStateError);
+      expect(repo.records, replaceDuringHistory ? 1 : 0);
+      expect(repo.clears, 0);
+      expect(jsonDecode(prefs.getString('seq.focus.session')!), replacement);
+      await expectLater(repo.saveSession(null), throwsStateError);
+      repo.loadSession();
+      expect(repo.session, replacement);
+    });
+  }
+
+  test(
+      'another repository reading an externally replaced session blocks stale settlement',
       () async {
     SharedPreferences.setMockInitialValues({
       'seq.focus.session': jsonEncode(_session()),

@@ -31,9 +31,23 @@ class _Prefs extends Fake implements SharedPreferences {
   Future<void>? barrier;
   int active = 0;
   int maxActive = 0;
+  String? replaceAfterHistory;
+  bool replaceOnNextSessionRead = false;
 
   @override
-  String? getString(String key) => cache[key] as String?;
+  String? getString(String key) {
+    final value = cache[key] as String?;
+    if (key == _key && replaceOnNextSessionRead) {
+      replaceOnNextSessionRead = false;
+      final replacement = replaceAfterHistory!;
+      scheduleMicrotask(() {
+        cache[_key] = replacement;
+        disk[_key] = replacement;
+      });
+    }
+    return value;
+  }
+
   @override
   int? getInt(String key) => cache[key] as int?;
   @override
@@ -56,6 +70,9 @@ class _Prefs extends Fake implements SharedPreferences {
       if (fail && throwOnFailure) throw StateError('fixture private payload');
       if (fail) return false;
       value == null ? disk.remove(key) : disk[key] = value;
+      if (key == 'seq.focus.days' && replaceAfterHistory != null) {
+        replaceOnNextSessionRead = true;
+      }
       return true;
     } finally {
       active--;
@@ -71,6 +88,36 @@ class _FocusServices extends Fake implements Services {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  test('settlement waits for its own pending session write', () async {
+    final started = Completer<void>();
+    final release = Completer<void>();
+    final prefs = _Prefs({_key: jsonEncode(_session(0))})
+      ..started = started
+      ..barrier = release.future;
+    final repo = FocusRepo(prefs)..load();
+    final write = repo.saveSession(_session(1, expired: true));
+    await started.future;
+    final pending = repo.settleSession(repo.session, minutes: 25);
+    await Future<void>.delayed(Duration.zero);
+    expect(prefs.disk['seq.focus.days'], isNull);
+    release.complete();
+    await write;
+    expect(await pending, isTrue);
+    expect(repo.today.sessions, 1);
+    expect(prefs.disk[_key], isNull);
+  });
+
+  test('last-moment external session replacement cannot be cleared', () async {
+    final replacement = jsonEncode(_session(3));
+    final prefs = _Prefs({_key: jsonEncode(_session(0, expired: true))})
+      ..replaceAfterHistory = replacement;
+    final repo = FocusRepo(prefs)..load();
+    await expectLater(
+        repo.settleSession(repo.session, minutes: 25), throwsStateError);
+    expect(prefs.disk[_key], replacement);
+    expect(repo.today.sessions, 1);
+  });
 
   for (final remove in [false, true]) {
     for (final throws in [false, true]) {

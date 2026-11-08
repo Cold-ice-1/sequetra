@@ -516,13 +516,20 @@ class FocusRepo extends ChangeNotifier {
   Future<bool> _settleSession(Map<String, dynamic> completedSession,
       int? minutes, _FocusSettlement settlement) async {
     _ensureSessionLoaded();
+    // The preferences cache is updated by writers outside this repository too.
+    // First let our own queued session writes finish so their cache reflects
+    // the latest intent, then reject unobserved changes before touching history.
+    if (_sessionState.writesPending > 0) await _sessionState.tail;
     bool ownsSession() => canRetrySettlement(completedSession);
     if (!ownsSession()) return false;
+    _verifySessionCache(_sessionState.observedRaw);
     if (!settlement.historyComplete) {
       if (minutes != null) await recordSession(minutes);
       settlement.historyComplete = true;
     }
+    if (_sessionState.writesPending > 0) await _sessionState.tail;
     if (!ownsSession()) return false;
+    _verifySessionCache(_sessionState.observedRaw);
     // saveSession publishes this revision synchronously. A later intent,
     // including null -> null or a reload, must invalidate this clear's retry.
     settlement.clearRevision = _sessionState.intentRevision + 1;
@@ -535,6 +542,20 @@ class FocusRepo extends ChangeNotifier {
       _pendingClearSession = null;
     }
     return stillOwned;
+  }
+
+  void _verifySessionCache(String? expectedRaw) {
+    final state = _sessionState;
+    try {
+      if (prefs.getString('seq.focus.session') == expectedRaw) return;
+    } catch (_) {
+      // Treat an unreadable cache like an unobserved change; never expose it.
+    }
+    state.loadFailed = true;
+    state.failureRevision++;
+    state.intentRevision++;
+    state.changeRevision++;
+    throw StateError('Focus session changed outside the repository; data retained');
   }
 
   void loadSession() {
@@ -593,19 +614,33 @@ class FocusRepo extends ChangeNotifier {
       final state = _sessionState;
       final revision = state.failureRevision;
       final encoded = next == null ? null : jsonEncode(next);
+      final pending = _pendingClearSession;
+      final guardedClear = encoded == null &&
+          pending != null &&
+          _settlements[pending]?.clearRevision == state.intentRevision + 1;
+      final expectedBeforeClear = state.observedRaw;
       // Publish intent immediately for the page's completion ownership checks.
       // Never replace it with an older request when that request finishes.
       state.intentRevision++;
+      final intentRevision = state.intentRevision;
       state.changeRevision++;
       state.observedRaw = encoded;
       state.hasObservedRaw = true;
       _localSessionChangeRevision = state.changeRevision;
       session = next == null ? null : Map<String, dynamic>.of(next);
+      state.writesPending++;
       final write = state.tail.then<void>((_) async {
         // A later explicit reload may unlock new requests, but must not revive
         // requests queued before corruption was detected by any repository.
         if (state.loadFailed || state.failureRevision != revision) {
           throw StateError('Session write invalidated by a failed load');
+        }
+        if (guardedClear) {
+          // A newer intent supersedes this clear. Verify again in the queue,
+          // immediately before touching the cache, to catch external writes
+          // that arrived after the settlement's earlier ownership check.
+          if (state.intentRevision != intentRevision) return;
+          _verifySessionCache(expectedBeforeClear);
         }
         final saved = encoded == null
             ? await prefs.remove('seq.focus.session')
@@ -615,7 +650,11 @@ class FocusRepo extends ChangeNotifier {
       // Recover only the queue; the original failure still belongs to its caller.
       state.tail =
           write.then<void>((_) {}, onError: (Object _, StackTrace __) {});
-      await write;
+      try {
+        await write;
+      } finally {
+        state.writesPending--;
+      }
     } catch (error) {
       // Platform errors can contain payloads; expose only the key and error type.
       throw StateError('Cannot save seq.focus.session (${error.runtimeType})');
@@ -648,6 +687,7 @@ class _FocusSessionState {
   int changeRevision = 0;
   bool hasObservedRaw = false;
   String? observedRaw;
+  int writesPending = 0;
 }
 
 class _FocusSettlement {
