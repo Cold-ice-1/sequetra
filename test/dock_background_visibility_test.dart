@@ -3,6 +3,8 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter_liquid_glasses/flutter_liquid_glasses.dart'
+    show GlassSurface;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:xushi/theme/theme_settings.dart';
 import 'package:xushi/ui/liquid_glass.dart';
@@ -71,23 +73,27 @@ void main() {
         ),
       )),
     ));
+    // The Dock's single glass layer is now the package surface
+    // (flutter_liquid_glasses), not the retired self-made
+    // LiquidGlassSurface. Standard keeps its original 18 blur;
+    // Ultra is a crisp 2 under the refraction (glass_adapter.dart).
     expect(
         tester
-            .widget<LiquidGlassSurface>(find.byType(LiquidGlassSurface))
+            .widget<GlassSurface>(find.byType(GlassSurface))
             .blurSigma,
         18);
     level.value = XushiGlassLevel.ultra;
     await tester.pump();
     expect(
         tester
-            .widget<LiquidGlassSurface>(find.byType(LiquidGlassSurface))
+            .widget<GlassSurface>(find.byType(GlassSurface))
             .blurSigma,
-        6);
+        2);
     level.value = XushiGlassLevel.standard;
     await tester.pump();
     expect(
         tester
-            .widget<LiquidGlassSurface>(find.byType(LiquidGlassSurface))
+            .widget<GlassSurface>(find.byType(GlassSurface))
             .blurSigma,
         18);
     expect(tester.takeException(), isNull);
