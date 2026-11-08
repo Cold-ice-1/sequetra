@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_liquid_glasses/flutter_liquid_glasses.dart'
+    show GlassSurface;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:xushi/theme/theme_settings.dart';
+import 'package:xushi/ui/glass_adapter.dart';
 import 'package:xushi/ui/liquid_glass.dart';
 import 'package:xushi/ui/navigation_dock.dart';
 
@@ -60,7 +63,8 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('a mounted dock lens follows live theme changes', (tester) async {
+  testWidgets('a mounted dock surface follows live glass level changes',
+      (tester) async {
     final level = ValueNotifier(XushiGlassLevel.none);
     addTearDown(() async {
       await tester.pumpWidget(const SizedBox.shrink());
@@ -80,20 +84,25 @@ void main() {
             selectedIndex: 0,
             onSelect: (_) {},
             glassLevel: value,
-            floating: false,
           ),
         ),
       ),
     ));
-    expect(GlassProgram.ultraSurfaces, 0);
+    // The Dock's glass is now its single body surface
+    // (flutter_liquid_glasses), not the retired shader lens: the
+    // surface mounts when the level leaves none and unmounts when
+    // it returns, while the lens highlight stays mounted at
+    // every level.
+    expect(find.byType(GlassSurface), findsNothing);
+    expect(find.byType(XushiLensHighlight), findsOneWidget);
     level.value = XushiGlassLevel.ultra;
     await tester.pump();
-    expect(find.byType(LiquidGlassLens), findsOneWidget);
-    expect(GlassProgram.ultraSurfaces, 1);
+    expect(find.byType(GlassSurface), findsOneWidget);
+    expect(find.byType(XushiLensHighlight), findsOneWidget);
     level.value = XushiGlassLevel.none;
     await tester.pump();
-    expect(GlassProgram.ultraSurfaces, 0);
-    expect(GlassDiagnostics.instance.fallbackActive, isFalse);
+    expect(find.byType(GlassSurface), findsNothing);
+    expect(find.byType(XushiLensHighlight), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
