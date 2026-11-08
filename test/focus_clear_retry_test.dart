@@ -10,6 +10,7 @@ import 'package:xushi/pages/focus_page.dart';
 
 const _historyKey = 'seq.focus.days';
 const _sessionKey = 'seq.focus.session';
+const _journalKey = 'seq.focus.settlement.v1';
 
 Map<String, dynamic> _session() => {
       'phase': 0,
@@ -101,7 +102,8 @@ void main() {
       expect(repo.today.minutes, 25);
       expect(prefs.disk[_sessionKey], isNull);
       expect(repo.pendingSettlementSession, isNull);
-      expect(prefs.writes, [_historyKey, _sessionKey, _sessionKey]);
+      expect(prefs.writes.where((key) => key != _journalKey),
+          [_historyKey, _sessionKey, _sessionKey]);
     });
   }
 
@@ -120,7 +122,8 @@ void main() {
     final second = repo.settleSession(snapshot, minutes: 25);
     try {
       await started.future;
-      expect(prefs.writes, [_historyKey, _sessionKey, _sessionKey]);
+      expect(prefs.writes.where((key) => key != _journalKey),
+          [_historyKey, _sessionKey, _sessionKey]);
     } finally {
       release.complete();
     }
@@ -178,7 +181,8 @@ void main() {
       try {
         await _showFocus(tester, repo);
         await tester.pump();
-        expect(prefs.writes, [_historyKey, _sessionKey, _sessionKey]);
+        expect(prefs.writes.where((key) => key != _journalKey),
+            [_historyKey, _sessionKey, _sessionKey]);
         if (restart) {
           await tester.tap(find.text('重置'));
           await tester.pump();

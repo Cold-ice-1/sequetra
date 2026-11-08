@@ -209,8 +209,10 @@ class _FocusPageState extends State<FocusPage> {
       library: 'sequetra.focus',
     ));
     if (!mounted) return;
-    ScaffoldMessenger.maybeOf(context)?.showSnackBar(const SnackBar(
-      content: Text('专注状态未能保存，退出后可能无法恢复。'),
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(
+      content: Text(error is FocusSettlementRecoveryAmbiguous
+          ? '专注记录待恢复，原始数据已保留，请勿重置。'
+          : '专注状态未能保存，退出后可能无法恢复。'),
     ));
   }
 

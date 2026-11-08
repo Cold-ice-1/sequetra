@@ -110,6 +110,9 @@ void main() {
         await expectLater(repo.saveSession(next), throwsStateError);
         final snapshot = repo.session;
         final stored = prefs.disk[_key];
+        final interrupted = FocusRepo(_Prefs(Map.of(prefs.disk)))..load();
+        expect(interrupted.session, persisted ? next : _session(0));
+        expect(interrupted.days, isEmpty);
         await expectLater(
             repo.settleSession(snapshot, minutes: 25), throwsStateError);
         expect(prefs.disk[_key], stored);

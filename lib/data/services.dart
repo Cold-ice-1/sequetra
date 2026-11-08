@@ -19,6 +19,12 @@ class Services {
     final study = StudyRepo(prefs)..load();
     final schedule = ScheduleRepo(prefs)..load();
     final focus = FocusRepo(prefs)..load();
+    try {
+      await focus.recoverPendingSettlement();
+    } on FocusSettlementRecoveryAmbiguous {
+      // Keep the checkpoint intact. Other modules can still load; the focus
+      // page reports the unresolved settlement when it attempts restoration.
+    }
     await days.seedIfFirstRun();
     await study.seedIfFirstRun();
     return Services._(days, study, schedule, focus);

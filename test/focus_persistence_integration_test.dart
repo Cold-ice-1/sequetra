@@ -6,6 +6,7 @@ import 'package:xushi/data/repos.dart';
 
 const _historyKey = 'seq.focus.days';
 const _sessionKey = 'seq.focus.session';
+const _journalKey = 'seq.focus.settlement.v1';
 
 Map<String, dynamic> _session(int cycle) => {
       'phase': 0,
@@ -98,16 +99,20 @@ void main() {
           repo.settleSession(previousSession, minutes: 25), throwsStateError);
       expect(repo.session, same(previousSession));
       expect(repo.days, isEmpty);
-      expect(prefs.disk, {_sessionKey: original});
+      expect(prefs.disk[_sessionKey], original);
+      expect(prefs.disk[_historyKey], isNull);
+      expect(prefs.disk[_journalKey], isNotNull);
+      expect(prefs.disk.keys, unorderedEquals([_sessionKey, _journalKey]));
       expect(prefs.cache[_historyKey], isNotNull);
-      expect(prefs.writes, [_historyKey]);
+      expect(prefs.writes.where((key) => key != _journalKey), [_historyKey]);
 
       expect(await repo.settleSession(previousSession, minutes: 25), isTrue);
       final reloaded = FocusRepo(_Prefs(prefs.disk))..load();
       expect(reloaded.today.sessions, 1);
       expect(reloaded.today.minutes, 25);
       expect(reloaded.session, isNull);
-      expect(prefs.writes, [_historyKey, _historyKey, _sessionKey]);
+      expect(prefs.writes.where((key) => key != _journalKey),
+          [_historyKey, _historyKey, _sessionKey]);
     });
   }
 
@@ -118,7 +123,8 @@ void main() {
     expect(await repo.settleSession(repo.session, minutes: 25), isTrue);
     expect(repo.session, isNull);
     expect(repo.today.sessions, 1);
-    expect(prefs.writes, [_historyKey, _sessionKey]);
+    expect(prefs.writes.where((key) => key != _journalKey),
+        [_historyKey, _sessionKey]);
     final reloaded = FocusRepo(_Prefs(prefs.disk))..load();
     expect(reloaded.session, isNull);
     expect(reloaded.today.sessions, 1);
