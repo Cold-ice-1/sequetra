@@ -8,10 +8,12 @@ import '../theme/design_tokens.dart';
 import '../theme/theme_settings.dart';
 import '../theme/theme_store.dart';
 import '../ui/controls.dart';
+import '../ui/glass_adapter.dart';
 import '../ui/liquid_glass.dart';
 import '../ui/navigation_dock.dart';
 import 'days_page.dart';
 import 'focus_page.dart';
+import 'glass_lab_page.dart';
 import 'page_widgets.dart';
 import 'schedule_page.dart';
 import 'study_page.dart';
@@ -444,6 +446,7 @@ class ThemeCenterPage extends StatelessWidget {
   // ------------------------------------------------------------ glass
 
   Widget _glassSection(BuildContext context) {
+    final theme = Theme.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -463,6 +466,21 @@ class ThemeCenterPage extends StatelessWidget {
         ),
         const SizedBox(height: 12),
         const _GlassProofCard(),
+        const SizedBox(height: 12),
+        FilledButton.tonalIcon(
+          onPressed: () => Navigator.of(context).push(
+            MaterialPageRoute(builder: (_) => const GlassLabPage()),
+          ),
+          icon: const Icon(Icons.science_outlined),
+          label: const Text('打开玻璃验证页'),
+        ),
+        const SizedBox(height: 6),
+        Text(
+          '独立验证页：可滚动彩色内容 + 可拖动折射镜片 + 参数开关，'
+          '用于在模拟器截图中区分真实折射与磨砂降级。',
+          style: theme.textTheme.bodySmall
+              ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+        ),
       ],
     );
   }
@@ -636,6 +654,7 @@ class ThemeCenterPage extends StatelessWidget {
                 _PerfRow('超 8.3ms 帧预算占比（120Hz）', percentage(f.overBudget120)),
                 const SizedBox(height: 6),
                 _PerfRow('玻璃渲染后端', gd.backendLabel),
+                _PerfRow('Package 玻璃后端', PackageGlassBackend.backendLabel),
                 _PerfRow('玻璃 Shader 状态', gd.programState.name),
                 _PerfRow('玻璃降级中',
                     gd.fallbackActive ? '是 — ${gd.fallbackReason ?? ''}' : '否'),
