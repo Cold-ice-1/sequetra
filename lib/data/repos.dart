@@ -523,6 +523,19 @@ class FocusRepo extends ChangeNotifier {
     bool ownsSession() => canRetrySettlement(completedSession);
     if (!ownsSession()) return false;
     _verifySessionCache(_sessionState.observedRaw);
+    if (session != null &&
+        _sessionState.unconfirmedChangeRevision == _localSessionChangeRevision) {
+      // The cache may have changed even though the platform rejected the write.
+      // Report the first failure; only an explicit retry may re-save the same
+      // snapshot before history is recorded or the stored session is cleared.
+      if (!settlement.confirmationRetry) {
+        settlement.confirmationRetry = true;
+        throw StateError('Focus session write is unconfirmed; data retained');
+      }
+      if (!await _confirmSessionSnapshot(completedSession)) return false;
+      if (!ownsSession()) return false;
+      _verifySessionCache(_sessionState.observedRaw);
+    }
     if (!settlement.historyComplete) {
       if (minutes != null) await recordSession(minutes);
       settlement.historyComplete = true;
@@ -542,6 +555,39 @@ class FocusRepo extends ChangeNotifier {
       _pendingClearSession = null;
     }
     return stillOwned;
+  }
+
+  Future<bool> _confirmSessionSnapshot(Map<String, dynamic> snapshot) async {
+    final state = _sessionState;
+    final change = _localSessionChangeRevision;
+    final revision = state.failureRevision;
+    final encoded = state.observedRaw;
+    if (encoded == null || change == null || !canRetrySettlement(snapshot)) {
+      return false;
+    }
+    state.writesPending++;
+    final write = state.tail.then<bool>((_) async {
+      if (state.loadFailed || state.failureRevision != revision) {
+        throw StateError('Session confirmation invalidated by a failed load');
+      }
+      if (!canRetrySettlement(snapshot)) return false;
+      _verifySessionCache(encoded);
+      if (!await prefs.setString('seq.focus.session', encoded)) {
+        throw StateError('Preference write rejected');
+      }
+      if (state.unconfirmedChangeRevision == change) {
+        state.unconfirmedChangeRevision = null;
+      }
+      return canRetrySettlement(snapshot);
+    });
+    state.tail = write.then<void>((_) {}, onError: (Object _, StackTrace __) {});
+    try {
+      return await write;
+    } catch (error) {
+      throw StateError('Cannot confirm seq.focus.session (${error.runtimeType})');
+    } finally {
+      state.writesPending--;
+    }
   }
 
   void _verifySessionCache(String? expectedRaw) {
@@ -624,9 +670,11 @@ class FocusRepo extends ChangeNotifier {
       state.intentRevision++;
       final intentRevision = state.intentRevision;
       state.changeRevision++;
+      final changeRevision = state.changeRevision;
       state.observedRaw = encoded;
       state.hasObservedRaw = true;
       _localSessionChangeRevision = state.changeRevision;
+      if (encoded != null) state.unconfirmedChangeRevision = changeRevision;
       session = next == null ? null : Map<String, dynamic>.of(next);
       state.writesPending++;
       final write = state.tail.then<void>((_) async {
@@ -646,6 +694,10 @@ class FocusRepo extends ChangeNotifier {
             ? await prefs.remove('seq.focus.session')
             : await prefs.setString('seq.focus.session', encoded);
         if (!saved) throw StateError('Preference write rejected');
+        if (encoded != null &&
+            state.unconfirmedChangeRevision == changeRevision) {
+          state.unconfirmedChangeRevision = null;
+        }
       });
       // Recover only the queue; the original failure still belongs to its caller.
       state.tail =
@@ -688,10 +740,12 @@ class _FocusSessionState {
   bool hasObservedRaw = false;
   String? observedRaw;
   int writesPending = 0;
+  int? unconfirmedChangeRevision;
 }
 
 class _FocusSettlement {
   Future<bool>? pending;
   bool historyComplete = false;
+  bool confirmationRetry = false;
   int? clearRevision;
 }

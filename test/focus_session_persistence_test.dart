@@ -27,6 +27,7 @@ class _Prefs extends Fake implements SharedPreferences {
   final Map<String, Object> disk;
   bool failNextSessionWrite = false;
   bool throwOnFailure = false;
+  bool persistOnFailure = false;
   Completer<void>? started;
   Future<void>? barrier;
   int active = 0;
@@ -67,8 +68,13 @@ class _Prefs extends Fake implements SharedPreferences {
     started = null;
     try {
       if (wait != null) await wait;
-      if (fail && throwOnFailure) throw StateError('fixture private payload');
-      if (fail) return false;
+      if (fail) {
+        if (persistOnFailure) {
+          value == null ? disk.remove(key) : disk[key] = value;
+        }
+        if (throwOnFailure) throw StateError('fixture private payload');
+        return false;
+      }
       value == null ? disk.remove(key) : disk[key] = value;
       if (key == 'seq.focus.days' && replaceAfterHistory != null) {
         replaceOnNextSessionRead = true;
@@ -88,6 +94,133 @@ class _FocusServices extends Fake implements Services {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  for (final throws in [false, true]) {
+    for (final persisted in [false, true]) {
+      test(
+          'unconfirmed session blocks settlement and retries safely; throws=$throws persisted=$persisted',
+          () async {
+        final original = jsonEncode(_session(0));
+        final prefs = _Prefs({_key: original})
+          ..failNextSessionWrite = true
+          ..throwOnFailure = throws
+          ..persistOnFailure = persisted;
+        final repo = FocusRepo(prefs)..load();
+        final next = _session(1, expired: true);
+        await expectLater(repo.saveSession(next), throwsStateError);
+        final snapshot = repo.session;
+        final stored = prefs.disk[_key];
+        await expectLater(
+            repo.settleSession(snapshot, minutes: 25), throwsStateError);
+        expect(prefs.disk[_key], stored);
+        expect(prefs.disk['seq.focus.days'], isNull);
+        expect(await repo.settleSession(snapshot, minutes: 25), isTrue);
+        expect(repo.today.sessions, 1);
+        expect(repo.today.minutes, 25);
+        expect(prefs.disk[_key], isNull);
+        final restarted = FocusRepo(_Prefs(Map.of(prefs.disk)))..load();
+        expect(restarted.today.sessions, 1);
+        expect(restarted.session, isNull);
+      });
+    }
+  }
+
+  test('unconfirmed cached session stays unconfirmed in another repository',
+      () async {
+    final initial = jsonEncode(_session(0));
+    final prefs = _Prefs({_key: initial})..failNextSessionWrite = true;
+    final first = FocusRepo(prefs)..load();
+    await expectLater(
+        first.saveSession(_session(1, expired: true)), throwsStateError);
+    final second = FocusRepo(prefs)..load();
+    final snapshot = second.session;
+    await expectLater(
+        second.settleSession(snapshot, minutes: 25), throwsStateError);
+    expect(prefs.disk[_key], initial);
+    expect(prefs.disk['seq.focus.days'], isNull);
+    expect(await second.settleSession(snapshot, minutes: 25), isTrue);
+    expect(second.today.sessions, 1);
+  });
+
+  test('repeated confirmation failure does not record or clear', () async {
+    final initial = jsonEncode(_session(0));
+    final prefs = _Prefs({_key: initial})..failNextSessionWrite = true;
+    final repo = FocusRepo(prefs)..load();
+    await expectLater(
+        repo.saveSession(_session(1, expired: true)), throwsStateError);
+    final snapshot = repo.session;
+    await expectLater(
+        repo.settleSession(snapshot, minutes: 25), throwsStateError);
+    prefs.failNextSessionWrite = true;
+    await expectLater(
+        repo.settleSession(snapshot, minutes: 25), throwsStateError);
+    expect(prefs.disk[_key], initial);
+    expect(prefs.disk['seq.focus.days'], isNull);
+    expect(await repo.settleSession(snapshot, minutes: 25), isTrue);
+    expect(repo.today.sessions, 1);
+  });
+
+  test('replacement during confirmation remains saved and is not settled',
+      () async {
+    final prefs = _Prefs({_key: jsonEncode(_session(0))})
+      ..failNextSessionWrite = true;
+    final repo = FocusRepo(prefs)..load();
+    await expectLater(
+        repo.saveSession(_session(1, expired: true)), throwsStateError);
+    final snapshot = repo.session;
+    await expectLater(
+        repo.settleSession(snapshot, minutes: 25), throwsStateError);
+    final started = Completer<void>();
+    final release = Completer<void>();
+    prefs
+      ..started = started
+      ..barrier = release.future;
+    final pending = repo.settleSession(snapshot, minutes: 25);
+    await started.future;
+    final replacement = _session(2);
+    final newSave = FocusRepo(prefs).saveSession(replacement);
+    release.complete();
+    expect(await pending, isFalse);
+    await newSave;
+    expect(jsonDecode(prefs.disk[_key]! as String), replacement);
+    expect(prefs.disk['seq.focus.days'], isNull);
+  });
+
+  testWidgets('live unconfirmed session can be explicitly retried',
+      (tester) async {
+    final prefs = _Prefs({_key: jsonEncode(_session(0))})
+      ..failNextSessionWrite = true;
+    final repo = FocusRepo(prefs)..load();
+    final errors = <FlutterErrorDetails>[];
+    final previous = FlutterError.onError;
+    FlutterError.onError = errors.add;
+    try {
+      await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+            body: ServicesScope(
+                services: _FocusServices(repo), child: const FocusPage())),
+      ));
+      await tester.tap(find.text('继续'));
+      await tester.pump();
+      await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 20)));
+      await tester.pump(const Duration(milliseconds: 250));
+      await tester.pump();
+      expect(errors, hasLength(2));
+      expect(find.text('重试保存专注记录'), findsOneWidget);
+      expect(prefs.disk['seq.focus.days'], isNull);
+      await tester.tap(find.text('重试保存专注记录'));
+      await tester.pump();
+      await tester.pump();
+      expect(repo.today.sessions, 1);
+      expect(prefs.disk[_key], isNull);
+      expect(find.text('短休息'), findsOneWidget);
+      expect(errors, hasLength(2));
+      await tester.pumpWidget(const SizedBox.shrink());
+    } finally {
+      FlutterError.onError = previous;
+    }
+  });
 
   test('settlement waits for its own pending session write', () async {
     final started = Completer<void>();
