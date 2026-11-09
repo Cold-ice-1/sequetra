@@ -5,7 +5,7 @@ import 'package:flutter/services.dart';
 
 import '../motion/motion.dart';
 import '../theme/theme_settings.dart';
-import 'liquid_glass.dart';
+import 'glass_adapter.dart';
 
 class DockItem {
   const DockItem(this.icon, this.label);
@@ -110,6 +110,14 @@ class _DockDragRecognizer extends OneSequenceGestureRecognizer {
 /// * Release commits the cell under the *release* position, then a
 ///   spring settle runs, seeded with
 ///   the tracked release velocity. Cancel never commits.
+///
+/// Glass: the Dock is a single glass layer. Its floating body is one
+/// [XushiGlassSurface] (flutter_liquid_glasses — real Impeller refraction
+/// at Ultra, frosted blur at Standard, plain surface at None); the moving
+/// lens is a tint + rim highlight ([XushiLensHighlight]), not a second
+/// backdrop filter, and never one filter per icon. The old self-made
+/// shader lens is retired from the Dock; its code stays in
+/// lib/ui/liquid_glass.dart, still used by the theme center's proof card.
 class NavigationDock extends StatefulWidget {
   const NavigationDock({
     super.key,
@@ -347,43 +355,8 @@ class _NavigationDockState extends State<NavigationDock>
                     .toDouble();
                 final lensRect = baseLensRect
                     .shift(Offset(centerX - baseLensRect.center.dx, 0));
-                // The refracted glyph layer must cover the transformed lens,
-                // including its pressed and spring-stretched edges.
-                final sourceRect = Rect.fromCenter(
-                  center: lensRect.center,
-                  width: lensRect.width * (scaleX > 1 ? scaleX : 1),
-                  height: lensRect.height * (scaleY > 1 ? scaleY : 1),
-                );
                 return Stack(
                   children: [
-                    // Refraction source: the segment of the glyph row
-                    // that sits under the lens, clipped to its scaled extent.
-                    // The lens's backdrop filter samples this (plus the
-                    // dock surface), so the glyphs visibly bend as the
-                    // lens travels — the perceptible part of the effect.
-                    if (widget.glassLevel != XushiGlassLevel.none)
-                      Positioned.fromRect(
-                        rect: sourceRect,
-                        child: ClipRect(
-                          child: OverflowBox(
-                            alignment: Alignment.topLeft,
-                            maxWidth: g.width,
-                            maxHeight: widget.height,
-                            child: Transform.translate(
-                              offset: Offset(-sourceRect.left, -sourceRect.top),
-                              child: SizedBox(
-                                width: g.width,
-                                height: widget.height,
-                                // This copy is only an input texture, not a
-                                // second set of accessible navigation items.
-                                child: ExcludeSemantics(
-                                  child: _glyphRow(pos, press, scheme),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
                     Positioned.fromRect(
                       rect: lensRect,
                       child: RepaintBoundary(
@@ -391,8 +364,11 @@ class _NavigationDockState extends State<NavigationDock>
                           key: const ValueKey('dock-lens'),
                           scaleX: scaleX,
                           scaleY: scaleY,
-                          child: LiquidGlassLens(
-                            level: widget.glassLevel,
+                          // A tint + rim highlight, not a second backdrop
+                          // filter: the Dock keeps exactly one glass layer
+                          // (the body surface below). Position, press scale
+                          // and spring stretch are unchanged.
+                          child: XushiLensHighlight(
                             borderRadius: BorderRadius.circular(26),
                             tint: scheme.primaryContainer,
                             highlightX: (0.5 + _position.velocity * 0.05)
@@ -432,16 +408,14 @@ class _NavigationDockState extends State<NavigationDock>
             ),
           ],
         ),
+        // The Dock's single glass layer: the body surface refracts the
+        // page content beneath the Dock (real refraction at Ultra,
+        // frosted blur at Standard, plain surface at None). Level
+        // mapping lives in glass_adapter.dart.
         child: RepaintBoundary(
-          child: LiquidGlassSurface(
-            // The wide surface stays a cheap blur even at Ultra: the
-            // shader budget is spent on the moving lens instead. Keep
-            // the Ultra backdrop detailed enough for visible refraction.
-            blurSigma: widget.glassLevel == XushiGlassLevel.ultra ? 6 : 18,
-            level: widget.glassLevel == XushiGlassLevel.ultra
-                ? XushiGlassLevel.standard
-                : widget.glassLevel,
-            borderRadius: radius,
+          child: XushiGlassSurface(
+            level: widget.glassLevel,
+            cornerRadius: 32,
             fallbackColor: scheme.surfaceContainer,
             child: content,
           ),
