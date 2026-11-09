@@ -1,9 +1,23 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_liquid_glasses/flutter_liquid_glasses.dart'
+    show GlassSurface;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:xushi/theme/theme_settings.dart';
-import 'package:xushi/ui/liquid_glass.dart';
+import 'package:xushi/ui/glass_adapter.dart';
 import 'package:xushi/ui/navigation_dock.dart';
 
+/// The Dock's glass contract, after the flutter_liquid_glasses
+/// integration (this file previously asserted the self-made shader lens's
+/// backdrop coverage; the Dock is now a single package glass layer, so the
+/// assertions changed with it):
+///
+/// * The floating Dock is exactly ONE package glass layer (its body
+///   surface) and that layer covers the whole Dock rect.
+/// * The fixed Dock has no glass layer by design.
+/// * The moving lens highlight stays inside the Dock through press, drag
+///   and spring settle — the same geometry the old test protected.
+/// * No duplicate glyph row exists anymore: the old refraction-source
+///   copy was removed with the shader lens.
 const _items = [
   DockItem(Icons.looks_one, 'One'),
   DockItem(Icons.looks_two, 'Two'),
@@ -16,7 +30,7 @@ void main() {
     for (final floating in [false, true]) {
       for (final dpr in [1.0, 3.0]) {
         testWidgets(
-            'backdrop covers transformed lens, floating=$floating, dpr=$dpr, level=$level',
+            'single glass layer covers dock, lens stays inside, floating=$floating, dpr=$dpr, level=$level',
             (tester) async {
           tester.view.physicalSize = Size(500 * dpr, 300 * dpr);
           tester.view.devicePixelRatio = dpr;
@@ -45,30 +59,39 @@ void main() {
           ));
           await tester.pumpAndSettle();
           final dock = tester.getRect(find.byType(NavigationDock));
-          final source = find.descendant(
-            of: find.byType(NavigationDock),
-            matching: find.byType(OverflowBox),
-          );
-          expect(source, findsOneWidget);
-          final row =
-              find.descendant(of: source, matching: find.byType(Row)).first;
           void check(String phase) {
-            final sourceRect = tester.getRect(source);
-            final lens = tester.getRect(find.byType(LiquidGlassLens));
-            expect(sourceRect.left, lessThanOrEqualTo(lens.left + .01),
+            if (floating) {
+              final layer =
+                  tester.getRect(find.byType(GlassSurface));
+              expect(find.byType(GlassSurface), findsOneWidget,
+                  reason: '$phase: exactly one package glass layer');
+              expect(layer.left, closeTo(dock.left, .01), reason: phase);
+              expect(layer.top, closeTo(dock.top, .01), reason: phase);
+              expect(layer.right, closeTo(dock.right, .01), reason: phase);
+              expect(layer.bottom, closeTo(dock.bottom, .01),
+                  reason: phase);
+            } else {
+              expect(find.byType(GlassSurface), findsNothing,
+                  reason: '$phase: the fixed Dock has no glass layer');
+            }
+            final lens =
+                tester.getRect(find.byType(XushiLensHighlight));
+            expect(lens.left, greaterThanOrEqualTo(dock.left - .01),
                 reason: phase);
-            expect(sourceRect.right, greaterThanOrEqualTo(lens.right - .01),
+            expect(lens.right, lessThanOrEqualTo(dock.right + .01),
                 reason: phase);
-            expect(sourceRect.top, lessThanOrEqualTo(lens.top + .01),
+            expect(lens.top, greaterThanOrEqualTo(dock.top - .01),
                 reason: phase);
-            expect(sourceRect.bottom, greaterThanOrEqualTo(lens.bottom - .01),
+            expect(lens.bottom, lessThanOrEqualTo(dock.bottom + .01),
                 reason: phase);
-            final rowRect = tester.getRect(row);
-            expect(rowRect.left, closeTo(dock.left, .01),
-                reason: 'source row remains aligned, $phase');
-            expect(rowRect.top, closeTo(dock.top, .01),
-                reason: 'source row remains aligned, $phase');
-            expect(rowRect.width, closeTo(dock.width, .01));
+            expect(
+              find.descendant(
+                of: find.byType(NavigationDock),
+                matching: find.byType(OverflowBox),
+              ),
+              findsNothing,
+              reason: '$phase: no duplicate glyph row',
+            );
           }
 
           check('idle');
