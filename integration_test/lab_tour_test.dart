@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -46,6 +47,26 @@ void main() {
         scrollable: find.byType(Scrollable).first);
     await settle(tester);
     await shot('03-theme-glass');
+    // Glass lab: the package-glass verification page (draggable lens over
+    // scrolling colour content, refraction vs. blur comparison).
+    await tester.scrollUntilVisible(find.text('打开玻璃验证页'), 300,
+        scrollable: find.byType(Scrollable).first);
+    await tester.tap(find.text('打开玻璃验证页'));
+    await settle(tester);
+    expect(find.text('玻璃验证'), findsOneWidget);
+    await shot('07-glass-lab');
+    // Horizontal drag only: a vertical drag would also scroll the list
+    // under the lens and fight the lens gesture.
+    await tester.drag(find.byKey(const ValueKey('glass-lab-lens')),
+        const Offset(120, 0));
+    await settle(tester);
+    await shot('08-glass-lab-dragged');
+    await tester.tap(
+        find.byKey(const ValueKey('glass-lab-refraction-switch')));
+    await settle(tester);
+    await shot('09-glass-lab-no-refraction');
+    await tester.pageBack();
+    await settle(tester);
     await tester.tap(find.byIcon(Icons.arrow_back_ios_new));
     await settle(tester);
 
@@ -89,6 +110,9 @@ void main() {
           'over8.3=${f.overBudget120.toStringAsFixed(1)}%');
     }
     final gd = GlassDiagnostics.instance;
+    stdout.writeln('PKGGLASSDIAG shaderFilterSupported='
+        '${ui.ImageFilter.isShaderFilterSupported} backend='
+        '${ui.ImageFilter.isShaderFilterSupported ? 'impeller-refraction' : 'blur-fallback'}');
     stdout.writeln('GLASSDIAG backend=${gd.backendLabel} '
         'state=${gd.programState.name} requested=${gd.requestedLevel.name} '
         'fallback=${gd.fallbackActive} reason=${gd.fallbackReason} '
