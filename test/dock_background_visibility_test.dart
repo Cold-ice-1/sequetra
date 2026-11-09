@@ -3,6 +3,8 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter_liquid_glasses/flutter_liquid_glasses.dart'
+    show GlassSurface;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:xushi/theme/theme_settings.dart';
 import 'package:xushi/ui/liquid_glass.dart';
@@ -71,31 +73,42 @@ void main() {
         ),
       )),
     ));
+    // The Dock's single glass layer is now the package surface
+    // (flutter_liquid_glasses), not the retired self-made
+    // LiquidGlassSurface. Standard keeps its original 18 blur;
+    // Ultra is a crisp 2 under the refraction (glass_adapter.dart).
     expect(
         tester
-            .widget<LiquidGlassSurface>(find.byType(LiquidGlassSurface))
+            .widget<GlassSurface>(find.byType(GlassSurface))
             .blurSigma,
         18);
     level.value = XushiGlassLevel.ultra;
     await tester.pump();
     expect(
         tester
-            .widget<LiquidGlassSurface>(find.byType(LiquidGlassSurface))
+            .widget<GlassSurface>(find.byType(GlassSurface))
             .blurSigma,
-        6);
+        2);
     level.value = XushiGlassLevel.standard;
     await tester.pump();
     expect(
         tester
-            .widget<LiquidGlassSurface>(find.byType(LiquidGlassSurface))
+            .widget<GlassSurface>(find.byType(GlassSurface))
             .blurSigma,
         18);
     expect(tester.takeException(), isNull);
   });
 
+  // The Dock's glass is now the package surface (flutter_liquid_glasses),
+  // not the retired self-made LiquidGlassLens. These tests assert the
+  // current behaviour on every backend (no skip): in widget tests there
+  // is no Impeller, so the package renders its honest blur + tint
+  // fallback and the textured background must still be visible through
+  // the Dock's single glass surface. True Impeller refraction is
+  // verified by the glass lab page and, ultimately, a real device.
   for (final scale in [1, 2]) {
     testWidgets(
-        'real dock retains textured background through its lens at ${scale}x',
+        'real dock retains textured background through its glass surface at ${scale}x',
         (tester) async {
       tester.view.physicalSize = Size(500.0 * scale, 300.0 * scale);
       tester.view.devicePixelRatio = scale.toDouble();
@@ -134,31 +147,30 @@ void main() {
           ])),
         ),
       ));
-      await tester.runAsync(() async {
-        for (var i = 0;
-            i < 40 && GlassProgram.state.value == GlassProgramState.loading;
-            i++) {
-          await Future<void>.delayed(const Duration(milliseconds: 25));
-        }
-      });
-      await tester.pump();
-      expect(GlassProgram.state.value, GlassProgramState.ready);
-      expect(GlassProgram.usageFailed, isFalse);
-      expect(GlassDiagnostics.instance.fallbackActive, isFalse);
+      await tester.pumpAndSettle();
+      // Exactly one package glass layer, crisp at Ultra; the retired
+      // self-made lens must not be in the Dock tree.
+      expect(find.byType(GlassSurface), findsOneWidget);
+      expect(
+          tester.widget<GlassSurface>(find.byType(GlassSurface)).blurSigma,
+          2);
+      expect(find.byType(LiquidGlassLens), findsNothing);
+      final surface = tester.getRect(find.byType(GlassSurface));
       for (final index in [1, 2]) {
         selected.value = index;
         solid.value = false;
         await tester.pumpAndSettle();
-        final lens = tester.getRect(find.byType(LiquidGlassLens));
         final textured = await _capture(tester, key, scale);
         solid.value = true;
         await tester.pump();
         final flat = await _capture(tester, key, scale);
         var difference = 0;
         var count = 0;
-        for (var y = (lens.top * scale).ceil(); y < lens.bottom * scale; y++) {
-          for (var x = (lens.left * scale).ceil();
-              x < lens.right * scale;
+        for (var y = (surface.top * scale).ceil();
+            y < surface.bottom * scale;
+            y++) {
+          for (var x = (surface.left * scale).ceil();
+              x < surface.right * scale;
               x++) {
             final i = (y * 500 * scale + x) * 4;
             for (var c = 0; c < 3; c++) {
@@ -171,9 +183,9 @@ void main() {
         debugPrint('dock background scale=$scale index=$index mean RGB=$mean');
         expect(mean, greaterThan(4),
             reason:
-                'The Ultra lens should preserve visible background detail.');
+                'The Ultra glass surface should preserve visible background detail.');
       }
       expect(tester.takeException(), isNull);
-    }, skip: !ui.ImageFilter.isShaderFilterSupported);
+    });
   }
 }
