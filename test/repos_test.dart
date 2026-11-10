@@ -62,4 +62,44 @@ void main() {
     expect(focus2.today.sessions, 1);
     expect(focus2.today.minutes, 25);
   });
+
+  test('yearly Feb 29 clamps to Feb 28 in non-leap years', () {
+    final leap = ImportantDay(
+      title: '闰日',
+      date: DateTime(2024, 2, 29),
+      yearlyRepeat: true,
+    );
+    expect(leap.nextOccurrence(DateTime(2025, 1, 15)),
+        DateTime(2025, 2, 28));
+    expect(leap.nextOccurrence(DateTime(2025, 3, 1)),
+        DateTime(2026, 2, 28));
+    expect(leap.nextOccurrence(DateTime(2028, 1, 15)),
+        DateTime(2028, 2, 29));
+    expect(leap.daysUntil(DateTime(2025, 2, 28)), 0);
+  });
+
+  test('overdue is decided by calendar date, not time of day', () {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    expect(StudyTask(title: '今天到期', due: today).overdue, isFalse);
+    expect(
+        StudyTask(
+          title: '昨天到期',
+          due: today.subtract(const Duration(days: 1)),
+        ).overdue,
+        isTrue);
+    expect(
+        StudyTask(
+          title: '明天到期',
+          due: today.add(const Duration(days: 1)),
+        ).overdue,
+        isFalse);
+    expect(
+        StudyTask(
+          title: '昨天到期但已完成',
+          done: true,
+          due: today.subtract(const Duration(days: 1)),
+        ).overdue,
+        isFalse);
+  });
 }
