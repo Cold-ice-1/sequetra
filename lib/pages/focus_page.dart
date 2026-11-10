@@ -247,7 +247,8 @@ class _FocusPageState extends State<FocusPage> {
     _ticker?.cancel();
     setState(() {
       _run = _Run.paused;
-      _remaining = _endAt!.difference(DateTime.now());
+      final left = _endAt!.difference(DateTime.now());
+      _remaining = left.isNegative ? Duration.zero : left;
     });
     _persist(Services.of(context).focus);
   }
@@ -286,8 +287,18 @@ class _FocusPageState extends State<FocusPage> {
       _reportPersistenceError(error, stack);
       return;
     }
-    if (!settled ||
-        !mounted ||
+    if (!settled) {
+      if (mounted &&
+          completingSession != null &&
+          _sessionRevision == completingRevision &&
+          identical(_endAt, completingEndAt) &&
+          _run == _Run.running &&
+          repo.canRetrySettlement(completingSession)) {
+        setState(() => _failedSettlement = completingSession);
+      }
+      return;
+    }
+    if (!mounted ||
         !identical(_endAt, completingEndAt) ||
         _run != _Run.running ||
         repo.session != null) return;
@@ -382,9 +393,11 @@ class _FocusPageState extends State<FocusPage> {
             runSpacing: LayoutTokens.relatedGap,
             children: [
               FilledButton.icon(
-                onPressed: _run == _Run.running
-                    ? _pause
-                    : (_remaining > Duration.zero ? _start : null),
+                onPressed: _failedSettlement != null
+                    ? null
+                    : _run == _Run.running
+                        ? _pause
+                        : (_remaining > Duration.zero ? _start : null),
                 icon:
                     Icon(_run == _Run.running ? Icons.pause : Icons.play_arrow),
                 label: Text(switch (_run) {
