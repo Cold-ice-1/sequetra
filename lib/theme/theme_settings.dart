@@ -63,7 +63,7 @@ class ThemeSettings {
     this.colorStyle = XushiColorStyle.tinted,
     this.navStyle = XushiNavStyle.floating,
     this.tabAnimation = XushiTabAnimation.slide,
-    this.glassLevel = XushiGlassLevel.none,
+    this.glassLevel = XushiGlassLevel.ultra,
     this.fontFamily,
     this.textScaleEnabled = false,
     this.textScale = 1.0,
@@ -145,7 +145,7 @@ class ThemeSettings {
       tabAnimation: pick(XushiTabAnimation.values, json['tabAnimation'],
           XushiTabAnimation.slide),
       glassLevel: pick(
-          XushiGlassLevel.values, json['glassLevel'], XushiGlassLevel.none),
+          XushiGlassLevel.values, json['glassLevel'], XushiGlassLevel.ultra),
       fontFamily: json['fontFamily'] as String?,
       textScaleEnabled: json['textScaleEnabled'] == true,
       textScale: ((json['textScale'] as num?) ?? 1.0).toDouble(),
