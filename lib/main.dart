@@ -62,6 +62,12 @@ class _XushiLabAppState extends State<XushiLabApp> {
     }
   }
 
+  Future<void> _resetServices() async {
+    await Services.resetAllData();
+    if (!mounted) return;
+    _loadServices();
+  }
+
   @override
   void dispose() {
     _store.dispose();
@@ -136,6 +142,7 @@ class _XushiLabAppState extends State<XushiLabApp> {
     return _StartupError(
       error: _loadError,
       onRetry: _loadServices,
+      onReset: _resetServices,
     );
   }
 }
@@ -172,10 +179,36 @@ class _Splash extends StatelessWidget {
 /// Shown when service initialization fails: the error is visible and
 /// retryable instead of an eternal blank screen.
 class _StartupError extends StatelessWidget {
-  const _StartupError({required this.error, required this.onRetry});
+  const _StartupError(
+      {required this.error, required this.onRetry, required this.onReset});
 
   final Object? error;
   final VoidCallback onRetry;
+  final VoidCallback onReset;
+
+  Future<void> _confirmReset(BuildContext context) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('清除全部本地数据？'),
+        content: const Text(
+          '这会删除应用内保存的全部重要日、番茄钟、学习计划与日程数据，'
+          '损坏的数据无法恢复。清除后应用会重新开始。',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('清除并重新开始'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true) onReset();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -212,6 +245,12 @@ class _StartupError extends StatelessWidget {
                 onPressed: onRetry,
                 icon: const Icon(Icons.refresh),
                 label: const Text('重试'),
+              ),
+              const SizedBox(height: 12),
+              OutlinedButton.icon(
+                onPressed: () => _confirmReset(context),
+                icon: const Icon(Icons.delete_forever),
+                label: const Text('清除数据并重新开始'),
               ),
             ],
           ),
