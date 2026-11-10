@@ -140,6 +140,32 @@ void main() {
     });
   }
 
+  testWidgets('hero skips a past one-time day for the nearest future day',
+      (tester) async {
+    _phone(tester, size: const Size(600, 900));
+    final today = DateUtils.dateOnly(DateTime.now());
+    final past = ImportantDay(
+      title: '已经过去的日子',
+      date: today.subtract(const Duration(days: 5)),
+    );
+    final future = ImportantDay(
+      title: '十天后的日子',
+      date: today.add(const Duration(days: 10)),
+    );
+    await _showDays(tester, [past, future]);
+    // The hero is the future day: its countdown reads '还有 10 天'.
+    final heroLabel = find.byWidgetPredicate((widget) =>
+        widget is Semantics &&
+        widget.properties.label == '还有 10 天' &&
+        widget.excludeSemantics);
+    expect(heroLabel, findsOneWidget);
+    // The future day shows twice (hero + list row); the past one-time
+    // day shows only in the list.
+    expect(find.text(future.title), findsNWidgets(2));
+    expect(find.text(past.title), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('list edits preserve identity and recurrence and cancellation',
       (tester) async {
     _phone(tester);
