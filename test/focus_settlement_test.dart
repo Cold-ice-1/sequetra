@@ -123,7 +123,7 @@ void main() {
         'phase': 0,
         'running': false,
         'endAtMs': null,
-        'remainingMs': 1000,
+        'remainingMs': 1,
         'cycle': 0,
       }),
     });
