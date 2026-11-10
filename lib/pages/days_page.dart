@@ -44,7 +44,15 @@ class DaysPage extends StatelessWidget {
                 onAction: () => _edit(context, repo, null),
               )
             else ...[
-              _Hero(day: days.first, now: now),
+              // Prefer the nearest upcoming day for the hero; fall back to
+              // the first item when everything is in the past.
+              _Hero(
+                day: days.firstWhere(
+                  (day) => day.daysUntil(now) >= 0,
+                  orElse: () => days.first,
+                ),
+                now: now,
+              ),
               const SizedBox(height: 22),
               Text('全部重要日', style: theme.textTheme.titleMedium),
               const SizedBox(height: 10),
