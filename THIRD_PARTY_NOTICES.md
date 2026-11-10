@@ -33,6 +33,32 @@ licenses, as required by their license terms.
   under the Apache License 2.0
   (https://github.com/Kyant0/AndroidLiquidGlass/blob/kmp/LICENSE).
 
+## shared_preferences 2.5.6
+
+- Source: https://pub.dev/packages/shared_preferences
+- License: BSD 3-Clause (https://pub.dev/packages/shared_preferences/license)
+  — verified against the LICENSE file shipped in version 2.5.6.
+- Used by: `lib/data/repos.dart`, `lib/data/services.dart` and
+  `lib/theme/theme_store.dart` (all module persistence goes through
+  SharedPreferences).
+
+## dynamic_color 1.9.0
+
+- Source: https://pub.dev/packages/dynamic_color
+- License: Apache License 2.0 (https://pub.dev/packages/dynamic_color/license)
+  — verified against the LICENSE file shipped in version 1.9.0.
+- Used by: `lib/main.dart` only (`DynamicColorBuilder` feeds the system
+  dynamic color seeds into the theme store).
+
+## material_color_utilities 0.13.0
+
+- Source: https://pub.dev/packages/material_color_utilities
+- License: Apache License 2.0 (https://pub.dev/packages/material_color_utilities/license)
+  — verified against the LICENSE file shipped in version 0.13.0.
+- Used by: `lib/theme/scheme_factory.dart` (direct import; the Material 3
+  color algorithms behind the theme schemes). It is also a dependency of
+  `dynamic_color`.
+
 ## Why liquid_glass_renderer is NOT used
 
 - `liquid_glass_renderer` was rejected for this integration: it requires
