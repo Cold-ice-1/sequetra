@@ -30,6 +30,15 @@ class Services {
     return Services._(days, study, schedule, focus);
   }
 
+  /// Clears every locally stored value. All SharedPreferences keys used
+  /// by the app belong to the app (seq.*), so a full clear only removes
+  /// app data. Used by the startup recovery screen when the stored data
+  /// itself is corrupt and cannot be loaded.
+  static Future<void> resetAllData() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.clear();
+  }
+
   static Services of(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<ServicesScope>()!.services;
 }
