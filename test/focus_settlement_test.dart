@@ -43,6 +43,18 @@ class _DelayedRepo extends FocusRepo {
   }
 }
 
+/// A repository whose settlement never succeeds: settleSession always
+/// returns false without recording anything, so the page must surface
+/// the retry UI instead of silently dropping the finished session.
+class _FalseSettlingRepo extends FocusRepo {
+  _FalseSettlingRepo(super.prefs);
+
+  @override
+  Future<bool> settleSession(Map<String, dynamic>? completedSession,
+          {int? minutes}) =>
+      Future<bool>.value(false);
+}
+
 class _FocusServices extends Fake implements Services {
   _FocusServices(this.focus);
   @override
@@ -103,6 +115,33 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+
+  testWidgets('failed settlement shows retry UI and disables pause',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({
+      'seq.focus.session': jsonEncode({
+        'phase': 0,
+        'running': false,
+        'endAtMs': null,
+        'remainingMs': 1000,
+        'cycle': 0,
+      }),
+    });
+    final prefs = await SharedPreferences.getInstance();
+    final repo = _FalseSettlingRepo(prefs)..load();
+    await _showFocus(tester, repo);
+    expect(find.text('继续'), findsOneWidget);
+    await tester.tap(find.text('继续'));
+    await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 20)));
+    await tester.pump(const Duration(seconds: 1, milliseconds: 250));
+    await tester.pump();
+    expect(find.text('专注记录尚未完成保存，请重试。'), findsOneWidget);
+    expect(find.text('重试保存专注记录'), findsOneWidget);
+    expect(tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
+        isNull);
+    expect(tester.takeException(), isNull);
+  });
 
   for (final failHistory in [true, false]) {
     test('${failHistory ? 'history' : 'clear'} failure reaches both waiters',
