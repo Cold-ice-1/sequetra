@@ -103,7 +103,23 @@ jobs:
       - name: Upload release APK to file host (quota fallback)
         if: ${{ always() && github.event_name == 'workflow_dispatch' }}
         run: |
-          curl -F "file=@build/app/outputs/flutter-apk/app-release.apk" https://0x0.st
+                    APK=build/app/outputs/flutter-apk/app-release.apk
+          URL=""
+          echo "Trying transfer.sh..."
+          RESP=$(curl -sS --max-time 180 --upload-file "$APK" "https://transfer.sh/Sequetra-v0.3.2-beta.1.apk" || true)
+          echo "transfer.sh response: $RESP"
+          case "$RESP" in https://*) URL="$RESP";; esac
+          if [ -z "$URL" ]; then
+            echo "Trying catbox.moe..."
+            RESP=$(curl -sS --max-time 180 -F "reqtype=fileupload" -F "fileToUpload=@$APK" "https://catbox.moe/user/api.php" || true)
+            echo "catbox.moe response: $RESP"
+            case "$RESP" in https://*) URL="$RESP";; esac
+          fi
+          if [ -n "$URL" ]; then
+            echo "FILE_HOST_URL=$URL"
+          else
+            echo "FILE_HOST_URL=none (all hosts failed)"
+          fi
 
   tour:
     name: Emulator tour and screenshots
