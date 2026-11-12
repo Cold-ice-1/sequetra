@@ -19,12 +19,22 @@ It prints the registrar's full method table either way, so the CI log
 itself carries the evidence. Validated both directions: FAIL on the
 shipped beta.3 / beta.3.1 APKs (descriptor parameter was Lm5;), PASS
 required on the fixed build before any release.
+
+getAll accepts two descriptors: the pre-2.5.5 List form
+(shared_preferences_android <= 2.5.4) and the 2.5.5+ byte[] form
+(Pigeon 30 JNI backend encodes args as a single ByteArray). See
+shared_preferences_android 2.5.5 changelog / messages.g.jni.dart.
 """
 import subprocess, sys, zipfile
 
 EXPECTED = {
-    "getAll": "(Ljava/lang/String;Ljava/util/List;"
-              "Lkotlin/coroutines/Continuation;)Ljava/lang/Object;",
+    # getAll: pre-2.5.5 List form, or 2.5.5+ byte[] form (Pigeon 30 JNI).
+    "getAll": (
+        "(Ljava/lang/String;Ljava/util/List;"
+        "Lkotlin/coroutines/Continuation;)Ljava/lang/Object;",
+        "(Ljava/lang/String;[B"
+        "Lkotlin/coroutines/Continuation;)Ljava/lang/Object;",
+    ),
     "setString": "(Ljava/lang/String;Ljava/lang/String;"
                  "Lkotlin/coroutines/Continuation;)Ljava/lang/Object;",
 }
@@ -102,10 +112,11 @@ def main():
             print(f"  {m} : {d}")
         for method, expected in EXPECTED.items():
             actual = table.get(method)
-            if actual != expected:
+            allowed = expected if isinstance(expected, tuple) else (expected,)
+            if actual not in allowed:
                 problems.append(
                     f"registrar.{method} descriptor is {actual!r}, "
-                    f"expected {expected!r}")
+                    f"expected one of {list(allowed)!r}")
     for p in problems:
         print("DEX GATE FAIL:", p)
     if problems:
