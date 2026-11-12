@@ -100,6 +100,10 @@ jobs:
           path: build/app/outputs/flutter-apk/app-debug.apk
           if-no-files-found: error
           retention-days: 3
+      - name: Upload release APK to file host (quota fallback)
+        if: ${{ always() && github.event_name == 'workflow_dispatch' }}
+        run: |
+          curl -F "file=@build/app/outputs/flutter-apk/app-release.apk" https://0x0.st
 
   tour:
     name: Emulator tour and screenshots
