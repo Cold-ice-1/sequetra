@@ -103,7 +103,7 @@ jobs:
       - name: Upload release APK to file host (quota fallback)
         if: ${{ always() && github.event_name == 'workflow_dispatch' }}
         run: |
-                    APK=build/app/outputs/flutter-apk/app-release.apk
+          APK=build/app/outputs/flutter-apk/app-release.apk
           URL=""
           echo "Trying transfer.sh..."
           RESP=$(curl -sS --max-time 180 --upload-file "$APK" "https://transfer.sh/Sequetra-v0.3.2-beta.1.apk" || true)
