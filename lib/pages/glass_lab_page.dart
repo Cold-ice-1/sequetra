@@ -205,6 +205,15 @@ class _GlassLabPageState extends State<GlassLabPage> {
                   ),
                   const SizedBox(height: 4),
                   Text(
+                    '减透明信号：highContrast=${MediaQuery.highContrastOf(context)}，'
+                    'accessibleNavigation=${MediaQuery.accessibleNavigationOf(context)}。'
+                    '任一为 true 时，旧版玻璃会被整面切为不透明；本页已按所选级别强制渲染。',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
                     '判断方法：拖动镜片，镜片下的色块与文字边缘弯曲并跟随移动 = '
                     '真实折射；只变模糊不变形 = 降级磨砂。模拟器为软件渲染 '
                     '（swiftshader），与真机 GPU 可能有差异，请在真机确认。',

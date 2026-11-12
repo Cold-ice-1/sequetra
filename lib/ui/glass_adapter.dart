@@ -224,10 +224,21 @@ class XushiGlassSurface extends StatelessWidget {
       );
       blur = blurSigma ?? (level == XushiGlassLevel.ultra ? 2 : 18);
     }
+    // The package defaults `reduceTransparency` to
+    // `MediaQuery.highContrast || MediaQuery.accessibleNavigation` when no
+    // scope ancestor is present, and when that default fires it hard-kills
+    // every surface to a fully opaque slab — silently vetoing the user's
+    // explicit glass choice on phones with those accessibility flags on
+    // (verified on-device 2026-11-12: opaque lens/pills, shader assets
+    // present in the APK, engine proven working by the proof card). The
+    // app's own glass level is the explicit choice and wins here; `none`
+    // above remains the real off-switch for anyone who wants no
+    // transparency.
     return pkg.GlassSurface(
       params: params,
       blurSigma: blur,
       fallbackColor: fallbackColor ?? scheme.surfaceContainer,
+      reduceTransparency: false,
       child: child,
     );
   }
