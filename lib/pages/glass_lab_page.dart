@@ -54,6 +54,10 @@ class _GlassLabPageState extends State<GlassLabPage> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    // Report the lens switch for the package-glass diagnostics: the
+    // lens path is shader only while refraction is switched on and the
+    // program probe has succeeded.
+    PackageGlassDiagnostics.instance.labLensRefractionOn = _refractionOn;
     return Scaffold(
       appBar: AppBar(title: const Text('玻璃验证')),
       body: Column(
@@ -211,6 +215,32 @@ class _GlassLabPageState extends State<GlassLabPage> {
                     style: theme.textTheme.bodySmall?.copyWith(
                       color: scheme.onSurfaceVariant,
                     ),
+                  ),
+                  const SizedBox(height: 4),
+                  ListenableBuilder(
+                    listenable: PackageGlassDiagnostics.instance,
+                    builder: (context, _) {
+                      final pgd = PackageGlassDiagnostics.instance;
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            '包 Shader 程序：${pgd.packageProgramState.name}'
+                            '${pgd.packageProgramFailureReason == null ? '' : '，失败：${pgd.packageProgramFailureReason}'}',
+                            style: theme.textTheme.bodyMedium,
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            '镜片路径：${pgd.labLensPath.label} · '
+                            '标准 pill 路径：${pgd.labPillPath.label} · '
+                            'Dock 路径：${pgd.dockGlassPath.label}',
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: scheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
+                      );
+                    },
                   ),
                   const SizedBox(height: 4),
                   Text(

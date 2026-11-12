@@ -1,6 +1,7 @@
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter_liquid_glasses/flutter_liquid_glasses.dart' as pkg;
 
 import '../theme/theme_settings.dart';
@@ -20,13 +21,22 @@ import '../theme/theme_settings.dart';
 ///   On a non-Impeller backend the package itself degrades to blur + tint
 ///   and the fallback is reported, not hidden.
 ///
-/// The Dock is exactly ONE glass layer: its floating body is a single
-/// [XushiGlassSurface]. The moving lens is a tint + rim highlight
-/// ([XushiLensHighlight]), not a second backdrop filter — and never one
-/// filter per icon. A second filter for the lens would double the
-/// backdrop-filter cost on every Dock frame for an effect that is only
-/// visible while the lens moves; the lab page keeps a draggable refractive
-/// lens to prove the optics work.
+/// The Dock is TWO package glass layers: its floating body is one
+/// [XushiGlassSurface] and the moving lens is a second one at the same
+/// level (real Impeller refraction at Ultra, frosted blur at Standard,
+/// plain surface at None) — never one filter per icon. The lens sits
+/// above the body surface and below the glyph row, so the glyphs are
+/// never sampled into the refraction. A second backdrop filter costs
+/// one more backdrop pass on every Dock frame; both layers are kept
+/// inside a single RepaintBoundary each and the lens only repaints
+/// while it moves (see navigation_dock.dart). The lab page keeps a
+/// draggable refractive lens to prove the optics work.
+///
+/// The package loads its fragment program silently: if it fails, the
+/// surfaces degrade to blur with only a debugPrint. [PackageGlassDiagnostics]
+/// probes the same shader asset from the adapter and records the
+/// outcome, so the theme center and the lab page can show which
+/// material each surface is actually rendering.
 ///
 /// Why not `liquid_glass_renderer`: it requires
 /// `io.flutter.embedding.android.EnableFlutterGPU` in AndroidManifest
@@ -52,6 +62,127 @@ abstract final class PackageGlassBackend {
   static String get backendLabel => refractionAvailable
       ? 'Impeller · 真实折射可用'
       : '非 Impeller · 磨砂降级（无折射，不伪装）';
+}
+
+/// Which material a package glass surface is actually rendering right now.
+///
+/// * [shader] — the package program loaded and Impeller runs
+///   `ImageFilter.shader`: real refraction (Ultra with bending optics).
+/// * [blurFallback] — refraction zeroed by level (Standard), the program
+///   still loading or failed to load, or a non-Impeller backend: honest
+///   blur + tint, never fake refraction.
+/// * [opaqueSlab] — no transparency at all: level none (a plain themed
+///   surface) or the package's reduced-transparency slab. The adapter
+///   forces `reduceTransparency: false`, so our surfaces only take this
+///   path at level none.
+enum GlassRenderPath { shader, blurFallback, opaqueSlab }
+
+extension GlassRenderPathLabel on GlassRenderPath {
+  String get label => switch (this) {
+        GlassRenderPath.shader => 'shader',
+        GlassRenderPath.blurFallback => 'blur-fallback',
+        GlassRenderPath.opaqueSlab => 'opaque-slab',
+      };
+}
+
+/// Load state of the package's fragment program. The package loads its
+/// program silently — a failure only degrades to blur with a debugPrint —
+/// so without a probe no UI anywhere could say whether the program was
+/// up. The adapter probes the very asset the package loads and records
+/// the outcome in [PackageGlassDiagnostics].
+enum PackageGlassProgramState { loading, ready, failed }
+
+/// Observable package-glass diagnostics: whether the package shader
+/// program loaded, why it failed, and which material each package
+/// surface is actually rendering. Surfaces report their level here
+/// during build (the diagnostics object cannot read their widgets);
+/// listeners are notified when the one-shot program probe resolves.
+class PackageGlassDiagnostics extends ChangeNotifier {
+  PackageGlassDiagnostics._();
+  static final PackageGlassDiagnostics instance = PackageGlassDiagnostics._();
+
+  /// The fragment program asset the package itself loads
+  /// (`flutter_liquid_glasses/shaders/liquid_glass.frag`). The probe
+  /// loads the same asset through the adapter so a failure is recorded
+  /// here instead of vanishing into the package's silent fallback.
+  static const packageShaderAsset =
+      'packages/flutter_liquid_glasses/shaders/liquid_glass.frag';
+
+  PackageGlassProgramState packageProgramState =
+      PackageGlassProgramState.loading;
+  String? packageProgramFailureReason;
+
+  bool _probeStarted = false;
+  bool _notificationQueued = false;
+
+  /// Last glass level observed on the Dock, written by NavigationDock
+  /// during build.
+  XushiGlassLevel dockLevel = XushiGlassLevel.none;
+
+  /// Whether the lab page's lens currently has refraction switched on,
+  /// written by GlassLabPage during build.
+  bool labLensRefractionOn = true;
+
+  /// Actual render path of the Dock's glass. Body and lens share the
+  /// Dock's level, so they share a path.
+  GlassRenderPath get dockGlassPath => pathFor(dockLevel);
+
+  /// Actual render path of the lab page's draggable lens.
+  GlassRenderPath get labLensPath =>
+      pathFor(XushiGlassLevel.ultra, refractionEnabled: labLensRefractionOn);
+
+  /// Actual render path of the lab page's standard pill (always frosted).
+  GlassRenderPath get labPillPath => pathFor(XushiGlassLevel.standard);
+
+  GlassRenderPath pathFor(
+    XushiGlassLevel level, {
+    bool refractionEnabled = true,
+  }) {
+    if (level == XushiGlassLevel.none) return GlassRenderPath.opaqueSlab;
+    if (!PackageGlassBackend.refractionAvailable) {
+      return GlassRenderPath.blurFallback;
+    }
+    if (level == XushiGlassLevel.standard || !refractionEnabled) {
+      return GlassRenderPath.blurFallback;
+    }
+    return switch (packageProgramState) {
+      PackageGlassProgramState.ready => GlassRenderPath.shader,
+      PackageGlassProgramState.loading ||
+      PackageGlassProgramState.failed =>
+        GlassRenderPath.blurFallback,
+    };
+  }
+
+  /// Start the one-shot probe of the package shader asset. Safe to call
+  /// from build: it only starts once, never notifies synchronously, and
+  /// a failure is recorded here rather than thrown.
+  void ensureProbed() {
+    if (_probeStarted) return;
+    _probeStarted = true;
+    ui.FragmentProgram.fromAsset(packageShaderAsset).then((_) {
+      packageProgramState = PackageGlassProgramState.ready;
+      packageProgramFailureReason = null;
+      _notifyFrameSafe();
+    }).catchError((Object e) {
+      packageProgramState = PackageGlassProgramState.failed;
+      packageProgramFailureReason = e.toString();
+      _notifyFrameSafe();
+    });
+  }
+
+  void _notifyFrameSafe() {
+    if (SchedulerBinding.instance.schedulerPhase !=
+        SchedulerPhase.persistentCallbacks) {
+      notifyListeners();
+      return;
+    }
+    if (_notificationQueued) return;
+    _notificationQueued = true;
+    SchedulerBinding.instance.addPostFrameCallback((_) {
+      _notificationQueued = false;
+      notifyListeners();
+    });
+  }
 }
 
 /// Optical knobs for one package glass surface. Lengths are logical pixels;
@@ -190,6 +321,9 @@ class XushiGlassSurface extends StatelessWidget {
     final cover = scheme.surfaceContainer.withValues(
       alpha: scheme.brightness == Brightness.dark ? 0.68 : 0.55,
     );
+    // Any real package surface needs the program probe running so the
+    // diagnostics can report shader vs blur-fallback for this surface.
+    PackageGlassDiagnostics.instance.ensureProbed();
     final tint = this.tint ?? scheme.primaryContainer;
     final pkg.GlassParams params;
     final double blur;
@@ -244,11 +378,12 @@ class XushiGlassSurface extends StatelessWidget {
   }
 }
 
-/// The Dock's moving lens, deliberately NOT a glass surface: a tint + rim
-/// highlight pill with no backdrop filter. Its geometry, press scale and
-/// spring stretch are driven by the Dock exactly as before — only the
-/// rendering changed, from a second shader filter to a cheap highlight,
-/// so the Dock keeps exactly one glass layer (its body surface).
+/// The Dock's moving lens at level none only: a tint + rim highlight
+/// pill with no backdrop filter, so level none mounts no filter at all.
+/// At standard/ultra the Dock's lens is a second [XushiGlassSurface]
+/// (see navigation_dock.dart) — this highlight is not used there.
+/// Its geometry, press scale and spring stretch are driven by the Dock
+/// exactly as before.
 class XushiLensHighlight extends StatelessWidget {
   const XushiLensHighlight({
     super.key,

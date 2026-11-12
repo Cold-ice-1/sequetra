@@ -628,11 +628,27 @@ class ThemeCenterPage extends StatelessWidget {
               child: const Text('重置统计'),
             )),
         AnimatedBuilder(
-          animation: Listenable.merge(
-              [FrameStats.instance, GlassDiagnostics.instance]),
+          animation: Listenable.merge([
+            FrameStats.instance,
+            GlassDiagnostics.instance,
+            PackageGlassDiagnostics.instance
+          ]),
           builder: (context, _) {
             final f = FrameStats.instance;
             final gd = GlassDiagnostics.instance;
+            final pgd = PackageGlassDiagnostics.instance;
+            // Effective glass parameters, mirroring glass_adapter.dart:
+            // the adapter's cover alpha is 0.68 dark / 0.55 light and
+            // its blur is 2 at Ultra, 18 at Standard, none at level none.
+            final brightness = _brightness(context);
+            final level = s.glassLevel;
+            final dockBlur = switch (level) {
+              XushiGlassLevel.none => '无',
+              XushiGlassLevel.standard => '18',
+              XushiGlassLevel.ultra => '2',
+            };
+            final dockCoverAlpha =
+                brightness == Brightness.dark ? '0.68' : '0.55';
             final hasSamples = f.sampleCount > 0;
             String ms(double v) => '${v.toStringAsFixed(2)} ms';
             String pair(double a, double b) =>
@@ -660,6 +676,19 @@ class ThemeCenterPage extends StatelessWidget {
                     gd.fallbackActive ? '是 — ${gd.fallbackReason ?? ''}' : '否'),
                 if (gd.failureReason != null)
                   _PerfRow('Shader 失败原因', gd.failureReason!),
+                _PerfRow('Package Shader 程序状态',
+                    pgd.packageProgramState.name),
+                _PerfRow('减透明信号',
+                    'highContrast=${MediaQuery.highContrastOf(context)}, '
+                    'accessibleNavigation=${MediaQuery.accessibleNavigationOf(context)}'
+                    '（已强制渲染）'),
+                _PerfRow('生效玻璃级别与实际参数',
+                    '${level.label} · Dock 路径 ${pgd.dockGlassPath.label} · '
+                    'blur $dockBlur · cover $dockCoverAlpha · '
+                    '${brightness == Brightness.dark ? '深色' : '浅色'}'),
+                if (pgd.packageProgramFailureReason != null)
+                  _PerfRow('Package Shader 失败原因',
+                      pgd.packageProgramFailureReason!),
                 const SizedBox(height: 6),
                 Text(
                   '数据来自当前正在运行的这台设备/模拟器（FrameTiming 实测）。'
