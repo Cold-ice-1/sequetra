@@ -46,7 +46,7 @@ void main() {
           await tester.pumpAndSettle();
           final dock = tester.getRect(find.byType(NavigationDock));
           void check(String phase) {
-            final lens = tester.getRect(find.byType(XushiLensHighlight));
+            final lens = tester.getRect(find.byKey(const ValueKey('dock-lens-surface')));
             expect(lens.left, greaterThanOrEqualTo(dock.left - .01),
                 reason: phase);
             expect(lens.right, lessThanOrEqualTo(dock.right + .01),
@@ -81,7 +81,7 @@ void main() {
           await tester.pump();
           await tester.pump(const Duration(milliseconds: 120));
           check('pressed at edge');
-          expect(tester.getRect(find.byType(XushiLensHighlight)).center.dx,
+          expect(tester.getRect(find.byKey(const ValueKey('dock-lens-surface'))).center.dx,
               closeTo(dock.left + (right ? width / 8 : width * 7 / 8), .01));
           await gesture.moveTo(
               Offset(dock.left + (right ? width * 7 / 8 : width / 8),
@@ -89,7 +89,7 @@ void main() {
               timeStamp: const Duration(milliseconds: 8));
           await tester.pump();
           check('dragged to edge');
-          expect(tester.getRect(find.byType(XushiLensHighlight)).center.dx,
+          expect(tester.getRect(find.byKey(const ValueKey('dock-lens-surface'))).center.dx,
               closeTo(dock.left + (right ? width * 7 / 8 : width / 8), .01));
           await gesture.up(timeStamp: const Duration(milliseconds: 9));
           for (var i = 0; i < 40; i++) {
@@ -121,7 +121,7 @@ void main() {
     final gesture = await tester.startGesture(dock.center);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 200));
-    final lens = tester.getRect(find.byType(XushiLensHighlight));
+    final lens = tester.getRect(find.byKey(const ValueKey('dock-lens-surface')));
     expect(lens.left, greaterThanOrEqualTo(dock.left - .01));
     expect(lens.right, lessThanOrEqualTo(dock.right + .01));
     await gesture.up();

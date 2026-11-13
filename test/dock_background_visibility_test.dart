@@ -73,27 +73,28 @@ void main() {
         ),
       )),
     ));
-    // The Dock's single glass layer is now the package surface
+    // The Dock's glass layers are now the package surfaces
     // (flutter_liquid_glasses), not the retired self-made
     // LiquidGlassSurface. Standard keeps its original 18 blur;
     // Ultra is a crisp 2 under the refraction (glass_adapter.dart).
+    // Body surface first in tree order, lens second.
     expect(
         tester
-            .widget<GlassSurface>(find.byType(GlassSurface))
+            .widget<GlassSurface>(find.byType(GlassSurface).first)
             .blurSigma,
         18);
     level.value = XushiGlassLevel.ultra;
     await tester.pump();
     expect(
         tester
-            .widget<GlassSurface>(find.byType(GlassSurface))
+            .widget<GlassSurface>(find.byType(GlassSurface).first)
             .blurSigma,
         2);
     level.value = XushiGlassLevel.standard;
     await tester.pump();
     expect(
         tester
-            .widget<GlassSurface>(find.byType(GlassSurface))
+            .widget<GlassSurface>(find.byType(GlassSurface).first)
             .blurSigma,
         18);
     expect(tester.takeException(), isNull);
@@ -104,7 +105,7 @@ void main() {
   // current behaviour on every backend (no skip): in widget tests there
   // is no Impeller, so the package renders its honest blur + tint
   // fallback and the textured background must still be visible through
-  // the Dock's single glass surface. True Impeller refraction is
+  // the Dock's body glass surface. True Impeller refraction is
   // verified by the glass lab page and, ultimately, a real device.
   for (final scale in [1, 2]) {
     testWidgets(
@@ -148,14 +149,15 @@ void main() {
         ),
       ));
       await tester.pumpAndSettle();
-      // Exactly one package glass layer, crisp at Ultra; the retired
-      // self-made lens must not be in the Dock tree.
-      expect(find.byType(GlassSurface), findsOneWidget);
+      // Exactly two package glass layers (body + lens), crisp at Ultra;
+      // the retired self-made lens must not be in the Dock tree.
+      expect(find.byType(GlassSurface), findsNWidgets(2));
       expect(
-          tester.widget<GlassSurface>(find.byType(GlassSurface)).blurSigma,
+          tester.widget<GlassSurface>(find.byType(GlassSurface).first)
+              .blurSigma,
           2);
       expect(find.byType(LiquidGlassLens), findsNothing);
-      final surface = tester.getRect(find.byType(GlassSurface));
+      final surface = tester.getRect(find.byType(GlassSurface).first);
       for (final index in [1, 2]) {
         selected.value = index;
         solid.value = false;

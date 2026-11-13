@@ -88,17 +88,17 @@ void main() {
         ),
       ),
     ));
-    // The Dock's glass is now its single body surface
-    // (flutter_liquid_glasses), not the retired shader lens: the
-    // surface mounts when the level leaves none and unmounts when
-    // it returns, while the lens highlight stays mounted at
-    // every level.
+    // The Dock's glass is now two package surfaces
+    // (flutter_liquid_glasses), not the retired shader lens: the body
+    // surface and the lens mount when the level leaves none and unmount
+    // when it returns, while the lens highlight stays mounted only at
+    // level none.
     expect(find.byType(GlassSurface), findsNothing);
     expect(find.byType(XushiLensHighlight), findsOneWidget);
     level.value = XushiGlassLevel.ultra;
     await tester.pump();
-    expect(find.byType(GlassSurface), findsOneWidget);
-    expect(find.byType(XushiLensHighlight), findsOneWidget);
+    expect(find.byType(GlassSurface), findsNWidgets(2));
+    expect(find.byType(XushiLensHighlight), findsNothing);
     level.value = XushiGlassLevel.none;
     await tester.pump();
     expect(find.byType(GlassSurface), findsNothing);

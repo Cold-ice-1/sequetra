@@ -7,13 +7,14 @@ import 'package:xushi/ui/glass_adapter.dart';
 import 'package:xushi/ui/navigation_dock.dart';
 
 /// The Dock's package-glass contract, after the flutter_liquid_glasses
-/// integration:
+/// integration and the dual-layer lens:
 ///
-/// * The floating Dock is exactly ONE package glass layer (its body
-///   surface) — never one layer per icon, and no second filter for the
-///   moving lens.
-/// * The fixed (non-floating) Dock has no glass layer by design.
-/// * The moving lens is a tint + rim highlight, present at every level.
+/// * The floating Dock is exactly TWO package glass layers (its body
+///   surface and the moving lens) — never one layer per icon.
+/// * The fixed (non-floating) Dock has one glass layer (the lens only);
+///   its body is a plain surface by design.
+/// * At level none there is no glass layer at all: the moving lens is a
+///   tint + rim highlight, present only at that level.
 /// * The old glyph-copy refraction source is gone: no duplicate row.
 /// * Light and dark themes tint the glass from their own schemes.
 /// * Input behaviour is unchanged: taps still select.
@@ -50,19 +51,22 @@ Widget _dock({
 
 void main() {
   for (final level in XushiGlassLevel.values) {
-    testWidgets('floating dock has one package glass layer, level=$level',
+    testWidgets('floating dock has two package glass layers, level=$level',
         (tester) async {
       await tester.pumpWidget(_dock(level: level));
       await tester.pumpAndSettle();
       if (level == XushiGlassLevel.none) {
         expect(find.byType(GlassSurface), findsNothing,
             reason: 'level none must not build a glass layer');
+        expect(find.byType(XushiLensHighlight), findsOneWidget,
+            reason: 'level none keeps the tint + rim highlight lens');
       } else {
-        expect(find.byType(GlassSurface), findsOneWidget,
-            reason: 'the Dock body is the one and only glass layer');
+        // Body surface first in tree order, lens second.
+        expect(find.byType(GlassSurface), findsNWidgets(2),
+            reason: 'the Dock body and the moving lens are the two layers');
+        expect(find.byType(XushiLensHighlight), findsNothing,
+            reason: 'the highlight lens exists only at level none');
       }
-      expect(find.byType(XushiLensHighlight), findsOneWidget,
-          reason: 'the lens highlight is present at every level');
       expect(
         find.descendant(
           of: find.byType(NavigationDock),
@@ -74,13 +78,19 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('fixed dock has no glass layer, level=$level',
+    testWidgets('fixed dock has only the lens glass layer, level=$level',
         (tester) async {
       await tester.pumpWidget(_dock(level: level, floating: false));
       await tester.pumpAndSettle();
-      expect(find.byType(GlassSurface), findsNothing,
-          reason: 'the fixed Dock is a plain surface by design');
-      expect(find.byType(XushiLensHighlight), findsOneWidget);
+      if (level == XushiGlassLevel.none) {
+        expect(find.byType(GlassSurface), findsNothing,
+            reason: 'the fixed Dock at level none has no glass layer');
+        expect(find.byType(XushiLensHighlight), findsOneWidget);
+      } else {
+        expect(find.byType(GlassSurface), findsOneWidget,
+            reason: 'the fixed Dock keeps only the lens layer');
+        expect(find.byType(XushiLensHighlight), findsNothing);
+      }
       expect(tester.takeException(), isNull);
     });
   }
@@ -105,8 +115,9 @@ void main() {
       ),
     ));
     await tester.pumpAndSettle();
-    final surface =
-        tester.widget<GlassSurface>(find.byType(GlassSurface));
+    // Body surface first in tree order, lens second.
+    final surface = tester
+        .widget<GlassSurface>(find.byType(GlassSurface).first);
     final lightFallback = surface.fallbackColor;
     final lightCover = surface.params.surfaceColor;
     expect(lightFallback, isNotNull);
@@ -130,8 +141,8 @@ void main() {
       ),
     ));
     await tester.pumpAndSettle();
-    final darkSurface =
-        tester.widget<GlassSurface>(find.byType(GlassSurface));
+    final darkSurface = tester
+        .widget<GlassSurface>(find.byType(GlassSurface).first);
     expect(darkSurface.fallbackColor, isNot(lightFallback),
         reason: 'dark theme must tint the glass from its own scheme');
     expect(darkSurface.params.surfaceColor, isNot(equals(lightCover)),
@@ -142,20 +153,35 @@ void main() {
   testWidgets('ultra refracts, standard does not bend', (tester) async {
     await tester.pumpWidget(_dock(level: XushiGlassLevel.ultra));
     await tester.pumpAndSettle();
-    final ultra =
-        tester.widget<GlassSurface>(find.byType(GlassSurface)).params;
+    // Body surface first, lens second in tree order.
+    final ultra = tester
+        .widget<GlassSurface>(find.byType(GlassSurface).first)
+        .params;
     expect(ultra.refractionAmount, lessThan(0),
         reason: 'ultra must bend the backdrop');
     expect(ultra.chromatic, greaterThan(0),
         reason: 'ultra must disperse');
+    final ultraLens = tester
+        .widget<GlassSurface>(find.byType(GlassSurface).last)
+        .params;
+    expect(ultraLens.refractionAmount, lessThan(0),
+        reason: 'the ultra lens must bend the backdrop too');
+    expect(ultraLens.chromatic, greaterThan(0));
 
     await tester.pumpWidget(_dock(level: XushiGlassLevel.standard));
     await tester.pumpAndSettle();
-    final standard =
-        tester.widget<GlassSurface>(find.byType(GlassSurface)).params;
+    final standard = tester
+        .widget<GlassSurface>(find.byType(GlassSurface).first)
+        .params;
     expect(standard.refractionAmount, 0,
         reason: 'standard is frosted blur, never fake refraction');
     expect(standard.chromatic, 0);
+    final standardLens = tester
+        .widget<GlassSurface>(find.byType(GlassSurface).last)
+        .params;
+    expect(standardLens.refractionAmount, 0,
+        reason: 'the standard lens is frosted blur too');
+    expect(standardLens.chromatic, 0);
     expect(tester.takeException(), isNull);
   });
 

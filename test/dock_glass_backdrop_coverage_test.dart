@@ -8,13 +8,14 @@ import 'package:xushi/ui/navigation_dock.dart';
 
 /// The Dock's glass contract, after the flutter_liquid_glasses
 /// integration (this file previously asserted the self-made shader lens's
-/// backdrop coverage; the Dock is now a single package glass layer, so the
+/// backdrop coverage; the Dock is now two package glass layers, so the
 /// assertions changed with it):
 ///
-/// * The floating Dock is exactly ONE package glass layer (its body
-///   surface) and that layer covers the whole Dock rect.
-/// * The fixed Dock has no glass layer by design.
-/// * The moving lens highlight stays inside the Dock through press, drag
+/// * The floating Dock is exactly TWO package glass layers (its body
+///   surface and the moving lens); the body layer covers the whole Dock
+///   rect.
+/// * The fixed Dock has one glass layer (the lens only) by design.
+/// * The moving lens stays inside the Dock through press, drag
 ///   and spring settle — the same geometry the old test protected.
 /// * No duplicate glyph row exists anymore: the old refraction-source
 ///   copy was removed with the shader lens.
@@ -30,7 +31,7 @@ void main() {
     for (final floating in [false, true]) {
       for (final dpr in [1.0, 3.0]) {
         testWidgets(
-            'single glass layer covers dock, lens stays inside, floating=$floating, dpr=$dpr, level=$level',
+            'dual glass layers cover dock, lens stays inside, floating=$floating, dpr=$dpr, level=$level',
             (tester) async {
           tester.view.physicalSize = Size(500 * dpr, 300 * dpr);
           tester.view.devicePixelRatio = dpr;
@@ -61,21 +62,22 @@ void main() {
           final dock = tester.getRect(find.byType(NavigationDock));
           void check(String phase) {
             if (floating) {
+              // Body surface first in tree order, lens second.
               final layer =
-                  tester.getRect(find.byType(GlassSurface));
-              expect(find.byType(GlassSurface), findsOneWidget,
-                  reason: '$phase: exactly one package glass layer');
+                  tester.getRect(find.byType(GlassSurface).first);
+              expect(find.byType(GlassSurface), findsNWidgets(2),
+                  reason: '$phase: body and lens are the two layers');
               expect(layer.left, closeTo(dock.left, .01), reason: phase);
               expect(layer.top, closeTo(dock.top, .01), reason: phase);
               expect(layer.right, closeTo(dock.right, .01), reason: phase);
               expect(layer.bottom, closeTo(dock.bottom, .01),
                   reason: phase);
             } else {
-              expect(find.byType(GlassSurface), findsNothing,
-                  reason: '$phase: the fixed Dock has no glass layer');
+              expect(find.byType(GlassSurface), findsOneWidget,
+                  reason: '$phase: the fixed Dock keeps only the lens layer');
             }
-            final lens =
-                tester.getRect(find.byType(XushiLensHighlight));
+            final lens = tester.getRect(
+                find.byKey(const ValueKey('dock-lens-surface')));
             expect(lens.left, greaterThanOrEqualTo(dock.left - .01),
                 reason: phase);
             expect(lens.right, lessThanOrEqualTo(dock.right + .01),
