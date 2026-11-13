@@ -41,8 +41,7 @@ jobs:
       - name: Secret and privacy scan
         run: |
           if grep -RIlE --exclude-dir=.git '(ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9_]{20,}|github_pat_[A-Za-z0-9_]{20,}|BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY|AKIA[0-9A-Z]{16}|[A-Za-z0-9._%+-]+@gmail\.com' . | grep .; then
-            echo 'Potential secret or private email detected in the files listed above.'
-            
+            echo 'Potential secret or private email detected in the files listed above.'            
             exit 1
           fi
           echo 'Scan clean.'
