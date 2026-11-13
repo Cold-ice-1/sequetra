@@ -104,7 +104,7 @@ jobs:
           retention-days: 3
       - name: Upload release APK to file host (quota fallback)
         if: always() && github.event_name == 'workflow_dispatch'
-                timeout-minutes: 30
+        timeout-minutes: 30
         run: |
           APK=build/app/outputs/flutter-apk/app-release.apk
           URL=""
