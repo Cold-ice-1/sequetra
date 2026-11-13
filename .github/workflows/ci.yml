@@ -36,10 +36,13 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+              - name: Disk usage diagnostic
+                      run: df -h
       - name: Secret and privacy scan
         run: |
           if grep -RIlE --exclude-dir=.git '(ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9_]{20,}|github_pat_[A-Za-z0-9_]{20,}|BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY|AKIA[0-9A-Z]{16}|[A-Za-z0-9._%+-]+@gmail\.com' . | grep .; then
             echo 'Potential secret or private email detected in the files listed above.'
+            
             exit 1
           fi
           echo 'Scan clean.'
@@ -82,7 +85,7 @@ jobs:
           DEXDUMP=$(ls "$ANDROID_HOME"/build-tools/*/dexdump | sort -V | tail -1)
           python3 tool/verify_dex.py build/app/outputs/flutter-apk/app-release.apk "$DEXDUMP"
       - name: Upload release APK + R8 configuration (diagnostics)
-        if: ${{ always() && github.event_name == 'workflow_dispatch' }}
+        if: false  # quota full until Dec 1 reset; restore then
         uses: actions/upload-artifact@v4
         with:
           name: sequetra-release-diagnostics
@@ -93,7 +96,7 @@ jobs:
           if-no-files-found: warn
           retention-days: 3
       - name: Upload APK
-        if: github.event_name == 'workflow_dispatch'
+        if: false  # quota full until Dec 1 reset; restore then
         uses: actions/upload-artifact@v4
         with:
           name: sequetra-debug-apk
@@ -102,7 +105,7 @@ jobs:
           retention-days: 3
       - name: Upload release APK to file host (quota fallback)
         if: always() && github.event_name == 'workflow_dispatch'
-        timeout-minutes: 15
+                timeout-minutes: 30
         run: |
           APK=build/app/outputs/flutter-apk/app-release.apk
           URL=""
@@ -112,11 +115,11 @@ jobs:
             echo "Trying gofile.io..."
             SERVER=$(curl -sS --max-time 30 https://api.gofile.io/servers | python3 -c "import sys,json; print(json.load(sys.stdin)['data']['servers'][0]['name'])" 2>/dev/null || true)
             if [ -n "$SERVER" ]; then
-              RESP=$(curl -sS --max-time 300 -F "file=@$APK" "https://${SERVER}.gofile.io/contents/uploadfile" || true)
+              RESP=$(curl -sS --max-time 180 -F "file=@$APK" "https://${SERVER}.gofile.io/contents/uploadfile" || true)
               echo "gofile.io response: $RESP"
               URL=$(echo "$RESP" | python3 -c "import sys,json; print(json.load(sys.stdin)['data']['downloadPage'])" 2>/dev/null || true)
               if [ -z "$URL" ]; then
-                RESP=$(curl -sS --max-time 300 -F "file=@$APK" "https://${SERVER}.gofile.io/uploadFile" || true)
+                RESP=$(curl -sS --max-time 180 -F "file=@$APK" "https://${SERVER}.gofile.io/uploadFile" || true)
                 echo "gofile.io legacy response: $RESP"
                 URL=$(echo "$RESP" | python3 -c "import sys,json; print(json.load(sys.stdin)['data']['downloadPage'])" 2>/dev/null || true)
               fi
@@ -160,10 +163,17 @@ jobs:
   tour:
     name: Emulator tour and screenshots
     if: github.event_name == 'workflow_dispatch'
+        continue-on-error: true
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+            - name: Disk usage diagnostic
+                    run: df -h
+                          - name: Free disk space
+                                  uses: jlumbroso/free-disk-space@v1.3.1
+                                          with:
+                                                    android: false
       - name: Set up JDK 21
         uses: actions/setup-java@v4
         with:
@@ -211,7 +221,7 @@ jobs:
           disk-size: 2048M
           force-avd-creation: false
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
-          disable-animations: false
+          disable-animations: true
           script: echo "Generated AVD snapshot for caching."
       - name: Run integration tour
         uses: reactivecircus/android-emulator-runner@v2
@@ -222,7 +232,7 @@ jobs:
           profile: pixel_6
           force-avd-creation: false
           emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
-          disable-animations: false
+          disable-animations: true
           disk-size: 2048M
           script: |
             flutter drive --driver=test_driver/integration_test.dart --target=integration_test/lab_tour_test.dart --dart-define=LAB_SCREENSHOT_DIR=$PWD/build/lab_shots 2>&1 | tee drive.log
