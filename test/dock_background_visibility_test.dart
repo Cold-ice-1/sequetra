@@ -76,7 +76,7 @@ void main() {
     // The Dock's glass layers are now the package surfaces
     // (flutter_liquid_glasses), not the retired self-made
     // LiquidGlassSurface. Standard keeps its original 18 blur;
-    // Ultra is a crisp 2 under the refraction (glass_adapter.dart).
+    // Ultra uses 6 (visible frost) under the refraction (glass_adapter.dart).
     // Body surface first in tree order, lens second.
     expect(
         tester
@@ -89,7 +89,7 @@ void main() {
         tester
             .widget<GlassSurface>(find.byType(GlassSurface).first)
             .blurSigma,
-        2);
+        6);
     level.value = XushiGlassLevel.standard;
     await tester.pump();
     expect(
@@ -149,13 +149,13 @@ void main() {
         ),
       ));
       await tester.pumpAndSettle();
-      // Exactly two package glass layers (body + lens), crisp at Ultra;
+      // Exactly two package glass layers (body + lens), frosted at Ultra;
       // the retired self-made lens must not be in the Dock tree.
       expect(find.byType(GlassSurface), findsNWidgets(2));
       expect(
           tester.widget<GlassSurface>(find.byType(GlassSurface).first)
               .blurSigma,
-          2);
+          6);
       expect(find.byType(LiquidGlassLens), findsNothing);
       final surface = tester.getRect(find.byType(GlassSurface).first);
       for (final index in [1, 2]) {
