@@ -37,9 +37,10 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
       - name: Disk usage diagnostic
-        run: df -h
+        
       - name: Free disk space
         uses: jlumbroso/free-disk-space@v1.3.1
+        
         - name: Secret and privacy scan
         run: |
           if grep -RIlE --exclude-dir=.git '(ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9_]{20,}|github_pat_[A-Za-z0-9_]{20,}|BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY|AKIA[0-9A-Z]{16}|[A-Za-z0-9._%+-]+@gmail\.com' . | grep .; then
@@ -252,3 +253,5 @@ jobs:
             tour_out/drive.log
           if-no-files-found: warn
           retention-days: 3
+- name: Secret and privacy scanwith:
+android: false
