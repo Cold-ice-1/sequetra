@@ -40,6 +40,8 @@ jobs:
         
       - name: Free disk space
         uses: jlumbroso/free-disk-space@v1.3.1
+        with:
+        android: false
         
         - name: Secret and privacy scan
         run: |
@@ -253,5 +255,3 @@ jobs:
             tour_out/drive.log
           if-no-files-found: warn
           retention-days: 3
-- name: Secret and privacy scanwith:
-android: false
