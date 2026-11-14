@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:xushi/theme/theme_settings.dart';
-import 'package:xushi/ui/glass_adapter.dart';
 import 'package:xushi/ui/navigation_dock.dart';
 
 const _items = [
