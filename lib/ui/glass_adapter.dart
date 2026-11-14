@@ -296,9 +296,9 @@ class XushiGlassSurface extends StatelessWidget {
   /// recipe with refraction zeroed.
   final XushiGlassOptics? optics;
 
-  /// Inner backdrop blur. When null, Ultra uses 2 (crisp refraction) and
-  /// Standard 18 (frosted) — the optics' own blurSigma when [optics] is
-  /// given.
+  /// Inner backdrop blur. When null, Ultra uses 8 (visible frost with
+  /// the refraction recipe kept) and Standard 18 (frosted) — the optics'
+  /// own blurSigma when [optics] is given.
   final double? blurSigma;
 
   @override
@@ -356,7 +356,10 @@ class XushiGlassSurface extends StatelessWidget {
         highlightStroke: 1,
         highlightAlpha: 0.35,
       );
-      blur = blurSigma ?? (level == XushiGlassLevel.ultra ? 2 : 18);
+      // Ultra blur 8, not 2: at 2 over the Dock's flat backdrop the
+      // surface read as plain transparency on-device (2026-11-14);
+      // 8 keeps the refraction bend while the frost reads as glass.
+      blur = blurSigma ?? (level == XushiGlassLevel.ultra ? 8 : 18);
     }
     // The package defaults `reduceTransparency` to
     // `MediaQuery.highContrast || MediaQuery.accessibleNavigation` when no
