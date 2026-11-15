@@ -119,7 +119,18 @@ Future<void> _selectDay(WidgetTester tester, DateTime day) async {
   expect(tester.takeException(), isNull);
 }
 
-void _expectSelected(WidgetTester tester, DateTime day) {
+Future<void> _scrollPageToTop(WidgetTester tester) async {
+  // The page list can sit scrolled after ensureVisible aligns a date
+  // chip to the top; the heading above the cache extent then leaves
+  // the tree. Reset the offset so top-of-page widgets are mounted
+  // before asserting on them (CI #109).
+  final page = find.byType(Scrollable).first;
+  tester.state<ScrollableState>(page).position.jumpTo(0);
+  await tester.pumpAndSettle();
+}
+
+Future<void> _expectSelected(WidgetTester tester, DateTime day) async {
+  await _scrollPageToTop(tester);
   expect(
     tester
         .widgetList<ChoiceChip>(find.byType(ChoiceChip))
@@ -193,7 +204,7 @@ void main() {
     expect(find.byType(ChoiceChip), findsNWidgets(14));
     await tester.ensureVisible(_dateChip(_day()));
     await tester.pumpAndSettle();
-    _expectSelected(tester, _day());
+    await _expectSelected(tester, _day());
     expect(
       tester.getSemantics(_dateChip(_day())).getSemanticsData().label,
       contains('今天'),
@@ -214,7 +225,7 @@ void main() {
     for (final offset in [-3, 10, 0]) {
       final day = _day(offset);
       await _selectDay(tester, day);
-      _expectSelected(tester, day);
+      await _expectSelected(tester, day);
       expect(
         find.descendant(of: _dateChip(day), matching: find.text('${day.day}')),
         findsOneWidget,
