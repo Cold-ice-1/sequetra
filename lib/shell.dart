@@ -80,11 +80,16 @@ class _ShellPageState extends State<ShellPage> with TickerProviderStateMixin {
             children: [
               Positioned.fill(
                 child: Padding(
-                  // The floating dock overlays the content area; give
-                  // pages a bottom inset so nothing hides beneath it.
+                  // The floating dock overlays the content area and
+                  // the content slides under it, so the glass has
+                  // something to refract. Only the system bottom inset
+                  // stays here; the Dock clearance moved into the pages'
+                  // scrollables (ModulePage), where it lets the last
+                  // item scroll fully clear of the Dock instead of
+                  // pinning the content above it.
                   padding: EdgeInsets.only(
                     bottom: floating
-                        ? 64 + 28 + MediaQuery.paddingOf(context).bottom
+                        ? MediaQuery.paddingOf(context).bottom
                         : 0,
                   ),
                   child: XushiTabView(

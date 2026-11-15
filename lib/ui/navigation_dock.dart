@@ -127,10 +127,10 @@ class _DockDragRecognizer extends OneSequenceGestureRecognizer {
 /// cover the body's own bounds, so moving the lens changed no uniform.
 /// Cost: one more backdrop pass per Dock frame; the lens keeps its own
 /// RepaintBoundary and only repaints while it moves. On a flat solid
-/// background the refraction is still invisible (the package only bends
-/// within 14px of an edge) — that is a background problem, not a
-/// rendering-path problem, and the Dock's backdrop is deliberately
-/// kept flat (see shell.dart).
+/// background the refraction is still invisible — that is a background
+/// problem, not a rendering-path problem. The refraction bends within
+/// 28px of an edge at Ultra, and the page content slides under the
+/// Dock (see shell.dart), so the backdrop is no longer a flat solid.
 class NavigationDock extends StatefulWidget {
   const NavigationDock({
     super.key,

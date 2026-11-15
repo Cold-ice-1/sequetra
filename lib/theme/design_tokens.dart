@@ -4,6 +4,13 @@ abstract final class LayoutTokens {
   static const pageInset = 20.0;
   static const pageTopInset = 8.0;
   static const pageBottomInset = 24.0;
+
+  /// Bottom clearance a scrolling module page reserves so its last item
+  /// can scroll fully above the floating Dock (Dock height 64 + 28 gap).
+  /// The shell no longer reserves this inset: content slides under the
+  /// floating Dock, and the clearance lives in the scrollable instead
+  /// (see ModulePage).
+  static const floatingDockClearance = 92.0;
   static const pageContentMaxWidth = 720.0;
 
   static const compactGap = 6.0;

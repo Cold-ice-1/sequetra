@@ -28,8 +28,8 @@ class _GlassLabPageState extends State<GlassLabPage> {
 
   Offset _lensOffset = const Offset(24, 48);
   bool _refractionOn = true;
-  double _refractionAmount = -24;
-  double _refractionHeight = 14;
+  double _refractionAmount = -48;
+  double _refractionHeight = 28;
   double _chromatic = 2.0;
   double _depthEffect = 1;
   double _blurSigma = 2;

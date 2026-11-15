@@ -15,8 +15,9 @@ import '../theme/theme_settings.dart';
 /// * [XushiGlassLevel.standard] — the package's navigation-tier optics with
 ///   refraction zeroed: blur + tint + rim, no bending. An honest frosted
 ///   surface, never fake refraction.
-/// * [XushiGlassLevel.ultra] — the package's navigation-tier optics
-///   (refraction band 14 / amount -24, depthEffect 1, chromatic 2.0):
+/// * [XushiGlassLevel.ultra] — the package's navigation-tier optics,
+///   strengthened (refraction band 28 / amount -48, depthEffect 1,
+///   chromatic 2.0):
 ///   real SDF refraction + 7-path chromatic dispersion on Impeller.
 ///   On a non-Impeller backend the package itself degrades to blur + tint
 ///   and the fallback is reported, not hidden.
@@ -193,8 +194,8 @@ class PackageGlassDiagnostics extends ChangeNotifier {
 @immutable
 class XushiGlassOptics {
   const XushiGlassOptics({
-    this.refractionHeight = 14,
-    this.refractionAmount = -24,
+    this.refractionHeight = 28,
+    this.refractionAmount = -48,
     this.depthEffect = 1,
     this.chromatic = 2.0,
     this.saturation = 1.5,
@@ -335,15 +336,20 @@ class XushiGlassSurface extends StatelessWidget {
       );
       blur = blurSigma ?? optics!.blurSigma;
     } else {
-      // The package's own navigation-tier recipe (band 14 / amount -24,
-      // depthEffect 1, chromatic 2.0); Standard keeps the recipe's tint,
+      // The package's own navigation-tier recipe, strengthened for
+      // Ultra (band 28 / amount -48, depthEffect 1, chromatic 2.0):
+      // the stock band 14 / amount -24 read as no liquid effect at
+      // all on-device (2026-11-14). Standard keeps the recipe's tint,
       // rim and saturation but zeroes the bending.
       final token = pkg.GlassMaterials.navigation(
         const pkg.GlassThemeData(),
         surface: cover,
       );
       final base = level == XushiGlassLevel.ultra
-          ? token.params
+          ? token.params.copyWith(
+              refractionHeight: 28,
+              refractionAmount: -48,
+            )
           : token.params.copyWith(
               refractionHeight: 0,
               refractionAmount: 0,

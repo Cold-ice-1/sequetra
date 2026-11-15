@@ -4,8 +4,11 @@ import 'package:flutter/material.dart';
 
 import '../theme/design_tokens.dart';
 
-/// One scrolling surface for each module. The shell owns system/Dock insets;
-/// this widget only supplies content spacing and a readable width on tablets.
+/// One scrolling surface for each module. Content slides under the
+/// floating Dock; this widget reserves the Dock clearance at the end of
+/// the scrollable so the last item can still scroll fully clear of it.
+/// The shell keeps only the system bottom inset. Also supplies content
+/// spacing and a readable width on tablets.
 class ModulePage extends StatelessWidget {
   const ModulePage({super.key, required this.children});
 
@@ -23,7 +26,8 @@ class ModulePage extends StatelessWidget {
               inset,
               LayoutTokens.pageTopInset,
               inset,
-              LayoutTokens.pageBottomInset,
+              LayoutTokens.pageBottomInset +
+                  LayoutTokens.floatingDockClearance,
             ),
             children: children,
           );
