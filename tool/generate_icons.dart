@@ -1,40 +1,43 @@
-// Generates Sequetra's launcher icon assets from the approved vector
+// Generates Sequetra's launcher icon assets from the brand-mark
 // geometry — pure Dart, no dependencies, so the release build can
 // reproduce the exact assets anywhere (CI runs this before packaging:
 // `dart run tool/generate_icons.dart`, then copies android-res/ into
 // android/app/src/main/res/).
 //
-// Design (2026 liquid-glass redesign, replaces the flat light tile /
-// saturated-blue bars): a deep mist-blue glass tile whose vertical
-// gradient is anchored on the theme design centre's default seed
-// (#4A6FA5 雾蓝), a diagonal sheen, and three glass beads growing along
-// a frosted vertical track — time moving forward, ending in the teal
-// bead. Coordinates below mirror assets/icon/icon.svg's 1024px viewBox
+// Design: the in-app brand mark, drawn from the same measured
+// geometry as lib/ui/brand_mark.dart (blue timeline, three nodes,
+// teal final node, three rounded bars on a light rounded square) so
+// the in-app brand and the home-screen icon are one system.
+// brand_mark.dart is the single source of truth for the geometry;
+// the constants below copy its values and must be kept in sync with
+// it. Coordinates mirror assets/icon/icon.svg's 1024px viewBox
 // exactly. Rasterize at each output density so edges retain
 // antialiasing instead of nearest-neighbor downsampling.
 //
-// Colors: mist top #6E9CC4, seed #4A6FA5, deep #2A4A6B, pale core
-// #8FB4D2, teal #24C7C4, adaptive background #4A6FA5.
+// Colors: tile #F8F9FD, blue #2378ED, teal #24C7C4, adaptive
+// background #F8F9FD.
 //
 // Usage: dart run tool/generate_icons.dart
 import 'dart:io';
 import 'dart:math' as math;
 
-const int kTop = 0xFF6E9CC4;
-const int kSeed = 0xFF4A6FA5;
-const int kBottom = 0xFF2A4A6B;
-const int kCorePale = 0xFF8FB4D2;
+const int kTileBg = 0xFFF8F9FD;
+const int kBlue = 0xFF2378ED;
 const int kTeal = 0xFF24C7C4;
 const int kWhite = 0xFFFFFFFF;
-const int kAdaptiveBg = 0xFF4A6FA5;
+const int kAdaptiveBg = 0xFFF8F9FD;
 
-// Translucent whites for the frosted track, glow and gloss.
-const int kTrackWhite = 0x61FFFFFF; // white, alpha 0.38
-const int kGlowTeal = 0x4D24C7C4; // teal, alpha 0.30
-const int kGlowWhite = 0x4DFFFFFF; // white, alpha 0.30 (monochrome)
-const int kGlossWhite = 0xE6FFFFFF; // white, alpha 0.90
-const int kSheenWide = 0x1AFFFFFF; // white, alpha 0.10
-const int kSheenThin = 0x24FFFFFF; // white, alpha 0.14
+// Brand-mark geometry in unit space, copied from
+// lib/ui/brand_mark.dart (see the header comment: that file is the
+// single source of truth). Draw order: tile, line, bars, nodes.
+const _tileRadius = 0.225;
+const _nodeX = 0.295;
+const _nodeYs = [0.287, 0.500, 0.715];
+const _lineHalfWidth = 0.014;
+const _barLeft = 0.428;
+const _barRights = [0.731, 0.666, 0.774];
+const _barHalfHeight = 0.030;
+const _nodeRadius = 0.0525;
 
 class Canvas {
   Canvas(this.size) : px = List<int>.filled(size * size * 4, 0);
@@ -128,91 +131,50 @@ double sdRoundRect(
   return math.sqrt(ax * ax + ay * ay) + math.min(math.max(qx, qy), 0.0) - r;
 }
 
-int _lerpChannel(int a, int b, double t) =>
-    (a + (b - a) * t).round().clamp(0, 255);
-
-int _lerpColor(int a, int b, double t) =>
-    0xFF000000 |
-    (_lerpChannel((a >> 16) & 0xff, (b >> 16) & 0xff, t) << 16) |
-    (_lerpChannel((a >> 8) & 0xff, (b >> 8) & 0xff, t) << 8) |
-    _lerpChannel(a & 0xff, b & 0xff, t);
-
-/// The glass tile: vertical gradient (top #6E9CC4 -> seed #4A6FA5 at 45%
-/// -> deep #2A4A6B) with a soft radial light from the top centre.
-int tileColor(double ux, double uy) {
-  final base = uy < 0.45
-      ? _lerpColor(kTop, kSeed, uy / 0.45)
-      : _lerpColor(kSeed, kBottom, (uy - 0.45) / 0.55);
-  final dx = ux - 0.5, dy = uy - 0.12;
-  final d = math.sqrt(dx * dx + dy * dy);
-  final light = math.max(0.0, 1 - d / 0.55) * 0.22;
-  if (light <= 0) return base;
-  return _lerpColor(base, kWhite, light);
-}
-
-/// Diagonal sheen bands, matching the SVG's rotate(-32) rects: the wide
-/// band and the thin bright band, clipped to the rounded tile.
-double _sheenSdf(double mid, double half, double x, double y) {
-  final dx = x - 0.5, dy = y - 0.5;
-  // Rotated-frame vertical coordinate for a -32 degree rotation.
-  final yp = -0.5299 * dx + 0.8480 * dy;
-  final band = (yp - mid).abs() - half;
-  final tile = sdRoundRect(0, 0, 1, 1, 230 / 1024, x, y);
-  return math.max(band, tile);
-}
-
-// Bead geometry in the 1024 viewBox. Beads grow along the track:
-// the past is small and pale, the present is the seed blue, the
-// future is the teal bead with a soft glow.
-const _beadX = 320.0;
-const _beadYs = [316.0, 512.0, 708.0];
-const _beadRs = [74.0, 90.0, 106.0];
-const _coreRs = [46.0, 56.0, 66.0];
-const _coreColors = [kCorePale, kSeed, kTeal];
-
-void drawElements(Canvas c, {double scale = 1, double off = 0, int? mono}) {
-  // In monochrome mode the glow keeps its translucency, only its hue
-  // becomes white, so the themed silhouette matches the foreground
-  // alpha pixel for pixel.
-  final glow = mono == null ? kGlowTeal : kGlowWhite;
-  // Frosted track.
+/// The brand-mark elements (line, bars, nodes) without the tile, so the
+/// same drawing serves the legacy tile and the transparent adaptive
+/// foreground. In monochrome mode every element becomes white, so the
+/// themed silhouette matches the foreground alpha pixel for pixel.
+void drawBrandElements(Canvas c, {double scale = 1, double off = 0, int? mono}) {
+  final mark = mono ?? kBlue;
+  final last = mono ?? kTeal;
+  // Connecting line (sharp rect, mirroring BrandMark's drawRect).
   c.fill(
-    (x, y) => sdRoundRect(288, 300, 352, 724, 32, x * 1024, y * 1024),
-    kTrackWhite,
+    (x, y) => sdRoundRect(
+      _nodeX - _lineHalfWidth,
+      _nodeYs.first,
+      _nodeX + _lineHalfWidth,
+      _nodeYs.last,
+      0,
+      x,
+      y,
+    ),
+    mark,
     scale: scale,
     off: off,
   );
-  // Soft glow behind the final (teal) bead.
-  c.fill(
-    (x, y) => sdCircle(_beadX, 708, 104, x * 1024, y * 1024),
-    glow,
-    scale: scale,
-    off: off,
-  );
-  // Glass beads: white shell, coloured core, gloss dot.
+  // Bars.
   for (var i = 0; i < 3; i++) {
-    final cy = _beadYs[i];
     c.fill(
-      (x, y) => sdCircle(_beadX, cy, _beadRs[i], x * 1024, y * 1024),
-      kWhite,
-      scale: scale,
-      off: off,
-    );
-    c.fill(
-      (x, y) => sdCircle(_beadX, cy, _coreRs[i], x * 1024, y * 1024),
-      mono ?? _coreColors[i],
-      scale: scale,
-      off: off,
-    );
-    c.fill(
-      (x, y) => sdCircle(
-        _beadX - 0.30 * _coreRs[i],
-        cy - 0.32 * _coreRs[i],
-        0.30 * _coreRs[i],
-        x * 1024,
-        y * 1024,
+      (x, y) => sdRoundRect(
+        _barLeft,
+        _nodeYs[i] - _barHalfHeight,
+        _barRights[i],
+        _nodeYs[i] + _barHalfHeight,
+        _barHalfHeight,
+        x,
+        y,
       ),
-      kGlossWhite,
+      mark,
+      scale: scale,
+      off: off,
+    );
+  }
+  // Nodes.
+  for (var i = 0; i < 3; i++) {
+    c.fill(
+      (x, y) => sdCircle(_nodeX, _nodeYs[i], _nodeRadius, x, y),
+      i == 2 ? last : mark,
       scale: scale,
       off: off,
     );
@@ -274,19 +236,17 @@ int _crc32(List<int> data) {
 
 Canvas legacyIcon(int size) {
   final c = Canvas(size);
-  c.fillColor((x, y) => sdRoundRect(0, 0, 1, 1, 230 / 1024, x, y), tileColor);
-  c.fill((x, y) => _sheenSdf(-0.1045, 0.0735, x, y), kSheenWide);
-  c.fill((x, y) => _sheenSdf(0.0295, 0.0215, x, y), kSheenThin);
-  drawElements(c);
+  c.fill((x, y) => sdRoundRect(0, 0, 1, 1, _tileRadius, x, y), kTileBg);
+  drawBrandElements(c);
   return c;
 }
 
 Canvas foregroundIcon(int size, {bool monochrome = false}) {
-  // Foreground: elements in the adaptive safe zone. The glow is kept
-  // small (r 104) so the whole silhouette stays inside the circular
-  // 66dp safe zone; the sheen and gradient live on the background.
+  // Foreground: brand-mark elements in the adaptive safe zone. The
+  // scale/offset transform keeps the whole silhouette inside the
+  // circular 66dp safe zone; the light tile lives on the background.
   final c = Canvas(size);
-  drawElements(c, scale: 0.80, off: 0.10, mono: monochrome ? kWhite : null);
+  drawBrandElements(c, scale: 0.80, off: 0.10, mono: monochrome ? kWhite : null);
   return c;
 }
 
@@ -316,7 +276,7 @@ Future<void> generateIcons({String root = 'assets/icon'}) async {
   await File('${values.path}/ic_launcher_colors.xml')
       .writeAsString('''<?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="ic_launcher_background">#4A6FA5</color>
+    <color name="ic_launcher_background">#F8F9FD</color>
 </resources>
 ''');
   final res = Directory('$root/android-res');
