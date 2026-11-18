@@ -16,7 +16,7 @@ import '../theme/theme_settings.dart';
 ///   refraction zeroed: blur + tint + rim, no bending. An honest frosted
 ///   surface, never fake refraction.
 /// * [XushiGlassLevel.ultra] — the package's navigation-tier optics,
-///   strengthened (refraction band 28 / amount -48, depthEffect 1,
+///   strengthened (refraction band 44 / amount -56, depthEffect 1,
 ///   chromatic 2.0):
 ///   real SDF refraction + 7-path chromatic dispersion on Impeller.
 ///   On a non-Impeller backend the package itself degrades to blur + tint
@@ -194,8 +194,8 @@ class PackageGlassDiagnostics extends ChangeNotifier {
 @immutable
 class XushiGlassOptics {
   const XushiGlassOptics({
-    this.refractionHeight = 28,
-    this.refractionAmount = -48,
+    this.refractionHeight = 44,
+    this.refractionAmount = -56,
     this.depthEffect = 1,
     this.chromatic = 2.0,
     this.saturation = 1.5,
@@ -297,9 +297,8 @@ class XushiGlassSurface extends StatelessWidget {
   /// recipe with refraction zeroed.
   final XushiGlassOptics? optics;
 
-  /// Inner backdrop blur. When null, Ultra uses 6 (visible frost with
-  /// the refraction recipe kept) and Standard 18 (frosted) — the optics'
-  /// own blurSigma when [optics] is given.
+  /// Inner backdrop blur. When null, Ultra uses 6 and Standard 18
+  /// (frosted) — the optics' own blurSigma when [optics] is given.
   final double? blurSigma;
 
   @override
@@ -320,7 +319,7 @@ class XushiGlassSurface extends StatelessWidget {
     }
 
     final cover = scheme.surfaceContainer.withValues(
-      alpha: scheme.brightness == Brightness.dark ? 0.68 : 0.55,
+      alpha: scheme.brightness == Brightness.dark ? 0.68 : 0.45,
     );
     // Any real package surface needs the program probe running so the
     // diagnostics can report shader vs blur-fallback for this surface.
@@ -337,18 +336,20 @@ class XushiGlassSurface extends StatelessWidget {
       blur = blurSigma ?? optics!.blurSigma;
     } else {
       // The package's own navigation-tier recipe, strengthened for
-      // Ultra (band 28 / amount -48, depthEffect 1, chromatic 2.0):
+      // Ultra (band 44 / amount -56, depthEffect 1, chromatic 2.0):
       // the stock band 14 / amount -24 read as no liquid effect at
-      // all on-device (2026-11-14). Standard keeps the recipe's tint,
-      // rim and saturation but zeroes the bending.
+      // all on-device (2026-11-14), and the 28 / -48 strengthening
+      // still read as nothing on the flat light home pages
+      // (2026-11-18). Standard keeps the recipe's tint, rim and
+      // saturation but zeroes the bending.
       final token = pkg.GlassMaterials.navigation(
         const pkg.GlassThemeData(),
         surface: cover,
       );
       final base = level == XushiGlassLevel.ultra
           ? token.params.copyWith(
-              refractionHeight: 28,
-              refractionAmount: -48,
+              refractionHeight: 44,
+              refractionAmount: -56,
             )
           : token.params.copyWith(
               refractionHeight: 0,
@@ -358,16 +359,20 @@ class XushiGlassSurface extends StatelessWidget {
             );
       params = base.copyWith(
         cornerRadius: cornerRadius,
-        tintColor: [tint.r, tint.g, tint.b, 0.18],
-        // Stronger rim: on the Dock's flat backdrop blur cannot show,
-        // so the edge highlight is what makes the glass read as glass.
-        highlightStroke: 1.5,
-        highlightAlpha: 0.5,
+        tintColor: [tint.r, tint.g, tint.b, 0.30],
+        // Stronger rim and tint (strengthened 2026-11-18): on the
+        // Dock's flat light backdrop blur cannot show and a faint rim
+        // vanishes, so the edge highlight and the tint are what make
+        // the glass read as glass. Applies to Standard too — frosted,
+        // still no bending.
+        highlightStroke: 2.5,
+        highlightAlpha: 0.85,
       );
-      // Ultra blur 6, not 2: at 2 over the Dock's flat backdrop the
-      // surface read as plain transparency on-device (2026-11-14);
-      // 6 keeps the refraction bend and visible frost; 8 would wash
-      // the 12px test stripes below the detail threshold.
+      // Ultra blur stays 6 (2026-11-18): stronger blur washes the
+      // 12px stripe detail that dock_background_visibility_test
+      // measures, and on a flat solid background any blur value
+      // renders identically — the rim, tint, shadow and refraction
+      // band carry the visibility, not the blur. Standard keeps 18.
       blur = blurSigma ?? (level == XushiGlassLevel.ultra ? 6 : 18);
     }
     // The package defaults `reduceTransparency` to

@@ -129,7 +129,7 @@ class _DockDragRecognizer extends OneSequenceGestureRecognizer {
 /// RepaintBoundary and only repaints while it moves. On a flat solid
 /// background the refraction is still invisible — that is a background
 /// problem, not a rendering-path problem. The refraction bends within
-/// 28px of an edge at Ultra, and the page content slides under the
+/// 44px of an edge at Ultra, and the page content slides under the
 /// Dock (see shell.dart), so the backdrop is no longer a flat solid.
 class NavigationDock extends StatefulWidget {
   const NavigationDock({
@@ -408,6 +408,46 @@ class _NavigationDockState extends State<NavigationDock>
                         ),
                       ),
                     ),
+                    // Background-independent edge cues for the floating
+                    // Dock (2026-11-18): on a flat light page the
+                    // refraction bend and the package rim are invisible,
+                    // so the Dock reads as nothing at all. A 0.5px
+                    // outline and a top-weighted specular sheen sit
+                    // above the body + lens glass and below the glyphs.
+                    // 高光 ≠ 折射: the sheen is pure decoration — it
+                    // bends nothing and must never be presented as
+                    // refraction; it only keeps the glass edge readable
+                    // where the backdrop is a flat solid. Geometry,
+                    // gestures and springs are untouched.
+                    if (widget.floating)
+                      Positioned.fill(
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            borderRadius: radius,
+                            border: Border.all(
+                              color: scheme.outlineVariant,
+                              width: 0.5,
+                            ),
+                          ),
+                        ),
+                      ),
+                    if (widget.floating)
+                      Positioned.fill(
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            borderRadius: radius,
+                            gradient: LinearGradient(
+                              begin: Alignment.topCenter,
+                              end: Alignment.bottomCenter,
+                              colors: [
+                                Colors.white.withValues(alpha: 0.12),
+                                Colors.white.withValues(alpha: 0),
+                              ],
+                              stops: const [0.0, 0.5],
+                            ),
+                          ),
+                        ),
+                      ),
                     _glyphRow(pos, press, scheme, interactive: true),
                   ],
                 );
@@ -432,8 +472,8 @@ class _NavigationDockState extends State<NavigationDock>
           borderRadius: radius,
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withValues(alpha: 0.10),
-              blurRadius: 24,
+              color: Colors.black.withValues(alpha: 0.18),
+              blurRadius: 28,
               offset: const Offset(0, 8),
             ),
           ],

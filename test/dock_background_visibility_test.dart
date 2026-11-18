@@ -76,7 +76,7 @@ void main() {
     // The Dock's glass layers are now the package surfaces
     // (flutter_liquid_glasses), not the retired self-made
     // LiquidGlassSurface. Standard keeps its original 18 blur;
-    // Ultra uses 6 (visible frost) under the refraction (glass_adapter.dart).
+    // Ultra uses 6 under the refraction (glass_adapter.dart).
     // Body surface first in tree order, lens second.
     expect(
         tester
@@ -90,6 +90,17 @@ void main() {
             .widget<GlassSurface>(find.byType(GlassSurface).first)
             .blurSigma,
         6);
+    // B-group visibility strengthening (2026-11-18): the Ultra Dock
+    // surface carries a wider refraction band, a stronger rim and a
+    // deeper tint so the glass reads on flat light backgrounds.
+    final ultraParams = tester
+        .widget<GlassSurface>(find.byType(GlassSurface).first)
+        .params;
+    expect(ultraParams.refractionHeight, 44);
+    expect(ultraParams.refractionAmount, -56);
+    expect(ultraParams.highlightStroke, 2.5);
+    expect(ultraParams.highlightAlpha, 0.85);
+    expect(ultraParams.tintColor[3], 0.30);
     level.value = XushiGlassLevel.standard;
     await tester.pump();
     expect(
@@ -97,6 +108,15 @@ void main() {
             .widget<GlassSurface>(find.byType(GlassSurface).first)
             .blurSigma,
         18);
+    // Standard keeps zero bending but shares the stronger rim/tint.
+    final standardParams = tester
+        .widget<GlassSurface>(find.byType(GlassSurface).first)
+        .params;
+    expect(standardParams.refractionHeight, 0);
+    expect(standardParams.refractionAmount, 0);
+    expect(standardParams.highlightStroke, 2.5);
+    expect(standardParams.highlightAlpha, 0.85);
+    expect(standardParams.tintColor[3], 0.30);
     expect(tester.takeException(), isNull);
   });
 

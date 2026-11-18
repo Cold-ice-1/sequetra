@@ -28,8 +28,8 @@ class _GlassLabPageState extends State<GlassLabPage> {
 
   Offset _lensOffset = const Offset(24, 48);
   bool _refractionOn = true;
-  double _refractionAmount = -48;
-  double _refractionHeight = 28;
+  double _refractionAmount = -56;
+  double _refractionHeight = 44;
   double _chromatic = 2.0;
   double _depthEffect = 1;
   double _blurSigma = 2;
@@ -165,13 +165,16 @@ class _GlassLabPageState extends State<GlassLabPage> {
                     onChanged: (v) =>
                         setState(() => _refractionAmount = v),
                   ),
+                  // Max 48: the Dock-strength default is 44 and the
+                  // slider range must contain it (a value above max
+                  // trips a Slider assertion). Step stays 2.
                   _LabSlider(
                     key: const ValueKey('glass-lab-height-slider'),
                     label: '折射高度',
                     value: _refractionHeight,
                     min: 0,
-                    max: 30,
-                    divisions: 15,
+                    max: 48,
+                    divisions: 24,
                     onChanged: (v) =>
                         setState(() => _refractionHeight = v),
                   ),

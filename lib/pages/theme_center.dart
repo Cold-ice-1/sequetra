@@ -638,17 +638,17 @@ class ThemeCenterPage extends StatelessWidget {
             final gd = GlassDiagnostics.instance;
             final pgd = PackageGlassDiagnostics.instance;
             // Effective glass parameters, mirroring glass_adapter.dart:
-            // the adapter's cover alpha is 0.68 dark / 0.55 light and
-            // its blur is 2 at Ultra, 18 at Standard, none at level none.
+            // the adapter's cover alpha is 0.68 dark / 0.45 light and
+            // its blur is 6 at Ultra, 18 at Standard, none at level none.
             final brightness = _brightness(context);
             final level = s.glassLevel;
             final dockBlur = switch (level) {
               XushiGlassLevel.none => '无',
               XushiGlassLevel.standard => '18',
-              XushiGlassLevel.ultra => '2',
+              XushiGlassLevel.ultra => '6',
             };
             final dockCoverAlpha =
-                brightness == Brightness.dark ? '0.68' : '0.55';
+                brightness == Brightness.dark ? '0.68' : '0.45';
             final hasSamples = f.sampleCount > 0;
             String ms(double v) => '${v.toStringAsFixed(2)} ms';
             String pair(double a, double b) =>
