@@ -4,6 +4,7 @@ import 'package:dynamic_color/dynamic_color.dart';
 import 'package:flutter/material.dart';
 
 import 'data/services.dart';
+import 'pages/page_widgets.dart' show XushiGlassLevelScope;
 import 'shell.dart';
 import 'theme/scheme_factory.dart';
 import 'theme/theme_store.dart';
@@ -121,7 +122,16 @@ class _XushiLabAppState extends State<XushiLabApp> {
                     textScaler: TextScaler.linear(settings.textScale),
                   );
                 }
-                return MediaQuery(data: data, child: child!);
+                // The glass-level scope sits above the Navigator so
+                // it reaches module pages and bottom-sheet heroes
+                // alike; pages without a ThemeStore read it from here.
+                return MediaQuery(
+                  data: data,
+                  child: XushiGlassLevelScope(
+                    level: settings.glassLevel,
+                    child: child!,
+                  ),
+                );
               },
               home: _home(),
             );

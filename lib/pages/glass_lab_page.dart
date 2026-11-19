@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../theme/design_tokens.dart';
 import '../theme/theme_settings.dart';
 import '../ui/glass_adapter.dart';
 
@@ -28,8 +29,8 @@ class _GlassLabPageState extends State<GlassLabPage> {
 
   Offset _lensOffset = const Offset(24, 48);
   bool _refractionOn = true;
-  double _refractionAmount = -56;
-  double _refractionHeight = 44;
+  double _refractionAmount = GlassTokens.dockRefractionAmount;
+  double _refractionHeight = GlassTokens.dockRefractionHeight;
   double _chromatic = 2.0;
   double _depthEffect = 1;
   double _blurSigma = 2;

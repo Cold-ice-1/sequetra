@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter_liquid_glasses/flutter_liquid_glasses.dart' as pkg;
 
+import '../theme/design_tokens.dart';
 import '../theme/theme_settings.dart';
 
 /// Thin adapter over `flutter_liquid_glasses` (0.1.3) — the single import
@@ -16,7 +17,7 @@ import '../theme/theme_settings.dart';
 ///   refraction zeroed: blur + tint + rim, no bending. An honest frosted
 ///   surface, never fake refraction.
 /// * [XushiGlassLevel.ultra] — the package's navigation-tier optics,
-///   strengthened (refraction band 44 / amount -56, depthEffect 1,
+///   strengthened (band / amount from [GlassTokens], depthEffect 1,
 ///   chromatic 2.0):
 ///   real SDF refraction + 7-path chromatic dispersion on Impeller.
 ///   On a non-Impeller backend the package itself degrades to blur + tint
@@ -194,8 +195,8 @@ class PackageGlassDiagnostics extends ChangeNotifier {
 @immutable
 class XushiGlassOptics {
   const XushiGlassOptics({
-    this.refractionHeight = 44,
-    this.refractionAmount = -56,
+    this.refractionHeight = GlassTokens.dockRefractionHeight,
+    this.refractionAmount = GlassTokens.dockRefractionAmount,
     this.depthEffect = 1,
     this.chromatic = 2.0,
     this.saturation = 1.5,
@@ -212,7 +213,7 @@ class XushiGlassOptics {
     depthEffect: 0,
     chromatic: 0,
     saturation: 1.5,
-    blurSigma: 18,
+    blurSigma: GlassTokens.standardBlurSigma,
   );
 
   final double refractionHeight;
@@ -297,8 +298,9 @@ class XushiGlassSurface extends StatelessWidget {
   /// recipe with refraction zeroed.
   final XushiGlassOptics? optics;
 
-  /// Inner backdrop blur. When null, Ultra uses 6 and Standard 18
-  /// (frosted) — the optics' own blurSigma when [optics] is given.
+  /// Inner backdrop blur. When null, Ultra uses the token blur and
+  /// Standard the frosted token blur — the optics' own blurSigma when
+  /// [optics] is given.
   final double? blurSigma;
 
   @override
@@ -319,7 +321,9 @@ class XushiGlassSurface extends StatelessWidget {
     }
 
     final cover = scheme.surfaceContainer.withValues(
-      alpha: scheme.brightness == Brightness.dark ? 0.68 : 0.45,
+      alpha: scheme.brightness == Brightness.dark
+          ? GlassTokens.coverAlphaDark
+          : GlassTokens.coverAlphaLight,
     );
     // Any real package surface needs the program probe running so the
     // diagnostics can report shader vs blur-fallback for this surface.
@@ -336,11 +340,11 @@ class XushiGlassSurface extends StatelessWidget {
       blur = blurSigma ?? optics!.blurSigma;
     } else {
       // The package's own navigation-tier recipe, strengthened for
-      // Ultra (band 44 / amount -56, depthEffect 1, chromatic 2.0):
-      // the stock band 14 / amount -24 read as no liquid effect at
-      // all on-device (2026-11-14), and the 28 / -48 strengthening
-      // still read as nothing on the flat light home pages
-      // (2026-11-18). Standard keeps the recipe's tint, rim and
+      // Ultra (band / amount from GlassTokens, depthEffect 1,
+      // chromatic 2.0): the stock band 14 / amount -24 read as no
+      // liquid effect at all on-device (2026-11-14), and the 28 / -48
+      // strengthening still read as nothing on the flat light home
+      // pages (2026-11-18). Standard keeps the recipe's tint, rim and
       // saturation but zeroes the bending.
       final token = pkg.GlassMaterials.navigation(
         const pkg.GlassThemeData(),
@@ -348,8 +352,8 @@ class XushiGlassSurface extends StatelessWidget {
       );
       final base = level == XushiGlassLevel.ultra
           ? token.params.copyWith(
-              refractionHeight: 44,
-              refractionAmount: -56,
+              refractionHeight: GlassTokens.dockRefractionHeight,
+              refractionAmount: GlassTokens.dockRefractionAmount,
             )
           : token.params.copyWith(
               refractionHeight: 0,
@@ -359,21 +363,30 @@ class XushiGlassSurface extends StatelessWidget {
             );
       params = base.copyWith(
         cornerRadius: cornerRadius,
-        tintColor: [tint.r, tint.g, tint.b, 0.30],
+        tintColor: [
+          tint.r,
+          tint.g,
+          tint.b,
+          GlassTokens.glassTintAlpha
+        ],
         // Stronger rim and tint (strengthened 2026-11-18): on the
         // Dock's flat light backdrop blur cannot show and a faint rim
         // vanishes, so the edge highlight and the tint are what make
         // the glass read as glass. Applies to Standard too — frosted,
         // still no bending.
-        highlightStroke: 2.5,
-        highlightAlpha: 0.85,
+        highlightStroke: GlassTokens.dockHighlightStroke,
+        highlightAlpha: GlassTokens.dockHighlightAlpha,
       );
-      // Ultra blur stays 6 (2026-11-18): stronger blur washes the
-      // 12px stripe detail that dock_background_visibility_test
-      // measures, and on a flat solid background any blur value
-      // renders identically — the rim, tint, shadow and refraction
-      // band carry the visibility, not the blur. Standard keeps 18.
-      blur = blurSigma ?? (level == XushiGlassLevel.ultra ? 6 : 18);
+      // Ultra blur stays at the token value (2026-11-18): stronger
+      // blur washes the 12px stripe detail that
+      // dock_background_visibility_test measures, and on a flat solid
+      // background any blur value renders identically — the rim,
+      // tint, shadow and refraction band carry the visibility, not
+      // the blur. Standard keeps the frosted token blur.
+      blur = blurSigma ??
+          (level == XushiGlassLevel.ultra
+              ? GlassTokens.ultraBlurSigma
+              : GlassTokens.standardBlurSigma);
     }
     // The package defaults `reduceTransparency` to
     // `MediaQuery.highContrast || MediaQuery.accessibleNavigation` when no

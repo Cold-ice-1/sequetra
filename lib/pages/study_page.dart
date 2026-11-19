@@ -41,13 +41,11 @@ class StudyPage extends StatelessWidget {
               ),
             ),
             const SizedBox(height: LayoutTokens.sectionGap),
-            Container(
-              decoration: BoxDecoration(
-                color: scheme.primaryContainer,
-                borderRadius:
-                    BorderRadius.circular(LayoutTokens.featuredCardRadius),
-              ),
-              padding: const EdgeInsets.all(LayoutTokens.featuredCardInset),
+            // The goal card is glass now: same content, sampled from
+            // the scrolling page behind it. At level none it falls
+            // back to the old primaryContainer fill.
+            GlassCard(
+              fallbackColor: scheme.primaryContainer,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [

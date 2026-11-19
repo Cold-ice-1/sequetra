@@ -3,6 +3,8 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../theme/design_tokens.dart';
+import '../theme/theme_settings.dart';
+import '../ui/glass_adapter.dart';
 
 /// One scrolling surface for each module. Content slides under the
 /// floating Dock; this widget reserves the Dock clearance at the end of
@@ -33,6 +35,71 @@ class ModulePage extends StatelessWidget {
           );
         },
       );
+}
+
+/// Carries the shell's glass level down to the module pages, which
+/// do not own the ThemeStore. The shell (via the app root) provides
+/// it above the Navigator so it also reaches bottom-sheet heroes.
+/// Falls back to ultra (the settings default) when no scope ancestor
+/// is present, so pages pumped standalone in tests keep rendering.
+class XushiGlassLevelScope extends InheritedWidget {
+  const XushiGlassLevelScope({
+    super.key,
+    required this.level,
+    required super.child,
+  });
+
+  final XushiGlassLevel level;
+
+  static XushiGlassLevel of(BuildContext context) =>
+      context
+          .dependOnInheritedWidgetOfExactType<XushiGlassLevelScope>()
+          ?.level ??
+      XushiGlassLevel.ultra;
+
+  @override
+  bool updateShouldNotify(XushiGlassLevelScope oldWidget) =>
+      level != oldWidget.level;
+}
+
+/// A hero / featured card rendered on real glass: the package surface
+/// samples the scrolling content behind it, so the card reads as
+/// glass instead of a flat accent tile. At level none it degrades to
+/// the card's old fill ([fallbackColor]) with the adapter's plain
+/// border, so switching glass off restores the pre-glass look.
+/// Only hero / featured cards use this; ordinary list rows stay flat
+/// on purpose, and each card is one more backdrop pass — keep the
+/// count to one or two per page.
+class GlassCard extends StatelessWidget {
+  const GlassCard({
+    super.key,
+    required this.child,
+    this.fallbackColor,
+    this.radius = LayoutTokens.featuredCardRadius,
+    this.padding = const EdgeInsets.all(LayoutTokens.featuredCardInset),
+  });
+
+  final Widget child;
+
+  /// Fill used at level none (and as the non-Impeller fallback):
+  /// pass the card's old background so the off state looks unchanged.
+  /// Defaults to the standard card fill.
+  final Color? fallbackColor;
+  final double radius;
+  final EdgeInsetsGeometry padding;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return RepaintBoundary(
+      child: XushiGlassSurface(
+        level: XushiGlassLevelScope.of(context),
+        cornerRadius: radius,
+        fallbackColor: fallbackColor ?? scheme.surfaceContainerLow,
+        child: Padding(padding: padding, child: child),
+      ),
+    );
+  }
 }
 
 /// Shared page furniture for the four modules.

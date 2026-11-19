@@ -237,12 +237,11 @@ class _Hero extends StatelessWidget {
     final scheme = theme.colorScheme;
     final next = day.nextOccurrence(now);
     final count = day.daysUntil(now);
-    return Container(
-      decoration: BoxDecoration(
-        color: scheme.primaryContainer,
-        borderRadius: BorderRadius.circular(LayoutTokens.featuredCardRadius),
-      ),
-      padding: const EdgeInsets.all(LayoutTokens.featuredCardInset),
+    // The hero is glass now: same content, sampled from the scrolling
+    // page behind it. At level none it falls back to the old
+    // primaryContainer fill.
+    return GlassCard(
+      fallbackColor: scheme.primaryContainer,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

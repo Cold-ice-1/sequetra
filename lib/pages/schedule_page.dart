@@ -195,13 +195,11 @@ class _EventDetails extends StatelessWidget {
               const SizedBox(height: LayoutTokens.sectionGap),
               close,
             ] else ...[
-              Container(
-                padding: const EdgeInsets.all(LayoutTokens.featuredCardInset),
-                decoration: BoxDecoration(
-                  color: scheme.primaryContainer,
-                  borderRadius:
-                      BorderRadius.circular(LayoutTokens.featuredCardRadius),
-                ),
+              // The detail hero is glass now: same content, sampled
+              // from the sheet behind it. At level none it falls back
+              // to the old primaryContainer fill.
+              GlassCard(
+                fallbackColor: scheme.primaryContainer,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [

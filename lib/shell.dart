@@ -78,6 +78,12 @@ class _ShellPageState extends State<ShellPage> with TickerProviderStateMixin {
         Expanded(
           child: Stack(
             children: [
+              // Faint seed-color wash behind the pages (glass on
+              // only): the Dock and hero cards sample a tinted
+              // backdrop instead of a flat slab. Pure decoration,
+              // never a fake glass surface.
+              if (settings.glassLevel != XushiGlassLevel.none)
+                const Positioned.fill(child: _PageWash()),
               Positioned.fill(
                 child: Padding(
                   // The floating dock overlays the content area and
@@ -172,6 +178,40 @@ class _ShellPageState extends State<ShellPage> with TickerProviderStateMixin {
                 ),
               ),
             ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// An extremely faint seed-color wash behind the module pages: the
+/// glass surfaces (Dock, hero cards) sample a tinted backdrop instead
+/// of a flat white slab, so refraction and tint read on otherwise
+/// empty pages. Pure background decoration — never a fake glass
+/// surface. Rendered only when glass is on; level none leaves the
+/// plain surface untouched.
+class _PageWash extends StatelessWidget {
+  const _PageWash();
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final dark = scheme.brightness == Brightness.dark;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            scheme.primary.withValues(
+                alpha: dark
+                    ? GlassTokens.pageWashTopAlphaDark
+                    : GlassTokens.pageWashTopAlphaLight),
+            scheme.primary.withValues(
+                alpha: dark
+                    ? GlassTokens.pageWashBottomAlphaDark
+                    : GlassTokens.pageWashBottomAlphaLight),
           ],
         ),
       ),
