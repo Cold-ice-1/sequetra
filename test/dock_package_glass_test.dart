@@ -1,22 +1,25 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_liquid_glasses/flutter_liquid_glasses.dart'
-    show GlassSurface;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart'
+    show GlassQuality, GlassTabBar;
+import 'package:xushi/theme/design_tokens.dart';
 import 'package:xushi/theme/theme_settings.dart';
 import 'package:xushi/ui/glass_adapter.dart';
 import 'package:xushi/ui/navigation_dock.dart';
 
-/// The Dock's package-glass contract, after the flutter_liquid_glasses
-/// integration and the dual-layer lens:
+/// The Dock's glass contract, after the liquid_glass_widgets
+/// integration (this file previously asserted the flutter_liquid_glasses
+/// dual-layer lens):
 ///
-/// * The floating Dock is exactly TWO package glass layers (its body
-///   surface and the moving lens) — never one layer per icon.
-/// * The fixed (non-floating) Dock has one glass layer (the lens only);
-///   its body is a plain surface by design.
-/// * At level none there is no glass layer at all: the moving lens is a
+/// * The glass Dock is exactly ONE [GlassTabBar] — the library's bar
+///   plus its indicator lens — never a glass layer per icon.
+/// * At level none there is no glass bar at all: the moving lens is a
 ///   tint + rim highlight, present only at that level.
-/// * The old glyph-copy refraction source is gone: no duplicate row.
-/// * Light and dark themes tint the glass from their own schemes.
+/// * The level maps to the library quality: standard -> standard,
+///   ultra -> premium.
+/// * The selected tab sits on the flat HCT chassis
+///   ([GlassTokens.dockChassisColor]); light and dark themes get
+///   different chassis colors (tone 90 vs tone 4).
 /// * Input behaviour is unchanged: taps still select.
 const _items = [
   DockItem(Icons.looks_one, 'One'),
@@ -51,19 +54,18 @@ Widget _dock({
 
 void main() {
   for (final level in XushiGlassLevel.values) {
-    testWidgets('floating dock has two package glass layers, level=$level',
+    testWidgets('floating dock has one glass bar, level=$level',
         (tester) async {
       await tester.pumpWidget(_dock(level: level));
       await tester.pumpAndSettle();
       if (level == XushiGlassLevel.none) {
-        expect(find.byType(GlassSurface), findsNothing,
-            reason: 'level none must not build a glass layer');
+        expect(find.byType(GlassTabBar), findsNothing,
+            reason: 'level none must not build a glass bar');
         expect(find.byType(XushiLensHighlight), findsOneWidget,
             reason: 'level none keeps the tint + rim highlight lens');
       } else {
-        // Body surface first in tree order, lens second.
-        expect(find.byType(GlassSurface), findsNWidgets(2),
-            reason: 'the Dock body and the moving lens are the two layers');
+        expect(find.byType(GlassTabBar), findsOneWidget,
+            reason: 'the glass Dock is a single GlassTabBar');
         expect(find.byType(XushiLensHighlight), findsNothing,
             reason: 'the highlight lens exists only at level none');
       }
@@ -78,110 +80,69 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('fixed dock has only the lens glass layer, level=$level',
+    testWidgets('fixed dock has one glass bar, level=$level',
         (tester) async {
       await tester.pumpWidget(_dock(level: level, floating: false));
       await tester.pumpAndSettle();
       if (level == XushiGlassLevel.none) {
-        expect(find.byType(GlassSurface), findsNothing,
-            reason: 'the fixed Dock at level none has no glass layer');
+        expect(find.byType(GlassTabBar), findsNothing,
+            reason: 'the fixed Dock at level none has no glass bar');
         expect(find.byType(XushiLensHighlight), findsOneWidget);
       } else {
-        expect(find.byType(GlassSurface), findsOneWidget,
-            reason: 'the fixed Dock keeps only the lens layer');
+        expect(find.byType(GlassTabBar), findsOneWidget,
+            reason: 'the fixed Dock is the same single glass bar');
         expect(find.byType(XushiLensHighlight), findsNothing);
       }
       expect(tester.takeException(), isNull);
     });
   }
 
-  testWidgets('glass tint follows the light theme scheme', (tester) async {
-    await tester.pumpWidget(MaterialApp(
-      theme: ThemeData.light(),
-      darkTheme: ThemeData.dark(),
-      themeMode: ThemeMode.light,
-      home: Scaffold(
-        body: Center(
-          child: SizedBox(
-            width: 400,
-            child: NavigationDock(
-              items: _items,
-              selectedIndex: 1,
-              onSelect: (_) {},
-              glassLevel: XushiGlassLevel.ultra,
-            ),
-          ),
-        ),
-      ),
-    ));
+  testWidgets('glass quality follows the level', (tester) async {
+    await tester.pumpWidget(_dock(level: XushiGlassLevel.standard));
     await tester.pumpAndSettle();
-    // Body surface first in tree order, lens second.
-    final surface = tester
-        .widget<GlassSurface>(find.byType(GlassSurface).first);
-    final lightFallback = surface.fallbackColor;
-    final lightCover = surface.params.surfaceColor;
-    expect(lightFallback, isNotNull);
-
-    await tester.pumpWidget(MaterialApp(
-      theme: ThemeData.light(),
-      darkTheme: ThemeData.dark(),
-      themeMode: ThemeMode.dark,
-      home: Scaffold(
-        body: Center(
-          child: SizedBox(
-            width: 400,
-            child: NavigationDock(
-              items: _items,
-              selectedIndex: 1,
-              onSelect: (_) {},
-              glassLevel: XushiGlassLevel.ultra,
-            ),
-          ),
-        ),
-      ),
-    ));
+    expect(tester.widget<GlassTabBar>(find.byType(GlassTabBar)).quality,
+        GlassQuality.standard);
+    await tester.pumpWidget(_dock(level: XushiGlassLevel.ultra));
     await tester.pumpAndSettle();
-    final darkSurface = tester
-        .widget<GlassSurface>(find.byType(GlassSurface).first);
-    expect(darkSurface.fallbackColor, isNot(lightFallback),
-        reason: 'dark theme must tint the glass from its own scheme');
-    expect(darkSurface.params.surfaceColor, isNot(equals(lightCover)),
-        reason: 'dark theme must cover the glass with its own surface');
+    expect(tester.widget<GlassTabBar>(find.byType(GlassTabBar)).quality,
+        GlassQuality.premium);
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('ultra refracts, standard does not bend', (tester) async {
-    await tester.pumpWidget(_dock(level: XushiGlassLevel.ultra));
+  testWidgets('chassis color follows the light theme scheme',
+      (tester) async {
+    Widget dock(ThemeMode mode) => MaterialApp(
+          theme: ThemeData.light(),
+          darkTheme: ThemeData.dark(),
+          themeMode: mode,
+          home: Scaffold(
+            body: Center(
+              child: SizedBox(
+                width: 400,
+                child: NavigationDock(
+                  items: _items,
+                  selectedIndex: 1,
+                  onSelect: (_) {},
+                  glassLevel: XushiGlassLevel.ultra,
+                ),
+              ),
+            ),
+          ),
+        );
+    await tester.pumpWidget(dock(ThemeMode.light));
     await tester.pumpAndSettle();
-    // Body surface first, lens second in tree order.
-    final ultra = tester
-        .widget<GlassSurface>(find.byType(GlassSurface).first)
-        .params;
-    expect(ultra.refractionAmount, lessThan(0),
-        reason: 'ultra must bend the backdrop');
-    expect(ultra.chromatic, greaterThan(0),
-        reason: 'ultra must disperse');
-    final ultraLens = tester
-        .widget<GlassSurface>(find.byType(GlassSurface).last)
-        .params;
-    expect(ultraLens.refractionAmount, lessThan(0),
-        reason: 'the ultra lens must bend the backdrop too');
-    expect(ultraLens.chromatic, greaterThan(0));
+    final lightChassis =
+        tester.widget<GlassTabBar>(find.byType(GlassTabBar)).indicatorColor;
+    expect(lightChassis, isNotNull);
+    expect(lightChassis!.a, closeTo(GlassTokens.dockChassisAlpha, 0.01),
+        reason: 'the chassis is flat at alpha 0.85');
 
-    await tester.pumpWidget(_dock(level: XushiGlassLevel.standard));
+    await tester.pumpWidget(dock(ThemeMode.dark));
     await tester.pumpAndSettle();
-    final standard = tester
-        .widget<GlassSurface>(find.byType(GlassSurface).first)
-        .params;
-    expect(standard.refractionAmount, 0,
-        reason: 'standard is frosted blur, never fake refraction');
-    expect(standard.chromatic, 0);
-    final standardLens = tester
-        .widget<GlassSurface>(find.byType(GlassSurface).last)
-        .params;
-    expect(standardLens.refractionAmount, 0,
-        reason: 'the standard lens is frosted blur too');
-    expect(standardLens.chromatic, 0);
+    final darkChassis =
+        tester.widget<GlassTabBar>(find.byType(GlassTabBar)).indicatorColor;
+    expect(darkChassis, isNot(lightChassis),
+        reason: 'dark theme must chassis the glass from its own tone');
     expect(tester.takeException(), isNull);
   });
 
@@ -190,7 +151,9 @@ void main() {
     await tester.pumpWidget(
         _dock(level: XushiGlassLevel.ultra, onSelect: calls.add));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('dock-item-2')));
+    final dock = tester.getRect(find.byType(NavigationDock));
+    await tester.tapAt(
+        Offset(dock.left + 2.5 * dock.width / 4, dock.center.dy));
     await tester.pumpAndSettle();
     expect(calls, [2]);
     expect(tester.takeException(), isNull);

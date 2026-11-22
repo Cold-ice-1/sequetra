@@ -1,3 +1,6 @@
+import 'package:flutter/material.dart';
+import 'package:material_color_utilities/material_color_utilities.dart';
+
 /// Shared logical-pixel layout values for module pages. Colors and typography
 /// continue to come from ThemeData so all existing theme settings still apply.
 abstract final class LayoutTokens {
@@ -75,4 +78,36 @@ abstract final class GlassTokens {
   static const pageWashBottomAlphaLight = 0.03;
   static const pageWashTopAlphaDark = 0.12;
   static const pageWashBottomAlphaDark = 0.04;
+
+  // ── Dock chassis (liquid_glass_widgets, FlClash-style) ──────────────
+  //
+  /// Flat HCT chassis under the selected tab: the Dock's
+  /// `indicatorColor`. Secondary hue/chroma from the scheme, light
+  /// tone 90 / dark tone 4, alpha 0.85 (code-study.md §3.2). Flat —
+  /// never a gradient: a gradient chassis is the instant knockoff tell.
+  static const dockChassisToneLight = 90.0;
+  static const dockChassisToneDark = 4.0;
+  static const dockChassisAlpha = 0.85;
+
+  /// Indicator-lens dispersion on the library's scale. FlClash's lens
+  /// edge dispersion is 6.5 and its lens-content dispersion 3.6 on its
+  /// own scale; the library scale differs, so 0.5 is a starting value
+  /// to tune on a real device.
+  static const dockIndicatorChromaticAberration = 0.5;
+
+  /// Dark saturation for the Dock glass (FlClash pill dark saturation);
+  /// the library's ios27 dark preset ships 1.4.
+  static const dockDarkSaturation = 1.925;
+
+  /// Flat chassis color for [scheme]: secondary hue/chroma at the
+  /// brightness-appropriate tone, alpha 0.85.
+  static Color dockChassisColor(ColorScheme scheme) {
+    final seed = Hct.fromInt(scheme.secondary.toARGB32());
+    final tone = scheme.brightness == Brightness.dark
+        ? dockChassisToneDark
+        : dockChassisToneLight;
+    return Color(Hct.from(seed.hue, seed.chroma, tone).toInt())
+        .withValues(alpha: dockChassisAlpha);
+  }
 }
+

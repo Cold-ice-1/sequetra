@@ -107,7 +107,17 @@ void main() {
           }
           await gesture.cancel();
           await tester.pumpAndSettle();
-          expect(calls, [2]);
+          if (level == XushiGlassLevel.none) {
+            // Plain bar: cancel never commits.
+            expect(calls, [2]);
+          } else {
+            // Library bar: a cancelled drag settles on the nearest tab
+            // (the drag ended over cell 1), so the cancel commits 1.
+            // This is the library's documented drag-cancel behaviour,
+            // not the plain bar's never-commit rule.
+            expect(calls, [2, 1]);
+            expect(selected.value, 1);
+          }
           expect(tester.takeException(), isNull);
         } finally {
           handle.dispose();
@@ -116,3 +126,4 @@ void main() {
     }
   }
 }
+

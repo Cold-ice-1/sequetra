@@ -3,9 +3,10 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
-import 'package:flutter_liquid_glasses/flutter_liquid_glasses.dart'
-    show GlassSurface;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart'
+    show GlassQuality, GlassTabBar;
+import 'package:xushi/theme/design_tokens.dart';
 import 'package:xushi/theme/theme_settings.dart';
 import 'package:xushi/ui/liquid_glass.dart';
 import 'package:xushi/ui/navigation_dock.dart';
@@ -52,7 +53,27 @@ Future<Uint8List> _capture(WidgetTester tester, Key key, int scale) async {
 }
 
 void main() {
-  testWidgets('standard dock retains its original blur', (tester) async {
+  test('dock glass theme carries the FlClash-tuned values', () {
+    final theme = xushiDockGlassTheme();
+    // Light saturation stays at the ios27 preset (FlClash pill, light);
+    // dark is raised from the preset 1.4 (FlClash pill, dark).
+    expect(theme.light.settings?.saturation, 2.1);
+    expect(theme.dark.settings?.saturation,
+        GlassTokens.dockDarkSaturation);
+    // The pill itself has zero dispersion; the rainbow lives only on
+    // the lens, via the indicator settings.
+    expect(theme.light.settings?.chromaticAberration, 0);
+    expect(theme.dark.settings?.chromaticAberration, 0);
+    expect(theme.light.indicatorSettings?.chromaticAberration,
+        GlassTokens.dockIndicatorChromaticAberration);
+    expect(theme.dark.indicatorSettings?.chromaticAberration,
+        GlassTokens.dockIndicatorChromaticAberration);
+    // FlClash shadows: light 0.08/24/(0,8) + 0.04/3/(0,1); dark x3.
+    expect(theme.light.settings?.shadow, hasLength(2));
+    expect(theme.dark.settings?.shadow, hasLength(2));
+  });
+
+  testWidgets('dock glass quality follows the level', (tester) async {
     final level = ValueNotifier(XushiGlassLevel.standard);
     addTearDown(() async {
       await tester.pumpWidget(const SizedBox.shrink());
@@ -73,63 +94,30 @@ void main() {
         ),
       )),
     ));
-    // The Dock's glass layers are now the package surfaces
-    // (flutter_liquid_glasses), not the retired self-made
-    // LiquidGlassSurface. Standard keeps its original 18 blur;
-    // Ultra uses 6 under the refraction (glass_adapter.dart).
-    // Body surface first in tree order, lens second.
-    expect(
-        tester
-            .widget<GlassSurface>(find.byType(GlassSurface).first)
-            .blurSigma,
-        18);
+    expect(find.byType(GlassTabBar), findsOneWidget);
+    expect(tester.widget<GlassTabBar>(find.byType(GlassTabBar)).quality,
+        GlassQuality.standard);
     level.value = XushiGlassLevel.ultra;
     await tester.pump();
-    expect(
-        tester
-            .widget<GlassSurface>(find.byType(GlassSurface).first)
-            .blurSigma,
-        6);
-    // B-group visibility strengthening (2026-11-18): the Ultra Dock
-    // surface carries a wider refraction band, a stronger rim and a
-    // deeper tint so the glass reads on flat light backgrounds.
-    final ultraParams = tester
-        .widget<GlassSurface>(find.byType(GlassSurface).first)
-        .params;
-    expect(ultraParams.refractionHeight, 44);
-    expect(ultraParams.refractionAmount, -56);
-    expect(ultraParams.highlightStroke, 2.5);
-    expect(ultraParams.highlightAlpha, 0.85);
-    expect(ultraParams.tintColor[3], 0.30);
+    expect(tester.widget<GlassTabBar>(find.byType(GlassTabBar)).quality,
+        GlassQuality.premium);
     level.value = XushiGlassLevel.standard;
     await tester.pump();
-    expect(
-        tester
-            .widget<GlassSurface>(find.byType(GlassSurface).first)
-            .blurSigma,
-        18);
-    // Standard keeps zero bending but shares the stronger rim/tint.
-    final standardParams = tester
-        .widget<GlassSurface>(find.byType(GlassSurface).first)
-        .params;
-    expect(standardParams.refractionHeight, 0);
-    expect(standardParams.refractionAmount, 0);
-    expect(standardParams.highlightStroke, 2.5);
-    expect(standardParams.highlightAlpha, 0.85);
-    expect(standardParams.tintColor[3], 0.30);
+    expect(tester.widget<GlassTabBar>(find.byType(GlassTabBar)).quality,
+        GlassQuality.standard);
     expect(tester.takeException(), isNull);
   });
 
-  // The Dock's glass is now the package surface (flutter_liquid_glasses),
-  // not the retired self-made LiquidGlassLens. These tests assert the
+  // The Dock's glass is now the liquid_glass_widgets bar, not the
+  // retired flutter_liquid_glasses surfaces. These tests assert the
   // current behaviour on every backend (no skip): in widget tests there
-  // is no Impeller, so the package renders its honest blur + tint
-  // fallback and the textured background must still be visible through
-  // the Dock's body glass surface. True Impeller refraction is
-  // verified by the glass lab page and, ultimately, a real device.
+  // is no Impeller, so the library renders its fallback and the
+  // textured background must still be visible through the Dock's glass
+  // bar. True Impeller refraction is verified by the glass lab page
+  // and, ultimately, a real device.
   for (final scale in [1, 2]) {
     testWidgets(
-        'real dock retains textured background through its glass surface at ${scale}x',
+        'real dock retains textured background through its glass bar at ${scale}x',
         (tester) async {
       tester.view.physicalSize = Size(500.0 * scale, 300.0 * scale);
       tester.view.devicePixelRatio = scale.toDouble();
@@ -169,15 +157,11 @@ void main() {
         ),
       ));
       await tester.pumpAndSettle();
-      // Exactly two package glass layers (body + lens), frosted at Ultra;
-      // the retired self-made lens must not be in the Dock tree.
-      expect(find.byType(GlassSurface), findsNWidgets(2));
-      expect(
-          tester.widget<GlassSurface>(find.byType(GlassSurface).first)
-              .blurSigma,
-          6);
+      // Exactly one glass bar; the retired self-made lens must not be
+      // in the Dock tree.
+      expect(find.byType(GlassTabBar), findsOneWidget);
       expect(find.byType(LiquidGlassLens), findsNothing);
-      final surface = tester.getRect(find.byType(GlassSurface).first);
+      final bar = tester.getRect(find.byType(GlassTabBar));
       for (final index in [1, 2]) {
         selected.value = index;
         solid.value = false;
@@ -188,11 +172,9 @@ void main() {
         final flat = await _capture(tester, key, scale);
         var difference = 0;
         var count = 0;
-        for (var y = (surface.top * scale).ceil();
-            y < surface.bottom * scale;
-            y++) {
-          for (var x = (surface.left * scale).ceil();
-              x < surface.right * scale;
+        for (var y = (bar.top * scale).ceil(); y < bar.bottom * scale; y++) {
+          for (var x = (bar.left * scale).ceil();
+              x < bar.right * scale;
               x++) {
             final i = (y * 500 * scale + x) * 4;
             for (var c = 0; c < 3; c++) {
@@ -205,7 +187,7 @@ void main() {
         debugPrint('dock background scale=$scale index=$index mean RGB=$mean');
         expect(mean, greaterThan(4),
             reason:
-                'The Ultra glass surface should preserve visible background detail.');
+                'The Ultra glass bar should preserve visible background detail.');
       }
       expect(tester.takeException(), isNull);
     });

@@ -637,21 +637,22 @@ class ThemeCenterPage extends StatelessWidget {
             final f = FrameStats.instance;
             final gd = GlassDiagnostics.instance;
             final pgd = PackageGlassDiagnostics.instance;
-            // Effective glass parameters, mirroring glass_adapter.dart:
-            // all values come from GlassTokens — the adapter's cover
-            // alpha, blur and refraction band live there, not here.
+            // The Dock's glass is liquid_glass_widgets now (see
+            // navigation_dock.dart): the level maps to the library's
+            // quality tier and the chassis tone comes from GlassTokens.
+            // The package-glass rows below still describe the lab page
+            // and the hero cards, which keep their old adapter.
             final brightness = _brightness(context);
             final level = s.glassLevel;
-            final dockBlur = switch (level) {
-              XushiGlassLevel.none => '无',
+            final dockQuality = switch (level) {
+              XushiGlassLevel.none => '纯色条（无滤镜）',
               XushiGlassLevel.standard =>
-                GlassTokens.standardBlurSigma.toInt().toString(),
-              XushiGlassLevel.ultra =>
-                GlassTokens.ultraBlurSigma.toInt().toString(),
+                'liquid_glass_widgets · standard',
+              XushiGlassLevel.ultra => 'liquid_glass_widgets · premium',
             };
-            final dockCoverAlpha = brightness == Brightness.dark
-                ? GlassTokens.coverAlphaDark.toString()
-                : GlassTokens.coverAlphaLight.toString();
+            final dockChassisTone = brightness == Brightness.dark
+                ? GlassTokens.dockChassisToneDark.toInt().toString()
+                : GlassTokens.dockChassisToneLight.toInt().toString();
             final hasSamples = f.sampleCount > 0;
             String ms(double v) => '${v.toStringAsFixed(2)} ms';
             String pair(double a, double b) =>
@@ -685,9 +686,9 @@ class ThemeCenterPage extends StatelessWidget {
                     'highContrast=${MediaQuery.highContrastOf(context)}, '
                     'accessibleNavigation=${MediaQuery.accessibleNavigationOf(context)}'
                     '（已强制渲染）'),
-                _PerfRow('生效玻璃级别与实际参数',
-                    '${level.label} · Dock 路径 ${pgd.dockGlassPath.label} · '
-                    'blur $dockBlur · cover $dockCoverAlpha · '
+                _PerfRow('生效玻璃级别与 Dock 实现',
+                    '${level.label} · $dockQuality · '
+                    '底盘 tone $dockChassisTone · '
                     '${brightness == Brightness.dark ? '深色' : '浅色'}'),
                 if (pgd.packageProgramFailureReason != null)
                   _PerfRow('Package Shader 失败原因',
@@ -1443,3 +1444,4 @@ class _GlassProofTexture extends CustomPainter {
   @override
   bool shouldRepaint(covariant _GlassProofTexture oldDelegate) => false;
 }
+

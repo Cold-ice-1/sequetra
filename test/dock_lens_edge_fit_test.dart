@@ -10,12 +10,17 @@ const _items = [
   DockItem(Icons.looks_4, 'Four'),
 ];
 
+/// The indicator's own geometry is owned by liquid_glass_widgets now,
+/// so the old lens-rect assertions are gone with the old lens. What
+/// this file keeps is the behavioural contract they protected: a flick
+/// across the bar ends on the final tab, and the bar never throws —
+/// at both widths/DPRs, both styles, and both flick directions.
 void main() {
   for (final (width, dpr) in [(400.0, 1.0), (240.0, 3.0)]) {
     for (final floating in [false, true]) {
       for (final right in [false, true]) {
         testWidgets(
-            'lens fits during ${right ? 'right' : 'left'} flick, floating=$floating, width=$width, dpr=$dpr',
+            'flick ${right ? 'right' : 'left'} ends on the far tab, floating=$floating, width=$width, dpr=$dpr',
             (tester) async {
           tester.view.devicePixelRatio = dpr;
           tester.view.physicalSize = Size(500 * dpr, 300 * dpr);
@@ -44,65 +49,28 @@ void main() {
           ));
           await tester.pumpAndSettle();
           final dock = tester.getRect(find.byType(NavigationDock));
-          void check(String phase) {
-            final lens = tester.getRect(find.byKey(const ValueKey('dock-lens-surface')));
-            expect(lens.left, greaterThanOrEqualTo(dock.left - .01),
-                reason: phase);
-            expect(lens.right, lessThanOrEqualTo(dock.right + .01),
-                reason: phase);
-            expect(lens.top, greaterThanOrEqualTo(dock.top - .01),
-                reason: phase);
-            expect(lens.bottom, lessThanOrEqualTo(dock.bottom + .01),
-                reason: phase);
-            if (floating) {
-              final surface =
-                  RRect.fromRectAndRadius(dock, const Radius.circular(32));
-              final lensShape = RRect.fromRectAndRadius(
-                lens,
-                Radius.elliptical(
-                    26 * lens.width / (width / 4 - 10), 26 * lens.height / 52),
-              );
-              for (var y = lens.top.ceil(); y < lens.bottom; y += 2) {
-                for (var x = lens.left.ceil(); x < lens.right; x += 2) {
-                  final point = Offset(x.toDouble(), y.toDouble());
-                  if (lensShape.contains(point)) {
-                    expect(surface.contains(point), isTrue,
-                        reason:
-                            '$phase: lens contour point $point falls outside rounded dock');
-                  }
-                }
-              }
-            }
-          }
 
           final gesture = await tester.startGesture(Offset(
               dock.left + (right ? width / 8 : width * 7 / 8), dock.center.dy));
           await tester.pump();
           await tester.pump(const Duration(milliseconds: 120));
-          check('pressed at edge');
-          expect(tester.getRect(find.byKey(const ValueKey('dock-lens-surface'))).center.dx,
-              closeTo(dock.left + (right ? width / 8 : width * 7 / 8), .01));
           await gesture.moveTo(
               Offset(dock.left + (right ? width * 7 / 8 : width / 8),
                   dock.center.dy),
               timeStamp: const Duration(milliseconds: 8));
           await tester.pump();
-          check('dragged to edge');
-          expect(tester.getRect(find.byKey(const ValueKey('dock-lens-surface'))).center.dx,
-              closeTo(dock.left + (right ? width * 7 / 8 : width / 8), .01));
           await gesture.up(timeStamp: const Duration(milliseconds: 9));
-          for (var i = 0; i < 40; i++) {
-            await tester.pump(const Duration(milliseconds: 8));
-            check('settle frame $i');
-          }
           await tester.pumpAndSettle();
           expect(selected.value, right ? 3 : 0);
+          expect(tester.getRect(find.byType(NavigationDock)), dock,
+              reason: 'the bar must not shift during a flick');
+          expect(tester.takeException(), isNull);
         });
       }
     }
   }
 
-  testWidgets('one wide item remains in bounds when pressed', (tester) async {
+  testWidgets('one wide item stays put when pressed', (tester) async {
     await tester.pumpWidget(MaterialApp(
       home: Scaffold(
           body: Center(
@@ -120,11 +88,9 @@ void main() {
     final gesture = await tester.startGesture(dock.center);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 200));
-    final lens = tester.getRect(find.byKey(const ValueKey('dock-lens-surface')));
-    expect(lens.left, greaterThanOrEqualTo(dock.left - .01));
-    expect(lens.right, lessThanOrEqualTo(dock.right + .01));
     await gesture.up();
     await tester.pumpAndSettle();
+    expect(tester.getRect(find.byType(NavigationDock)), dock);
     expect(tester.takeException(), isNull);
   });
 }

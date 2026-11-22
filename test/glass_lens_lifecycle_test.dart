@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_liquid_glasses/flutter_liquid_glasses.dart'
-    show GlassSurface;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart'
+    show GlassTabBar;
 import 'package:xushi/theme/theme_settings.dart';
 import 'package:xushi/ui/glass_adapter.dart';
 import 'package:xushi/ui/liquid_glass.dart';
@@ -88,20 +88,19 @@ void main() {
         ),
       ),
     ));
-    // The Dock's glass is now two package surfaces
-    // (flutter_liquid_glasses), not the retired shader lens: the body
-    // surface and the lens mount when the level leaves none and unmount
-    // when it returns, while the lens highlight stays mounted only at
-    // level none.
-    expect(find.byType(GlassSurface), findsNothing);
+    // The Dock's glass is now one liquid_glass_widgets GlassTabBar,
+    // not the retired package surfaces: the bar mounts when the level
+    // leaves none and unmounts when it returns, while the highlight
+    // lens stays mounted only at level none.
+    expect(find.byType(GlassTabBar), findsNothing);
     expect(find.byType(XushiLensHighlight), findsOneWidget);
     level.value = XushiGlassLevel.ultra;
     await tester.pump();
-    expect(find.byType(GlassSurface), findsNWidgets(2));
+    expect(find.byType(GlassTabBar), findsOneWidget);
     expect(find.byType(XushiLensHighlight), findsNothing);
     level.value = XushiGlassLevel.none;
     await tester.pump();
-    expect(find.byType(GlassSurface), findsNothing);
+    expect(find.byType(GlassTabBar), findsNothing);
     expect(find.byType(XushiLensHighlight), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
@@ -151,3 +150,4 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 }
+

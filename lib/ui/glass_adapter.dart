@@ -23,16 +23,13 @@ import '../theme/theme_settings.dart';
 ///   On a non-Impeller backend the package itself degrades to blur + tint
 ///   and the fallback is reported, not hidden.
 ///
-/// The Dock is TWO package glass layers: its floating body is one
-/// [XushiGlassSurface] and the moving lens is a second one at the same
-/// level (real Impeller refraction at Ultra, frosted blur at Standard,
-/// plain surface at None) — never one filter per icon. The lens sits
-/// above the body surface and below the glyph row, so the glyphs are
-/// never sampled into the refraction. A second backdrop filter costs
-/// one more backdrop pass on every Dock frame; both layers are kept
-/// inside a single RepaintBoundary each and the lens only repaints
-/// while it moves (see navigation_dock.dart). The lab page keeps a
-/// draggable refractive lens to prove the optics work.
+/// The Dock no longer uses this adapter: since 2026-11-22 it is a
+/// liquid_glass_widgets [GlassTabBar] (see navigation_dock.dart) with
+/// the FlClash-style flat HCT chassis. This adapter now serves only
+/// the lab page and the hero cards ([GlassCard] in page_widgets.dart),
+/// which keep their flutter_liquid_glasses surfaces as a fallback.
+/// The lab page keeps a draggable refractive lens to prove the optics
+/// work.
 ///
 /// The package loads its fragment program silently: if it fails, the
 /// surfaces degrade to blur with only a debugPrint. [PackageGlassDiagnostics]
@@ -117,17 +114,9 @@ class PackageGlassDiagnostics extends ChangeNotifier {
   bool _probeStarted = false;
   bool _notificationQueued = false;
 
-  /// Last glass level observed on the Dock, written by NavigationDock
-  /// during build.
-  XushiGlassLevel dockLevel = XushiGlassLevel.none;
-
   /// Whether the lab page's lens currently has refraction switched on,
   /// written by GlassLabPage during build.
   bool labLensRefractionOn = true;
-
-  /// Actual render path of the Dock's glass. Body and lens share the
-  /// Dock's level, so they share a path.
-  GlassRenderPath get dockGlassPath => pathFor(dockLevel);
 
   /// Actual render path of the lab page's draggable lens.
   GlassRenderPath get labLensPath =>
@@ -189,9 +178,7 @@ class PackageGlassDiagnostics extends ChangeNotifier {
 
 /// Optical knobs for one package glass surface. Lengths are logical pixels;
 /// the package converts them to physical pixels at the shader boundary.
-/// These are the values the lab page drives with its sliders; the Dock
-/// uses the package's navigation-tier recipe instead (see
-/// [XushiGlassSurface]).
+/// These are the values the lab page drives with its sliders.
 @immutable
 class XushiGlassOptics {
   const XushiGlassOptics({
@@ -408,12 +395,12 @@ class XushiGlassSurface extends StatelessWidget {
   }
 }
 
-/// The Dock's moving lens at level none only: a tint + rim highlight
-/// pill with no backdrop filter, so level none mounts no filter at all.
-/// At standard/ultra the Dock's lens is a second [XushiGlassSurface]
-/// (see navigation_dock.dart) — this highlight is not used there.
-/// Its geometry, press scale and spring stretch are driven by the Dock
-/// exactly as before.
+/// The plain (level none) Dock bar's moving lens: a tint + rim
+/// highlight pill with no backdrop filter, so level none mounts no
+/// filter at all. At standard/ultra the Dock is a liquid_glass_widgets
+/// GlassTabBar (see navigation_dock.dart) — this highlight is not used
+/// there. Its geometry, press scale and spring stretch are driven by
+/// the plain bar exactly as before.
 class XushiLensHighlight extends StatelessWidget {
   const XushiLensHighlight({
     super.key,
@@ -457,3 +444,4 @@ class XushiLensHighlight extends StatelessWidget {
     );
   }
 }
+
