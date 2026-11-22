@@ -4,8 +4,6 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:liquid_glass_widgets/liquid_glass_widgets.dart'
-    show GlassQuality, GlassTabBar;
 import 'package:xushi/theme/design_tokens.dart';
 import 'package:xushi/theme/theme_settings.dart';
 import 'package:xushi/ui/liquid_glass.dart';
@@ -53,24 +51,34 @@ Future<Uint8List> _capture(WidgetTester tester, Key key, int scale) async {
 }
 
 void main() {
-  test('dock glass theme carries the FlClash-tuned values', () {
-    final theme = xushiDockGlassTheme();
-    // Light saturation stays at the ios27 preset (FlClash pill, light);
-    // dark is raised from the preset 1.4 (FlClash pill, dark).
-    expect(theme.light.settings?.saturation, 2.1);
-    expect(theme.dark.settings?.saturation,
-        GlassTokens.dockDarkSaturation);
+  test('dock glass tables carry the FlClash-tuned values', () {
+    final lightScheme = ThemeData.light().colorScheme;
+    final darkScheme = ThemeData.dark().colorScheme;
+    final light = DockGlassUniformTable.light(lightScheme);
+    final dark = DockGlassUniformTable.dark(darkScheme);
+    // Pill saturation: light 2.1, dark 1.925 (FlClash pill).
+    expect(light.pillSaturation, 2.1);
+    expect(dark.pillSaturation, GlassTokens.dockDarkSaturation);
     // The pill itself has zero dispersion; the rainbow lives only on
-    // the lens, via the indicator settings.
-    expect(theme.light.settings?.chromaticAberration, 0);
-    expect(theme.dark.settings?.chromaticAberration, 0);
-    expect(theme.light.indicatorSettings?.chromaticAberration,
-        GlassTokens.dockIndicatorChromaticAberration);
-    expect(theme.dark.indicatorSettings?.chromaticAberration,
-        GlassTokens.dockIndicatorChromaticAberration);
+    // the lens edge (6.5) and inside the lens content (3.6).
+    expect(light.lensDispersion, GlassTokens.dockLensDispersion);
+    expect(light.lensContentDispersion,
+        GlassTokens.dockLensContentDispersion);
+    // Contrast flips sign in the dark (spec section D rule 1).
+    expect(light.pillContrast, 0.4);
+    expect(dark.pillContrast, -0.4);
+    // Hairline disappears in the dark; the side line is kept.
+    expect(light.pillHairline, 0.35);
+    expect(dark.pillHairline, 0.0);
     // FlClash shadows: light 0.08/24/(0,8) + 0.04/3/(0,1); dark x3.
-    expect(theme.light.settings?.shadow, hasLength(2));
-    expect(theme.dark.settings?.shadow, hasLength(2));
+    final lightShadows = GlassTokens.dockShadows(Brightness.light);
+    final darkShadows = GlassTokens.dockShadows(Brightness.dark);
+    expect(lightShadows, hasLength(2));
+    expect(darkShadows, hasLength(2));
+    expect(darkShadows[0].color.a,
+        closeTo(lightShadows[0].color.a * 3, 0.01));
+    expect(darkShadows[1].color.a,
+        closeTo(lightShadows[1].color.a * 3, 0.01));
   });
 
   testWidgets('dock glass quality follows the level', (tester) async {
@@ -94,27 +102,44 @@ void main() {
         ),
       )),
     ));
-    expect(find.byType(GlassTabBar), findsOneWidget);
-    expect(tester.widget<GlassTabBar>(find.byType(GlassTabBar)).quality,
-        GlassQuality.standard);
+    expect(find.byType(DockGlassPill), findsOneWidget);
+    expect(tester.widget<DockGlassPill>(find.byType(DockGlassPill)).glassLevel,
+        XushiGlassLevel.standard);
+    expect(
+        tester
+            .widget<DockGlassPill>(find.byType(DockGlassPill))
+            .isStandardFrost,
+        isTrue);
     level.value = XushiGlassLevel.ultra;
     await tester.pump();
-    expect(tester.widget<GlassTabBar>(find.byType(GlassTabBar)).quality,
-        GlassQuality.premium);
+    expect(tester.widget<DockGlassPill>(find.byType(DockGlassPill)).glassLevel,
+        XushiGlassLevel.ultra);
+    expect(
+        tester
+            .widget<DockGlassPill>(find.byType(DockGlassPill))
+            .isStandardFrost,
+        isFalse);
     level.value = XushiGlassLevel.standard;
     await tester.pump();
-    expect(tester.widget<GlassTabBar>(find.byType(GlassTabBar)).quality,
-        GlassQuality.standard);
+    expect(tester.widget<DockGlassPill>(find.byType(DockGlassPill)).glassLevel,
+        XushiGlassLevel.standard);
     expect(tester.takeException(), isNull);
   });
 
-  // The Dock's glass is now the liquid_glass_widgets bar, not the
-  // retired flutter_liquid_glasses surfaces. These tests assert the
-  // current behaviour on every backend (no skip): in widget tests there
-  // is no Impeller, so the library renders its fallback and the
-  // textured background must still be visible through the Dock's glass
-  // bar. True Impeller refraction is verified by the glass lab page
-  // and, ultimately, a real device.
+  // The Dock's glass is now the own pill, not the retired
+  // flutter_liquid_glasses surfaces and not the 0.3.6 library bar.
+  // These tests assert the current behaviour on every backend (no
+  // skip): in widget tests there is no Impeller, so the pill renders
+  // its honest blur fallback and the textured background must still
+  // be visible through the Dock's glass bar. True Impeller refraction
+  // is verified by the glass lab page and, ultimately, a real device.
+  //
+  // CI RISK (SUMMARY risk 1, still open): the pixel threshold below
+  // (mean RGB > 4) depends on the fallback being translucent blur,
+  // not an opaque slab. If the fallback ever renders opaque, the mean
+  // falls to ~0 and this test fails — confirm the fallback shape
+  // first, then decide whether to lower the threshold or drop the
+  // pixel assertion (keeping the widget-count assertions).
   for (final scale in [1, 2]) {
     testWidgets(
         'real dock retains textured background through its glass bar at ${scale}x',
@@ -157,11 +182,11 @@ void main() {
         ),
       ));
       await tester.pumpAndSettle();
-      // Exactly one glass bar; the retired self-made lens must not be
+      // Exactly one own pill; the retired self-made lens must not be
       // in the Dock tree.
-      expect(find.byType(GlassTabBar), findsOneWidget);
+      expect(find.byType(DockGlassPill), findsOneWidget);
       expect(find.byType(LiquidGlassLens), findsNothing);
-      final bar = tester.getRect(find.byType(GlassTabBar));
+      final bar = tester.getRect(find.byType(DockGlassPill));
       for (final index in [1, 2]) {
         selected.value = index;
         solid.value = false;

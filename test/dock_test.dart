@@ -10,11 +10,14 @@ import 'package:xushi/ui/navigation_dock.dart';
 /// releases commit the right cell, cancels never commit, second pointers
 /// are ignored, and the shell page always matches the dock selection.
 ///
-/// NOTE on the shell tests: the glass Dock (liquid_glass_widgets)
-/// renders the selected tab's glyph twice — once in the unselected row
-/// and once in the selected overlay — so `find.byIcon` matches two
-/// widgets for the selected tab and its neighbours. The taps below use
-/// `.first`, which is the row's glyph at the correct cell.
+/// NOTE on the shell tests: the own Dock draws each glyph once in
+/// its row at rest. The lens content (a second copy of the selected
+/// glyph) exists only while lift > 0, and by the time each shell tap
+/// lands the previous lift has dropped (settle + 250 ms lift-out are
+/// done within the 12 x 100 ms pumps), so `find.byIcon` matches one
+/// widget and no `.first` is needed. If a future change keeps the
+/// lens lifted across taps, these taps will fail with "found
+/// multiple" — that is the signal, not a flake to paper over.
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -180,7 +183,7 @@ void main() {
       final t = tester.widget<Transform>(
         find
             .ancestor(
-              of: find.byIcon(Icons.event_note_outlined).first,
+              of: find.byIcon(Icons.event_note_outlined),
               matching: find.byType(Transform),
             )
             .first,
@@ -204,14 +207,14 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.text('新年'), findsWidgets);
     // Tap the schedule dock item by its icon.
-    await tester.tap(find.byIcon(Icons.event_note_outlined).first);
+    await tester.tap(find.byIcon(Icons.event_note_outlined));
     for (var i = 0; i < 12; i++) {
       await tester.pump(const Duration(milliseconds: 100));
     }
     expect(find.text('这一天没有日程'), findsOneWidget);
     expect(find.text('新年'), findsNothing);
     // And back to days via the dock.
-    await tester.tap(find.byIcon(Icons.calendar_month_outlined).first);
+    await tester.tap(find.byIcon(Icons.calendar_month_outlined));
     for (var i = 0; i < 12; i++) {
       await tester.pump(const Duration(milliseconds: 100));
     }
@@ -227,7 +230,7 @@ void _statePreservationTests() {
     SharedPreferences.setMockInitialValues({});
     await tester.pumpWidget(const XushiLabApp());
     await tester.pump(const Duration(milliseconds: 300));
-    await tester.tap(find.byIcon(Icons.timer_outlined).first);
+    await tester.tap(find.byIcon(Icons.timer_outlined));
     for (var i = 0; i < 10; i++) {
       await tester.pump(const Duration(milliseconds: 60));
     }
@@ -240,11 +243,11 @@ void _statePreservationTests() {
     final offsetBefore =
         tester.state<ScrollableState>(scrollable.first).position.pixels;
     expect(offsetBefore, greaterThan(0));
-    await tester.tap(find.byIcon(Icons.event_note_outlined).first);
+    await tester.tap(find.byIcon(Icons.event_note_outlined));
     for (var i = 0; i < 10; i++) {
       await tester.pump(const Duration(milliseconds: 60));
     }
-    await tester.tap(find.byIcon(Icons.timer_outlined).first);
+    await tester.tap(find.byIcon(Icons.timer_outlined));
     for (var i = 0; i < 10; i++) {
       await tester.pump(const Duration(milliseconds: 60));
     }

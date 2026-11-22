@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:dynamic_color/dynamic_color.dart';
 import 'package:flutter/material.dart';
-import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
 import 'data/services.dart';
 import 'pages/page_widgets.dart' show XushiGlassLevelScope;
@@ -10,25 +9,17 @@ import 'shell.dart';
 import 'theme/scheme_factory.dart';
 import 'theme/theme_store.dart';
 import 'ui/brand_mark.dart';
-import 'ui/navigation_dock.dart' show xushiDockGlassTheme;
+import 'ui/liquid_glass.dart' show XushiDockGlassHost;
 
-Future<void> main() async {
-  WidgetsFlutterBinding.ensureInitialized();
-  // Pre-warm the liquid_glass_widgets shaders before the first frame so
-  // the Dock never flashes its fallback on startup. The app's own glass
-  // level is the explicit switch: respectSystemAccessibility is false
-  // on purpose — on 2026-11-12 the user's phone had accessibility
-  // flags on and the old adapter's default silently vetoed Ultra;
-  // `none` remains the real off-switch.
-  await LiquidGlassWidgets.initialize();
-  runApp(
-    LiquidGlassWidgets.wrap(
-      theme: xushiDockGlassTheme(),
-      brightnessResolver: Theme.maybeBrightnessOf,
-      respectSystemAccessibility: false,
-      child: const XushiLabApp(),
-    ),
-  );
+void main() {
+  // Synchronous again: no library pre-warm is needed. The app's own
+  // glass level is the explicit switch — the 2026-11-12 lesson is
+  // inherited by the own adapter (glass_adapter.dart forces
+  // reduceTransparency: false) and by the own host below: no system
+  // accessibility signal may silently veto the user's explicit glass
+  // choice; `none` remains the real off-switch.
+  // The own Dock-glass host wraps the app exactly once, at the root.
+  runApp(const XushiDockGlassHost(child: XushiLabApp()));
 }
 
 /// Sequetra （序时） — a Flutter application for important days, focus

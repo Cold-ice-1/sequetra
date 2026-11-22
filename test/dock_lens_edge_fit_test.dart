@@ -10,11 +10,13 @@ const _items = [
   DockItem(Icons.looks_4, 'Four'),
 ];
 
-/// The indicator's own geometry is owned by liquid_glass_widgets now,
-/// so the old lens-rect assertions are gone with the old lens. What
-/// this file keeps is the behavioural contract they protected: a flick
-/// across the bar ends on the final tab, and the bar never throws —
-/// at both widths/DPRs, both styles, and both flick directions.
+/// The lens geometry is owned by the own Dock again, so the lens-rect
+/// assertions are restored: during a flick the lens rect follows the
+/// finger, stays inside the Dock rect, and the bar itself never
+/// moves. What this file also keeps is the behavioural contract the
+/// old assertions protected: a flick across the bar ends on the final
+/// tab, and the bar never throws — at both widths/DPRs, both styles,
+/// and both flick directions.
 void main() {
   for (final (width, dpr) in [(400.0, 1.0), (240.0, 3.0)]) {
     for (final floating in [false, true]) {
@@ -59,6 +61,22 @@ void main() {
                   dock.center.dy),
               timeStamp: const Duration(milliseconds: 8));
           await tester.pump();
+          // Lens rect, sampled mid-flick while lift > 0: inside the
+          // Dock, roughly one cell wide (jelly + lift growth widen it
+          // a little), centred under the finger.
+          final lens = tester.getRect(find.byKey(const ValueKey('dock-lens')));
+          expect(lens.left, greaterThanOrEqualTo(dock.left - 1));
+          expect(lens.right, lessThanOrEqualTo(dock.right + 1));
+          expect(lens.top, greaterThanOrEqualTo(dock.top - 1));
+          expect(lens.bottom, lessThanOrEqualTo(dock.bottom + 1));
+          expect(lens.width, greaterThan(width / 4 - 20));
+          expect(lens.width, lessThan(width / 4 + 40));
+          expect(
+              (lens.center.dx -
+                      (dock.left + (right ? width * 7 / 8 : width / 8)))
+                  .abs(),
+              lessThan(3),
+              reason: 'the lens centre follows the finger mid-flick');
           await gesture.up(timeStamp: const Duration(milliseconds: 9));
           await tester.pumpAndSettle();
           expect(selected.value, right ? 3 : 0);

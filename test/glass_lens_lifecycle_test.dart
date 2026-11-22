@@ -1,7 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:liquid_glass_widgets/liquid_glass_widgets.dart'
-    show GlassTabBar;
 import 'package:xushi/theme/theme_settings.dart';
 import 'package:xushi/ui/glass_adapter.dart';
 import 'package:xushi/ui/liquid_glass.dart';
@@ -88,19 +86,32 @@ void main() {
         ),
       ),
     ));
-    // The Dock's glass is now one liquid_glass_widgets GlassTabBar,
-    // not the retired package surfaces: the bar mounts when the level
-    // leaves none and unmounts when it returns, while the highlight
-    // lens stays mounted only at level none.
-    expect(find.byType(GlassTabBar), findsNothing);
+    // The Dock's glass is now the own pill + chassis, not the
+    // retired package surfaces: the pill mounts when the level leaves
+    // none and unmounts when it returns, while the highlight lens
+    // stays mounted only at level none. The raised lens is built
+    // only while lift > 0, so a press is needed to see it.
+    expect(find.byType(DockGlassPill), findsNothing);
+    expect(find.byType(DockChassis), findsNothing);
     expect(find.byType(XushiLensHighlight), findsOneWidget);
     level.value = XushiGlassLevel.ultra;
     await tester.pump();
-    expect(find.byType(GlassTabBar), findsOneWidget);
+    expect(find.byType(DockGlassPill), findsOneWidget);
+    expect(find.byType(DockChassis), findsOneWidget);
     expect(find.byType(XushiLensHighlight), findsNothing);
+    expect(find.byKey(const ValueKey('dock-lens')), findsNothing,
+        reason: 'lift = 0 at rest: no raised lens is built');
+    final dock = tester.getRect(find.byType(NavigationDock));
+    final gesture =
+        await tester.startGesture(Offset(dock.left + 150, dock.center.dy));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.byKey(const ValueKey('dock-lens')), findsOneWidget);
+    await gesture.cancel();
+    await tester.pumpAndSettle();
     level.value = XushiGlassLevel.none;
     await tester.pump();
-    expect(find.byType(GlassTabBar), findsNothing);
+    expect(find.byType(DockGlassPill), findsNothing);
+    expect(find.byType(DockChassis), findsNothing);
     expect(find.byType(XushiLensHighlight), findsOneWidget);
     expect(tester.takeException(), isNull);
   });

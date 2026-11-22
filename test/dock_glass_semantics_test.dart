@@ -107,17 +107,12 @@ void main() {
           }
           await gesture.cancel();
           await tester.pumpAndSettle();
-          if (level == XushiGlassLevel.none) {
-            // Plain bar: cancel never commits.
-            expect(calls, [2]);
-          } else {
-            // Library bar: a cancelled drag settles on the nearest tab
-            // (the drag ended over cell 1), so the cancel commits 1.
-            // This is the library's documented drag-cancel behaviour,
-            // not the plain bar's never-commit rule.
-            expect(calls, [2, 1]);
-            expect(selected.value, 1);
-          }
+          // Custom Dock, all levels: a cancelled drag never commits.
+          // The 0.3.6 library behaviour (settle on the nearest tab and
+          // commit it, calls [2, 1]) left with the library; the plain
+          // bar's contract is the Dock's contract now.
+          expect(calls, [2]);
+          expect(selected.value, 2);
           expect(tester.takeException(), isNull);
         } finally {
           handle.dispose();

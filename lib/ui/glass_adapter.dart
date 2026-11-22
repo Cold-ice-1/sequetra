@@ -23,13 +23,16 @@ import '../theme/theme_settings.dart';
 ///   On a non-Impeller backend the package itself degrades to blur + tint
 ///   and the fallback is reported, not hidden.
 ///
-/// The Dock no longer uses this adapter: since 2026-11-22 it is a
-/// liquid_glass_widgets [GlassTabBar] (see navigation_dock.dart) with
-/// the FlClash-style flat HCT chassis. This adapter now serves only
-/// the lab page and the hero cards ([GlassCard] in page_widgets.dart),
-/// which keep their flutter_liquid_glasses surfaces as a fallback.
-/// The lab page keeps a draggable refractive lens to prove the optics
-/// work.
+/// The Dock uses this adapter only for its stage-1 transition pill
+/// ([DockGlassPill] in navigation_dock.dart, an [XushiGlassSurface]
+/// with the pill optics from [dockPillOptics]) and for the Dock style
+/// mapping below ([DockGlassMapping]). The Dock's lens, chassis,
+/// jelly, springs and touch glow are all owned by navigation_dock.dart
+/// and the own shader in lib/ui/liquid_glass.dart. This adapter still
+/// serves the lab page and the hero cards ([GlassCard] in
+/// page_widgets.dart), which keep their flutter_liquid_glasses
+/// surfaces. The lab page keeps a draggable refractive lens to prove
+/// the optics work.
 ///
 /// The package loads its fragment program silently: if it fails, the
 /// surfaces degrade to blur with only a debugPrint. [PackageGlassDiagnostics]
@@ -323,6 +326,14 @@ class XushiGlassSurface extends StatelessWidget {
         cornerRadius: cornerRadius,
         surface: cover,
         tint: tint,
+      ).copyWith(
+        // Stronger rim (strengthened 2026-11-18, same as the
+        // recipe branch below): on a flat light backdrop blur cannot
+        // show and a faint rim vanishes, so the edge highlight is
+        // what makes the glass read as glass. Applies to every
+        // package surface, Dock pill and lab lens alike.
+        highlightStroke: GlassTokens.dockHighlightStroke,
+        highlightAlpha: GlassTokens.dockHighlightAlpha,
       );
       blur = blurSigma ?? optics!.blurSigma;
     } else {
@@ -395,12 +406,12 @@ class XushiGlassSurface extends StatelessWidget {
   }
 }
 
-/// The plain (level none) Dock bar's moving lens: a tint + rim
-/// highlight pill with no backdrop filter, so level none mounts no
-/// filter at all. At standard/ultra the Dock is a liquid_glass_widgets
-/// GlassTabBar (see navigation_dock.dart) — this highlight is not used
-/// there. Its geometry, press scale and spring stretch are driven by
-/// the plain bar exactly as before.
+/// The level-none Dock bar's moving lens: a tint + rim highlight
+/// pill with no backdrop filter, so level none mounts no filter at
+/// all. At standard/ultra the Dock shows its own raised glass lens
+/// (see navigation_dock.dart) — this highlight is not used there.
+/// Its geometry, press scale and spring stretch are driven by the
+/// Dock exactly as before.
 class XushiLensHighlight extends StatelessWidget {
   const XushiLensHighlight({
     super.key,
@@ -445,3 +456,64 @@ class XushiLensHighlight extends StatelessWidget {
   }
 }
 
+
+/// Dock style mapping for the custom Dock (stage 1 → stage 2).
+///
+/// Stage 1 maps the FlClash pill/lens numbers onto the transition
+/// package optics; stage 2 maps the same numbers onto the own
+/// shader's uniform table ([DockGlassUniformTable], one table per
+/// brightness — the shader never branches on brightness, spec §D
+/// rule 12). The 0.3.6 Dock-path diagnostics were removed in
+/// 0.3.6 and are NOT restored here.
+abstract final class DockGlassMapping {
+  /// Pill optics for the transition pill: standard is whole-frost
+  /// (refraction zeroed, blur = hazeBlur 15.6, no dispersion);
+  /// ultra is the package navigation recipe strengthened with the
+  /// token band/amount. The pill itself has zero dispersion in both
+  /// levels — the rainbow lives only on the lens edge. Saturation
+  /// follows the brightness (2.1 light / 1.925 dark, spec §A.1).
+  /// Wired into [DockGlassPill] (fix record B) — this is the recipe
+  /// the pill actually renders, not a dead table.
+  static XushiGlassOptics dockPillOptics(
+    XushiGlassLevel level, {
+    Brightness brightness = Brightness.light,
+  }) {
+    final saturation = brightness == Brightness.dark
+        ? GlassTokens.dockPillSaturationDark
+        : GlassTokens.dockPillSaturationLight;
+    if (level == XushiGlassLevel.standard) {
+      return XushiGlassOptics(
+        refractionHeight: 0,
+        refractionAmount: 0,
+        depthEffect: 0,
+        chromatic: 0,
+        saturation: saturation,
+        blurSigma: GlassTokens.dockHazeBlur,
+      );
+    }
+    return XushiGlassOptics(
+      refractionHeight: GlassTokens.dockRefractionHeight,
+      refractionAmount: GlassTokens.dockRefractionAmount,
+      depthEffect: 1,
+      chromatic: 0,
+      saturation: saturation,
+      blurSigma: GlassTokens.ultraBlurSigma,
+    );
+  }
+
+  /// Uniform table for the own shader, selected by brightness.
+  static DockGlassUniformTable uniformTable(
+      Brightness brightness, ColorScheme scheme) {
+    return DockGlassUniformTable.forBrightness(brightness, scheme);
+  }
+
+  /// `scale(t)` (spec §A.10): glass appears by bending, not by
+  /// fading in. Tint alpha, contrast, blur, haze, refraction, rim,
+  /// dispersion, rimBlur and hairline scale with t; saturation and
+  /// brightness ease from 1 (1 + (v − 1) * t); bevel, rimWidth,
+  /// rimTail, rimFocus, rimAdded, endShade and hazeBlur do NOT scale.
+  static double scaleParam(double value, double t) => value * t;
+
+  static double scaleFromOne(double value, double t) =>
+      1 + (value - 1) * t;
+}

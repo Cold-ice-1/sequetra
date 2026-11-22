@@ -1,13 +1,17 @@
+import 'dart:math' as math;
+import 'dart:ui' as ui;
+
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/physics.dart';
 import 'package:flutter/services.dart';
-import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
 import '../motion/motion.dart';
 import '../theme/design_tokens.dart';
 import '../theme/theme_settings.dart';
 import 'glass_adapter.dart';
+import 'glass_rim_painter.dart';
+import 'liquid_glass.dart';
 
 class DockItem {
   const DockItem(this.icon, this.label);
@@ -48,19 +52,16 @@ class DockGeometry {
 
 enum _DockPhase { idle, pressed, dragging, cancelled, settling }
 
-// Raw events drive the plain bar's lens; arena decisions only keep
+// Raw events drive the dock's lens; arena decisions only keep
 // horizontal dragging separate from ancestor scrolling. Resolve each
 // pointer independently so an ignored second finger cannot make an
 // ancestor claim the owner's gesture.
 //
-// This recognizer is deliberately KEPT after the liquid_glass_widgets
-// migration: the library replaces the glass bar's drag physics, but the
-// plain (level none) bar still owns its own pointer handling, and only
-// this recognizer consumes an ignored second contact — without it, a
-// second finger dragging vertically on a dock that sits inside a
-// scrollable (theme-center preview) would scroll the page under it
-// (see dock_scroll_intent_test.dart, 'an ignored contact cannot
-// scroll or inherit a released owner').
+// This recognizer is deliberately KEPT: only it consumes an ignored
+// second contact — without it, a second finger dragging vertically on
+// a dock that sits inside a scrollable (theme-center preview) would
+// scroll the page under it (see dock_scroll_intent_test.dart,
+// 'an ignored contact cannot scroll or inherit a released owner').
 class _DockDragRecognizer extends OneSequenceGestureRecognizer {
   bool Function(int)? isOwner;
   _DockPhase Function()? phase;
@@ -109,90 +110,440 @@ class _DockDragRecognizer extends OneSequenceGestureRecognizer {
   }
 }
 
-/// The Dock's glass theme for liquid_glass_widgets: ios27 presets with
-/// FlClash-tuned overrides (see
-/// sequetra-redesign/flclash-research/code-study.md §6.2):
+/// Jelly stretch (spec §A.9), pure Dart so the formula is unit-testable
+/// without a widget tree.
 ///
-/// * Light saturation stays at the preset 2.1 (FlClash pill, light).
-/// * Dark saturation is raised 1.4 -> [GlassTokens.dockDarkSaturation]
-///   (FlClash pill, dark).
-/// * Shadows follow FlClash: light 0.08/24/(0,8) + 0.04/3/(0,1);
-///   dark x3. The ios27 presets ship a faint 0.04/10/(0,7) (light)
-///   and no shadow at all (dark).
-/// * The bar itself keeps the preset's zero dispersion: the pill has
-///   no chromatic aberration in FlClash — the rainbow lives only on
-///   the lens edge. Dispersion is set on the indicator lens only
-///   ([GlassTokens.dockIndicatorChromaticAberration], library scale;
-///   the FlClash-equivalent scale is unknown, tune on a real device).
-GlassThemeData xushiDockGlassTheme() {
-  return GlassThemeData(
-    light: GlassThemeVariant.light.copyWith(
-      settings: GlassThemeSettings.ios27Light.copyWith(
-        shadow: const [
-          BoxShadow(
-            color: Color(0x14000000),
-            blurRadius: 24,
-            offset: Offset(0, 8),
-          ),
-          BoxShadow(
-            color: Color(0x0A000000),
-            blurRadius: 3,
-            offset: Offset(0, 1),
-          ),
-        ],
+/// target = 0.2 * saturate(|velocity| / 3) − 0.15 * saturate(braking / 25),
+/// braking = max(0, −acceleration · sign(velocity)),
+/// saturate(x) = 1 − 2 / (e^(2x) + 1).
+/// Fast moves stretch up to +20%, hard braking compresses to −15%.
+/// The lens rect deforms: width × (1 + stretch), height ×
+/// (1 − stretch * 1.4) — the lens gets wider and flatter, it is not a
+/// painted stretch.
+abstract final class DockJelly {
+  static const double maxStretch = GlassTokens.dockJellyMaxStretch;
+  static const double maxCompression = GlassTokens.dockJellyMaxCompression;
+  static const double aspect = GlassTokens.dockJellyAspect;
+  static const double settleTolerance =
+      GlassTokens.dockJellySettleTolerance;
+
+  static double saturate(double x) => 1 - 2 / (math.exp(2 * x) + 1);
+
+  static double stretchTarget({
+    required double velocityCellsPerSec,
+    required double accelerationCellsPerSec2,
+  }) {
+    final velocity = velocityCellsPerSec;
+    final braking = math.max(
+        0.0, -accelerationCellsPerSec2 * velocity.sign);
+    final target = 0.2 * saturate(velocity.abs() / 3) -
+        0.15 * saturate(braking / 25);
+    return target.clamp(maxCompression, maxStretch);
+  }
+
+  /// Applies the jelly deformation (plus the lift growth) to [base],
+  /// keeping the rect centered on the base center.
+  static Rect lensRect(Rect base, double stretch, double lift) {
+    final width = math.max(
+        base.width * (1 + stretch) + 2 * GlassTokens.dockLensGrowth * lift,
+        GlassTokens.dockLensMinWidth * lift +
+            base.width * (1 + stretch) * (1 - lift));
+    final height =
+        base.height * (1 - stretch * aspect) + 2 * GlassTokens.dockLensGrowth * lift * 0.5;
+    final center = base.center;
+    return Rect.fromCenter(
+      center: center,
+      width: math.max(width, 1),
+      height: math.max(height, 1),
+    );
+  }
+}
+
+/// Lift discipline (spec §A.10): the lens only drops once it is fully
+/// raised AND has arrived — lift ≥ 0.975 and distance to target ≤ 0.04.
+/// A single tap therefore always shows one complete lift, never a
+/// half-raised flicker.
+abstract final class DockLiftDiscipline {
+  static const double minLift = GlassTokens.dockLiftMinForDrop;
+  static const double maxDistance = GlassTokens.dockLiftMaxDistanceForDrop;
+
+  static bool shouldDrop({
+    required double lift,
+    required double distanceToTarget,
+  }) {
+    return lift >= minLift && distanceToTarget <= maxDistance;
+  }
+}
+
+/// Rubber-band overshoot past the end cells (spec §E.2):
+/// limit * (1 − 1 / (|x| · 0.55 / limit + 1)) * sign.
+double dockRubberBand(double overshoot, double limit) {
+  if (overshoot == 0 || limit <= 0) return 0;
+  return limit *
+      (1 - 1 / (overshoot.abs() * 0.55 / limit + 1)) *
+      overshoot.sign;
+}
+
+/// Hand-written ticker spring (spec §A.8). The position settle still
+/// uses the proven [MotionSprings.dockSettle]/[MotionSprings.dockTravel]
+/// simulations; this spring drives the jelly stretch, whose velocity
+/// and acceleration the jelly formula needs. `AnimationController.
+/// animateWith` restarts its ticker on every redirect and pins the
+/// value while the finger keeps moving, so the jelly spring is stepped
+/// through this description instead.
+class _DockSpring {
+  const _DockSpring({required this.stiffness, required this.ratio});
+
+  final double stiffness;
+  final double ratio;
+
+  SpringSimulation toSimulation(double from, double to, double velocity) {
+    return SpringSimulation(
+      SpringDescription(
+        mass: 1,
+        stiffness: stiffness,
+        damping: 2 * math.sqrt(stiffness) * ratio,
       ),
-      indicatorSettings: const GlassThemeSettings(
-        chromaticAberration: GlassTokens.dockIndicatorChromaticAberration,
-      ),
-    ),
-    dark: GlassThemeVariant.dark.copyWith(
-      settings: GlassThemeSettings.ios27Dark.copyWith(
-        saturation: GlassTokens.dockDarkSaturation,
-        shadow: const [
-          BoxShadow(
-            color: Color(0x3D000000),
-            blurRadius: 24,
-            offset: Offset(0, 8),
-          ),
-          BoxShadow(
-            color: Color(0x1F000000),
-            blurRadius: 3,
-            offset: Offset(0, 1),
-          ),
-        ],
-      ),
-      indicatorSettings: const GlassThemeSettings(
-        chromaticAberration: GlassTokens.dockIndicatorChromaticAberration,
-      ),
-    ),
+      from,
+      to,
+      velocity,
+    );
+  }
+
+  static const jelly = _DockSpring(
+    stiffness: GlassTokens.dockJellyStiffness,
+    ratio: GlassTokens.dockJellyRatio,
   );
 }
 
-/// Sequetra's navigation dock, rebuilt on liquid_glass_widgets (MIT).
+/// Flat HCT chassis under the selected tab (spec §A.4): a single flat
+/// colour, never a gradient. Colour comes from the scheme's secondary
+/// hue/chroma at tone 90 (light) / 4 (dark), alpha 0.85; it fades out
+/// as the lens lifts: alpha × (1 − lift).
+class DockChassis extends StatelessWidget {
+  const DockChassis({
+    super.key,
+    required this.color,
+    required this.borderRadius,
+    required this.lift,
+  });
+
+  /// Base chassis colour at lift 0 (alpha 0.85).
+  final Color color;
+  final BorderRadius borderRadius;
+
+  /// Current lens lift, 0..1.
+  final double lift;
+
+  /// The colour actually painted: alpha x (1 - lift).
+  Color get effectiveColor => color.withValues(
+      alpha: (color.a * (1 - lift.clamp(0.0, 1.0))).clamp(0.0, 1.0));
+
+  @override
+  Widget build(BuildContext context) {
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: effectiveColor,
+        borderRadius: borderRadius,
+      ),
+    );
+  }
+}
+
+/// The Dock's own glass pill (stage 1): the `flutter_liquid_glasses`
+/// surface as a transition pill — frosted at standard (refraction
+/// zeroed), refractive at ultra — until the own shader (stage 2) takes
+/// over and this becomes the fallback. The pill itself has zero
+/// dispersion: the rainbow lives only on the lens edge.
+class DockGlassPill extends StatelessWidget {
+  const DockGlassPill({
+    super.key,
+    required this.glassLevel,
+    required this.cornerRadius,
+    required this.tint,
+    required this.child,
+  });
+
+  final XushiGlassLevel glassLevel;
+  final double cornerRadius;
+  final Color tint;
+  final Widget child;
+
+  /// True at standard: the pill is whole-frost (blur = hazeBlur),
+  /// no bending, no dispersion.
+  bool get isStandardFrost => glassLevel == XushiGlassLevel.standard;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return XushiGlassSurface(
+      level: glassLevel,
+      cornerRadius: cornerRadius,
+      tint: tint,
+      // The pill renders the Dock pill recipe (zero dispersion,
+      // per-brightness saturation, standard whole-frost) — see
+      // DockGlassMapping.dockPillOptics (fix record B). Without this
+      // the surface falls back to the package navigation recipe and
+      // the claimed pill values never take effect.
+      optics: DockGlassMapping.dockPillOptics(
+        glassLevel,
+        brightness: scheme.brightness,
+      ),
+      child: child,
+    );
+  }
+}
+
+/// The raised transparent lens (spec §A.2): negative refraction −4.3,
+/// bevel 5.5, dispersion 6.5, rim, endShade, 0.67dp side line. Built
+/// only while lift > 0. The own shader renders it when available;
+/// otherwise [XushiDockGlassFilter] falls back to frost-only (blur +
+/// tint + haze approximation) and says so — never fake refraction.
+class DockGlassLens extends StatelessWidget {
+  const DockGlassLens({
+    super.key,
+    required this.level,
+    required this.borderRadius,
+    required this.lift,
+    required this.highlightX,
+    required this.highlightStrength,
+  });
+
+  final XushiGlassLevel level;
+  final BorderRadius borderRadius;
+  final double lift;
+  final double highlightX;
+  final double highlightStrength;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final table =
+        DockGlassUniformTable.forBrightness(scheme.brightness, scheme);
+    // Lens shadow (spec §A.5): alpha 0.055 * lift, dark x3, blur 5,
+    // offset (0, 8). The shadow sits outside the clip, so the
+    // DecoratedBox wraps the ClipRRect (fix record G).
+    return Container(
+      decoration: BoxDecoration(
+        borderRadius: borderRadius,
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(
+              alpha: GlassTokens.dockLensShadowAlpha(
+                  lift, scheme.brightness),
+            ),
+            blurRadius: 5,
+            offset: const Offset(0, 8),
+          ),
+        ],
+      ),
+      child: ClipRRect(
+      borderRadius: borderRadius,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          XushiDockGlassFilter(
+            level: level,
+            table: table,
+            lift: lift,
+            glowX: highlightX,
+            glowStrength: highlightStrength,
+            child: const SizedBox.expand(),
+          ),
+          Positioned.fill(
+            child: CustomPaint(
+              painter: XushiGlassRimPainter(
+                brightness: scheme.brightness,
+                shineStrength: table.shineStrength,
+              ),
+            ),
+          ),
+        ],
+      ),
+      ),
+    );
+  }
+}
+
+/// Second pass of the selected glyph, drawn inside the lens and bent
+/// (spec §A.3): magnified 1 + 0.16 * lift, tinted with
+/// `ColorFilter.srcIn`, clipped to the lens rect. Ultra bends it
+/// through the lens-content shader (stage 3, ImageFiltered proof);
+/// standard only clips, never bends. Semantics are excluded: the row
+/// below already owns the item's node.
+class DockLensContent extends StatelessWidget {
+  const DockLensContent({
+    super.key,
+    required this.item,
+    required this.lift,
+    required this.bend,
+    required this.scheme,
+  });
+
+  final DockItem item;
+  final double lift;
+  final bool bend;
+  final ColorScheme scheme;
+
+  @override
+  Widget build(BuildContext context) {
+    final scale = 1 + GlassTokens.dockLensMagnify * lift;
+    final glyph = Column(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        Icon(item.icon, size: 21, color: Colors.white),
+        const SizedBox(height: 2),
+        Text(
+          item.label,
+          style: Theme.of(context)
+              .textTheme
+              .labelMedium
+              ?.copyWith(color: Colors.white, fontSize: 11),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
+      ],
+    );
+    final tinted = ColorFiltered(
+      colorFilter: ColorFilter.mode(
+          scheme.onPrimaryContainer, BlendMode.srcIn),
+      child: Transform.scale(scale: scale, child: glyph),
+    );
+    if (!bend) return tinted;
+    // Lens-content brightness (spec §A.3: 1 light / 1.33 dark) is
+    // fed to the bend shader so the copy brightens in dark mode
+    // (fix record F).
+    final lensContentBrightness =
+        DockGlassUniformTable.forBrightness(scheme.brightness, scheme)
+            .lensContentBrightness;
+    return XushiDockLensContentFilter(
+      lift: lift,
+      brightness: lensContentBrightness,
+      child: tinted,
+    );
+  }
+}
+
+/// Desktop hover wash (spec §A.11/§E.3): `onSurface` at alpha
+/// 0.08 × opacity, following the cursor. Touch-synthesized hover
+/// events are ignored by the caller.
+class _HoverHighlight extends StatelessWidget {
+  const _HoverHighlight({required this.opacity});
+
+  final double opacity;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return IgnorePointer(
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: scheme.onSurface.withValues(alpha: 0.08 * opacity),
+        ),
+      ),
+    );
+  }
+}
+
+/// Touch glow (spec §A.7): radial light centered on the finger,
+/// reach 28 × (1 + 3 × spread), peak 0.06, wash 0.7. The gradient
+/// radius is the reach; the peak is the centre alpha.
+class _TouchGlow extends StatelessWidget {
+  const _TouchGlow({
+    required this.center,
+    required this.strength,
+    required this.size,
+  });
+
+  final Offset center;
+  final double strength;
+  final Size size;
+
+  @override
+  Widget build(BuildContext context) {
+    if (strength <= 0.001) return const SizedBox.shrink();
+    final reach = GlassTokens.dockGlowReach *
+        (1 + 3 * GlassTokens.dockGlowSpread);
+    final peak = GlassTokens.dockGlowPeak * strength * strength;
+    return IgnorePointer(
+      child: CustomPaint(
+        painter: _DockGlowPainter(
+          center: center,
+          reach: reach,
+          peak: peak,
+          wash: GlassTokens.dockGlowWash,
+        ),
+        size: size,
+      ),
+    );
+  }
+}
+
+class _DockGlowPainter extends CustomPainter {
+  _DockGlowPainter({
+    required this.center,
+    required this.reach,
+    required this.peak,
+    required this.wash,
+  });
+
+  final Offset center;
+  final double reach;
+  final double peak;
+  final double wash;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..shader = ui.Gradient.radial(
+        center,
+        reach,
+        [
+          Colors.white.withValues(alpha: peak),
+          Colors.white.withValues(alpha: peak * 0.35),
+          Colors.white.withValues(alpha: 0),
+        ],
+        const [0.0, 0.35, 1.0],
+      );
+    canvas.drawRect(Offset.zero & size, paint);
+    // Whole-pane wash mixed in at 0.7 of the peak.
+    canvas.drawRect(
+      Offset.zero & size,
+      Paint()
+        ..color = Colors.white.withValues(alpha: peak * wash * 0.3),
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _DockGlowPainter oldDelegate) =>
+      oldDelegate.center != center ||
+      oldDelegate.peak != peak ||
+      oldDelegate.reach != reach;
+}
+
+/// Sequetra's navigation dock, rebuilt on our own glass.
 ///
-/// Two renderers behind one public API, so the shell and the theme
-/// center need no changes:
+/// One renderer behind the public API, so the shell and the theme
+/// center need no changes. The motion core is the old plain bar's,
+/// unchanged — one pointer at a time, explicit state machine, press
+/// feedback in the same frame the finger lands, direct-follow lens
+/// while dragging, release commits the cell under the release
+/// position, cancel never commits.
 ///
-/// * Level [XushiGlassLevel.none] — [_PlainDockBar]: a plain themed
-///   bar with the proven motion core (one owner pointer, explicit
-///   state machine, direct-follow lens, release commits the cell under
-///   the release position, cancel never commits). No backdrop filter
-///   is mounted at all; the lens is the tint + rim highlight
-///   ([XushiLensHighlight]).
-/// * Levels standard/ultra — [_GlassDockBar]: a
-///   [GlassTabBar.bottom] from liquid_glass_widgets with the
-///   FlClash-style flat HCT chassis ([GlassTokens.dockChassisColor])
-///   under the selected tab. The library owns the drag physics,
-///   jelly and springs there; selection sync, height and the
-///   floating/fixed styles are wired to the same inputs as before.
+/// Stack order, bottom to top (code-study §1.5):
+/// chassis → hover wash → raised glass lens (lift > 0 only) → glyph
+/// row → lens content (lifted + glass only). The bar itself is the
+/// own pill ([DockGlassPill], stage-1 transition) at standard/ultra,
+/// and the plain themed surface at none. The whole Dock sits in one
+/// [RepaintBoundary]: the bar rebuilds only while the lens or the
+/// press is moving.
 ///
-/// The old dock glass is gone: no flutter_liquid_glasses body or lens
-/// surface in this file, no outline/sheens pretending to be refraction.
-/// The glass adapter keeps serving the lab page and the hero cards
-/// (see glass_adapter.dart); the theme center's own shader proof card
-/// is untouched. Selection semantics differ by renderer on a cancelled
-/// drag — the plain bar never commits, the library settles on the
-/// nearest tab (see dock_glass_semantics_test.dart).
+/// The old dock glass is gone: no `flutter_liquid_glasses` body or
+/// lens surface in this file beyond the transition pill, no
+/// the 0.3.6 library bar, no outline/sheens pretending
+/// to be refraction. Cancel behaviour is the plain bar's everywhere:
+/// a cancelled drag never commits (the library's "settle on the
+/// nearest tab" is gone with the library).
 class NavigationDock extends StatelessWidget {
   const NavigationDock({
     super.key,
@@ -213,16 +564,7 @@ class NavigationDock extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (glassLevel == XushiGlassLevel.none) {
-      return _PlainDockBar(
-        items: items,
-        selectedIndex: selectedIndex,
-        onSelect: onSelect,
-        floating: floating,
-        height: height,
-      );
-    }
-    return _GlassDockBar(
+    return _CustomDockBar(
       items: items,
       selectedIndex: selectedIndex,
       onSelect: onSelect,
@@ -233,16 +575,12 @@ class NavigationDock extends StatelessWidget {
   }
 }
 
-/// The plain bar: no glass, no filter. Its motion core is the old
-/// dock's, unchanged — one pointer at a time, explicit state machine,
-/// press feedback in the same frame the finger lands, direct-follow
-/// lens while dragging, release commits the cell under the release
-/// position, cancel never commits.
-class _PlainDockBar extends StatefulWidget {
-  const _PlainDockBar({
+class _CustomDockBar extends StatefulWidget {
+  const _CustomDockBar({
     required this.items,
     required this.selectedIndex,
     required this.onSelect,
+    required this.glassLevel,
     required this.floating,
     required this.height,
   });
@@ -250,14 +588,15 @@ class _PlainDockBar extends StatefulWidget {
   final List<DockItem> items;
   final int selectedIndex;
   final ValueChanged<int> onSelect;
+  final XushiGlassLevel glassLevel;
   final bool floating;
   final double height;
 
   @override
-  State<_PlainDockBar> createState() => _PlainDockBarState();
+  State<_CustomDockBar> createState() => _CustomDockBarState();
 }
 
-class _PlainDockBarState extends State<_PlainDockBar>
+class _CustomDockBarState extends State<_CustomDockBar>
     with TickerProviderStateMixin {
   // A single fast pointer sample can imply hundreds of cells per second.
   // Bound spring input, not pointer tracking, to reduce extreme overshoot
@@ -273,6 +612,15 @@ class _PlainDockBarState extends State<_PlainDockBar>
     duration: MotionTokens.pressIn,
     reverseDuration: MotionTokens.pressOut,
   );
+  late final AnimationController _lift = AnimationController(
+    vsync: this,
+    duration:
+        const Duration(milliseconds: GlassTokens.dockLiftDurationMs),
+  );
+  late final AnimationController _jelly = AnimationController.unbounded(
+    vsync: this,
+    value: 0,
+  );
 
   _DockPhase _phase = _DockPhase.idle;
   int? _activePointer;
@@ -281,6 +629,21 @@ class _PlainDockBarState extends State<_PlainDockBar>
   double _lastDx = 0;
   Duration _lastStamp = Duration.zero;
   double _velocityCells = 0; // index-space velocity, cells per second
+  double _accelerationCells = 0;
+  double _previousVelocityCells = 0;
+
+  // Lift discipline state.
+  bool _pendingDrop = false;
+  double _dropTarget = 0;
+  bool _dropping = false;
+
+  // Touch glow + desktop hover.
+  Offset? _glowCenter;
+  double _glowStrength = 0;
+  Offset? _hoverPosition;
+  double _hoverOpacity = 0;
+
+  bool get _isGlass => widget.glassLevel != XushiGlassLevel.none;
 
   bool get _isPressed =>
       _activePointer != null && _phase != _DockPhase.cancelled;
@@ -290,10 +653,37 @@ class _PlainDockBarState extends State<_PlainDockBar>
     return delta.dy.abs() > kTouchSlop && delta.dy.abs() >= delta.dx.abs();
   }
 
+  @override
+  void initState() {
+    super.initState();
+    _dropTarget = widget.selectedIndex.toDouble();
+    _position.addListener(_checkDropLift);
+    _lift.addListener(_checkDropLift);
+  }
+
+  void _checkDropLift() {
+    if (!_pendingDrop || _dropping) return;
+    if (!DockLiftDiscipline.shouldDrop(
+      lift: _lift.value,
+      distanceToTarget: (_position.value - _dropTarget).abs(),
+    )) {
+      return;
+    }
+    _dropping = true;
+    _pendingDrop = false;
+    _lift.reverse().whenComplete(() {
+      _dropping = false;
+      if (mounted) setState(() {});
+    });
+    if (mounted) setState(() {});
+  }
+
   void _cancelSelection() {
     if (_activePointer == null || _phase == _DockPhase.cancelled) return;
     _press.reverse();
     _velocityCells = 0;
+    _accelerationCells = 0;
+    _glowStrength = 0;
     _settleTo(widget.selectedIndex.toDouble());
     // Keep the owner until Up/Cancel; a second finger cannot revive selection.
     _phase = _DockPhase.cancelled;
@@ -301,7 +691,7 @@ class _PlainDockBarState extends State<_PlainDockBar>
   }
 
   @override
-  void didUpdateWidget(_PlainDockBar oldWidget) {
+  void didUpdateWidget(_CustomDockBar oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (_activePointer == null &&
         widget.selectedIndex != oldWidget.selectedIndex) {
@@ -311,6 +701,13 @@ class _PlainDockBarState extends State<_PlainDockBar>
           _position.value,
           widget.selectedIndex.toDouble(),
           _position.velocity.clamp(-_maxSpringVelocity, _maxSpringVelocity)));
+      _dropTarget = widget.selectedIndex.toDouble();
+      _pendingDrop = true;
+    }
+    if (oldWidget.glassLevel == XushiGlassLevel.none &&
+        widget.glassLevel != XushiGlassLevel.none) {
+      _lift.value = 0;
+      _pendingDrop = false;
     }
   }
 
@@ -320,16 +717,33 @@ class _PlainDockBarState extends State<_PlainDockBar>
     _activePointer = null;
     _position.dispose();
     _press.dispose();
+    _lift.dispose();
+    _jelly.dispose();
     super.dispose();
   }
 
   void _settleTo(double target) {
     _phase = _DockPhase.settling;
+    _dropTarget = target;
+    _pendingDrop = true;
     _position.animateWith(SpringSimulation(
         MotionSprings.dockSettle,
         _position.value,
         target,
         _velocityCells.clamp(-_maxSpringVelocity, _maxSpringVelocity)));
+  }
+
+  void _driveJelly() {
+    final target = DockJelly.stretchTarget(
+      velocityCellsPerSec: _velocityCells,
+      accelerationCellsPerSec2: _accelerationCells,
+    );
+    if ((target - _jelly.value).abs() < DockJelly.settleTolerance) return;
+    _jelly.animateWith(_DockSpring.jelly.toSimulation(
+      _jelly.value,
+      target,
+      _velocityCells * 0.1,
+    ));
   }
 
   void _onDown(PointerDownEvent e, DockGeometry g) {
@@ -341,8 +755,16 @@ class _PlainDockBarState extends State<_PlainDockBar>
     _lastDx = e.localPosition.dx;
     _lastStamp = e.timeStamp;
     _velocityCells = 0;
+    _accelerationCells = 0;
+    _previousVelocityCells = 0;
     _hitIndex = g.indexForDx(e.localPosition.dx);
     _press.forward();
+    // Pressed: the lens rises (250 ms) and the touch glow ignites at
+    // the finger. The drop is deferred to _checkDropLift.
+    _pendingDrop = false;
+    _lift.forward();
+    _glowCenter = e.localPosition;
+    _glowStrength = 1;
     setState(() {});
   }
 
@@ -356,20 +778,35 @@ class _PlainDockBarState extends State<_PlainDockBar>
     final dt = (e.timeStamp - _lastStamp).inMicroseconds / 1e6;
     if (dt > 0) {
       final v = (dx - _lastDx) / dt / g.cellWidth;
+      _accelerationCells =
+          _accelerationCells * 0.6 + ((v - _previousVelocityCells) / dt) * 0.4;
+      _previousVelocityCells = _velocityCells;
       _velocityCells = _velocityCells * 0.6 + v * 0.4;
+      _driveJelly();
     }
     _lastDx = dx;
     _lastStamp = e.timeStamp;
+    _glowCenter = e.localPosition;
     if (_phase == _DockPhase.pressed &&
         (e.position.dx - _downPosition.dx).abs() > kTouchSlop) {
       _phase = _DockPhase.dragging;
     }
     if (_phase == _DockPhase.dragging) {
       // Direct follow: the lens center is the finger. No simulation here.
-      _position.value = g.fractionalForDx(dx);
+      // Past the end cells the position rubber-bands instead of clamping
+      // hard; the hit index itself stays clamped to the end cell.
+      var fractional = g.fractionalForDx(dx);
+      if (dx < 0) {
+        fractional = -dockRubberBand(-dx, g.cellWidth * 0.35) / g.cellWidth;
+      } else if (dx > g.width) {
+        fractional = (widget.items.length - 1) +
+            dockRubberBand(dx - g.width, g.cellWidth * 0.35) / g.cellWidth;
+      }
+      _position.value = fractional;
       final hit = g.indexForDx(dx);
       if (hit != _hitIndex) {
         _hitIndex = hit;
+        HapticFeedback.selectionClick();
         setState(() {});
       }
     }
@@ -386,8 +823,13 @@ class _PlainDockBarState extends State<_PlainDockBar>
     }
     _activePointer = null;
     _press.reverse();
+    _glowStrength = 0;
     // Up may have a newer position than the last move; the dock may also
     // have resized. Resolve the final hit and lens using the current geometry.
+    // Commit is the cell under the release position — the fling velocity
+    // only seeds the settle spring, it never moves the commit cell
+    // (release-hit contract, INVENTORY §5.2 item 8, wins over the
+    // spec §E.2 fling projection).
     if (_phase == _DockPhase.dragging) {
       _position.value = g.fractionalForDx(e.localPosition.dx);
     }
@@ -405,6 +847,8 @@ class _PlainDockBarState extends State<_PlainDockBar>
     _activePointer = null;
     _press.reverse();
     _velocityCells = 0;
+    _accelerationCells = 0;
+    _glowStrength = 0;
     _settleTo(widget.selectedIndex.toDouble());
     setState(() {});
   }
@@ -413,6 +857,8 @@ class _PlainDockBarState extends State<_PlainDockBar>
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final radius = BorderRadius.circular(widget.floating ? 32 : 0);
+    final table =
+        DockGlassUniformTable.forBrightness(scheme.brightness, scheme);
     return LayoutBuilder(builder: (context, constraints) {
       final g =
           DockGeometry(width: constraints.maxWidth, count: widget.items.length);
@@ -430,115 +876,185 @@ class _PlainDockBarState extends State<_PlainDockBar>
               },
             ),
           },
-          child: Listener(
-            // Opaque: the whole dock rectangle must hit-test. With the
-            // default deferToChild behavior, taps landing between glyphs
-            // (most of each cell's area) were swallowed entirely — a real
-            // cause of "I tapped it and nothing happened".
-            behavior: HitTestBehavior.opaque,
-            onPointerDown: (e) => _onDown(e, g),
-            onPointerMove: (e) => _onMove(e, g),
-            onPointerUp: (e) => _onUp(e, g),
-            onPointerCancel: _onCancel,
-            child: AnimatedBuilder(
-              animation: Listenable.merge([_position, _press]),
-              builder: (context, _) {
-                final pos = _position.value;
-                final press = Curves.easeOut.transform(_press.value);
-                final stretch =
-                    (_position.velocity * 0.02).clamp(-0.10, 0.18).toDouble();
-                final baseLensRect = g.lensRectFor(pos, widget.height);
-                // The floating surface has rounded corners; a small inset
-                // keeps the scaled lens inside that contour as it settles.
-                final edgeInset = widget.floating ? 5.0 : 0.0;
-                // Preserve the exact cell center while pressed: reduce the
-                // horizontal stretch near an edge before shifting the lens.
-                final targetCenter = baseLensRect.center.dx
-                    .clamp(g.cellWidth / 2, g.width - g.cellWidth / 2);
-                final availableHalf = targetCenter < g.width / 2
-                    ? targetCenter
-                    : g.width - targetCenter;
-                final scaleX = ((1 + stretch) * (1 + 0.05 * press)).clamp(
-                    0.0, 2 * (availableHalf - edgeInset) / baseLensRect.width);
-                final scaleY = ((1 - stretch * 0.35) * (1 + 0.08 * press))
-                    .clamp(0.0, widget.height / baseLensRect.height);
-                // The spring can overshoot the end cell while the pressed
-                // lens is stretched. Keep the entire transformed lens in
-                // the dock without changing pointer or spring state.
-                final halfWidth = baseLensRect.width * scaleX / 2;
-                final centerX = baseLensRect.center.dx
-                    .clamp(
-                        halfWidth + edgeInset, g.width - halfWidth - edgeInset)
-                    .toDouble();
-                final lensRect = baseLensRect
-                    .shift(Offset(centerX - baseLensRect.center.dx, 0));
-                return Stack(
-                  children: [
-                    Positioned.fromRect(
-                      rect: lensRect,
-                      child: RepaintBoundary(
-                        child: Transform.scale(
-                          key: const ValueKey('dock-lens'),
-                          scaleX: scaleX,
-                          scaleY: scaleY,
-                          // Plain bar: the lens stays the cheap tint +
-                          // rim highlight with no filter mounted. The
-                          // velocity-driven sheen is gone; press
-                          // feedback now comes from the glyph proximity
-                          // lighting.
-                          child: XushiLensHighlight(
-                            borderRadius: BorderRadius.circular(26),
-                            tint: scheme.primaryContainer,
-                            highlightX: (0.5 + _position.velocity * 0.05)
-                                .clamp(0.15, 0.85),
-                            highlightStrength: 0.55 + 0.45 * press,
-                          ),
-                        ),
-                      ),
-                    ),
-                    // Background-independent edge cues for the floating
-                    // Dock (2026-11-18): on a flat light page the
-                    // refraction bend and the package rim are invisible,
-                    // so the Dock reads as nothing at all. A 0.5px
-                    // outline and a top-weighted specular sheen sit
-                    // above the lens and below the glyphs. 高光 ≠ 折射:
-                    // the sheen is pure decoration — it bends nothing
-                    // and must never be presented as refraction; it only
-                    // keeps the edge readable where the backdrop is a
-                    // flat solid.
-                    if (widget.floating)
-                      Positioned.fill(
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            borderRadius: radius,
-                            border: Border.all(
-                              color: scheme.outlineVariant,
-                              width: 0.5,
+          child: MouseRegion(
+            onEnter: (e) {
+              if (e.kind == PointerKind.touch) return;
+              _hoverOpacity = 1;
+              _hoverPosition = e.localPosition;
+              setState(() {});
+            },
+            onHover: (e) {
+              if (e.kind == PointerKind.touch) return;
+              _hoverPosition = e.localPosition;
+              setState(() {});
+            },
+            onExit: (e) {
+              _hoverOpacity = 0;
+              _hoverPosition = null;
+              setState(() {});
+            },
+            child: Listener(
+              // Opaque: the whole dock rectangle must hit-test. With the
+              // default deferToChild behavior, taps landing between glyphs
+              // (most of each cell's area) were swallowed entirely — a real
+              // cause of "I tapped it and nothing happened".
+              behavior: HitTestBehavior.opaque,
+              onPointerDown: (e) => _onDown(e, g),
+              onPointerMove: (e) => _onMove(e, g),
+              onPointerUp: (e) => _onUp(e, g),
+              onPointerCancel: _onCancel,
+              child: RepaintBoundary(
+                child: AnimatedBuilder(
+                  animation: Listenable.merge(
+                      [_position, _press, _lift, _jelly]),
+                  builder: (context, _) {
+                    final pos = _position.value;
+                    final press = Curves.easeOut.transform(_press.value);
+                    final lift = _lift.value;
+                    final stretch = _jelly.value
+                        .clamp(DockJelly.maxCompression, DockJelly.maxStretch);
+                    final baseLensRect = g.lensRectFor(pos, widget.height);
+                    final lensRect = DockJelly.lensRect(
+                        baseLensRect, stretch, _isGlass ? lift : 0);
+                    // The floating surface has rounded corners; a small inset
+                    // keeps the scaled lens inside that contour as it settles.
+                    final edgeInset = widget.floating ? 5.0 : 0.0;
+                    // Preserve the exact cell center while pressed: reduce the
+                    // horizontal stretch near an edge before shifting the lens.
+                    final targetCenter = lensRect.center.dx
+                        .clamp(g.cellWidth / 2, g.width - g.cellWidth / 2);
+                    final availableHalf = targetCenter < g.width / 2
+                        ? targetCenter
+                        : g.width - targetCenter;
+                    final scaleX = (1 + 0.05 * press).clamp(
+                        0.0,
+                        2 * (availableHalf - edgeInset) / lensRect.width);
+                    final scaleY = (1 + 0.08 * press)
+                        .clamp(0.0, widget.height / lensRect.height);
+                    // The spring can overshoot the end cell while the pressed
+                    // lens is stretched. Keep the entire transformed lens in
+                    // the dock without changing pointer or spring state.
+                    final halfWidth = lensRect.width * scaleX / 2;
+                    final centerX = lensRect.center.dx
+                        .clamp(halfWidth + edgeInset,
+                            g.width - halfWidth - edgeInset)
+                        .toDouble();
+                    final clampedLensRect = lensRect.shift(
+                        Offset(centerX - lensRect.center.dx, 0));
+                    final chassisRect = g.lensRectFor(
+                        widget.selectedIndex.toDouble(), widget.height);
+                    final lensIndex =
+                        pos.round().clamp(0, widget.items.length - 1);
+                    final stack = Stack(
+                      children: [
+                        // 1. Flat HCT chassis under the selected tab.
+                        if (_isGlass)
+                          Positioned.fromRect(
+                            rect: chassisRect,
+                            child: DockChassis(
+                              color: GlassTokens.dockChassisColor(scheme),
+                              borderRadius: BorderRadius.circular(28),
+                              lift: lift,
                             ),
                           ),
-                        ),
-                      ),
-                    if (widget.floating)
-                      Positioned.fill(
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            borderRadius: radius,
-                            gradient: LinearGradient(
-                              begin: Alignment.topCenter,
-                              end: Alignment.bottomCenter,
-                              colors: [
-                                Colors.white.withValues(alpha: 0.12),
-                                Colors.white.withValues(alpha: 0),
-                              ],
-                              stops: const [0.0, 0.5],
+                        // 2. Desktop hover wash.
+                        if (_hoverPosition != null && _hoverOpacity > 0)
+                          Positioned(
+                            left: (_hoverPosition!.dx - g.cellWidth / 2)
+                                .clamp(0.0, g.width - g.cellWidth),
+                            top: 0,
+                            width: g.cellWidth,
+                            height: widget.height,
+                            child: _HoverHighlight(opacity: _hoverOpacity),
+                          ),
+                        // 3. Raised glass lens — only while lift > 0.
+                        // At level none the resting lens is the tint +
+                        // rim highlight, always present (old behaviour).
+                        if (_isGlass && lift > 0)
+                          Positioned.fromRect(
+                            rect: clampedLensRect,
+                            child: RepaintBoundary(
+                              child: Transform.scale(
+                                key: const ValueKey('dock-lens'),
+                                scaleX: scaleX,
+                                scaleY: scaleY,
+                                child: DockGlassLens(
+                                  level: widget.glassLevel,
+                                  borderRadius: BorderRadius.circular(28),
+                                  lift: lift,
+                                  highlightX:
+                                      (0.5 + _position.velocity * 0.05)
+                                          .clamp(0.15, 0.85),
+                                  highlightStrength: 0.55 + 0.45 * press,
+                                ),
+                              ),
+                            ),
+                          )
+                        else if (!_isGlass)
+                          Positioned.fromRect(
+                            rect: clampedLensRect,
+                            child: RepaintBoundary(
+                              child: Transform.scale(
+                                key: const ValueKey('dock-lens'),
+                                scaleX: scaleX,
+                                scaleY: scaleY,
+                                child: XushiLensHighlight(
+                                  borderRadius: BorderRadius.circular(26),
+                                  tint: scheme.primaryContainer,
+                                  highlightX:
+                                      (0.5 + _position.velocity * 0.05)
+                                          .clamp(0.15, 0.85),
+                                  highlightStrength: 0.55 + 0.45 * press,
+                                ),
+                              ),
                             ),
                           ),
-                        ),
-                      ),
-                    _glyphRow(pos, press, scheme, interactive: true),
-                  ],
-                );
-              },
+                        // 4. Glyph row.
+                        _glyphRow(pos, press, scheme, interactive: true),
+                        // 5. Lens content: the selected glyph drawn a
+                        // second time, bent inside the lens (ultra only
+                        // bends; standard only clips). Lifted + glass only.
+                        // The copy hides below half lift so the row
+                        // owns the icon again during the drop tail.
+                        if (_isGlass && lift > 0.5)
+                          Positioned.fromRect(
+                            rect: clampedLensRect,
+                            child: ExcludeSemantics(
+                              child: ClipRRect(
+                                key: const ValueKey('dock-lens-content'),
+                                borderRadius: BorderRadius.circular(28),
+                                child: DockLensContent(
+                                  item: widget.items[lensIndex],
+                                  lift: lift,
+                                  bend: widget.glassLevel ==
+                                      XushiGlassLevel.ultra,
+                                  scheme: scheme,
+                                ),
+                              ),
+                            ),
+                          ),
+                        // Touch glow, above the pill, below nothing else
+                        // that needs the finger.
+                        if (_glowCenter != null && _glowStrength > 0)
+                          Positioned.fill(
+                            child: _TouchGlow(
+                              center: _glowCenter!,
+                              strength: _glowStrength,
+                              size: Size(g.width, widget.height),
+                            ),
+                          ),
+                      ],
+                    );
+                    if (!_isGlass) return stack;
+                    return DockGlassPill(
+                      glassLevel: widget.glassLevel,
+                      cornerRadius: widget.floating ? 32 : 0,
+                      tint: table.pillTint,
+                      child: stack,
+                    );
+                  },
+                ),
+              ),
             ),
           ),
         ),
@@ -546,7 +1062,7 @@ class _PlainDockBarState extends State<_PlainDockBar>
       if (!widget.floating) {
         return DecoratedBox(
           decoration: BoxDecoration(
-            color: scheme.surface,
+            color: _isGlass ? null : scheme.surface,
             border: Border(
               top: BorderSide(color: scheme.outlineVariant, width: 0.5),
             ),
@@ -556,19 +1072,24 @@ class _PlainDockBarState extends State<_PlainDockBar>
       }
       return DecoratedBox(
         decoration: BoxDecoration(
-          color: scheme.surfaceContainer,
+          color: _isGlass ? null : scheme.surfaceContainer,
           borderRadius: radius,
           border: Border.all(
             color: scheme.outlineVariant.withValues(alpha: 0.5),
             width: 0.5,
           ),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.18),
-              blurRadius: 28,
-              offset: const Offset(0, 8),
-            ),
-          ],
+          // FlClash dock shadows (dark x3). At glass levels the pill
+          // carries its own tint + haze; the shadow is what separates
+          // the bar from a flat light page.
+          boxShadow: _isGlass
+              ? GlassTokens.dockShadows(scheme.brightness)
+              : [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.18),
+                    blurRadius: 28,
+                    offset: const Offset(0, 8),
+                  ),
+                ],
         ),
         child: content,
       );
@@ -611,87 +1132,6 @@ class _PlainDockBarState extends State<_PlainDockBar>
       return base > press ? base : press;
     }
     return base;
-  }
-}
-
-/// The glass bar: a liquid_glass_widgets [GlassTabBar.bottom].
-///
-/// FlClash's three layers map onto the library like this: the pill is
-/// the bar itself (zero dispersion — the preset's chromatic aberration
-/// is 0), the raised transparent lens is the library's indicator (its
-/// dispersion comes from the theme's indicatorSettings), and the flat
-/// HCT chassis is [GlassTokens.dockChassisColor], passed as
-/// [GlassTabBar.indicatorColor] — the library renders a custom
-/// indicator color as a plain pill, which is exactly the chassis: at
-/// rest the selected tab is the flat chassis pill, and as the drag
-/// spring rises the lens fades in over it.
-///
-/// The library reports taps on the current tab too (it selects on
-/// tap-down); the app's contract only fires on a real change, so
-/// same-index reports are filtered here before the haptic + callback.
-/// Selection haptics are re-added here: the library has no
-/// HapticFeedback of its own.
-class _GlassDockBar extends StatelessWidget {
-  const _GlassDockBar({
-    required this.items,
-    required this.selectedIndex,
-    required this.onSelect,
-    required this.glassLevel,
-    required this.floating,
-    required this.height,
-  });
-
-  final List<DockItem> items;
-  final int selectedIndex;
-  final ValueChanged<int> onSelect;
-  final XushiGlassLevel glassLevel;
-  final bool floating;
-  final double height;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final quality = glassLevel == XushiGlassLevel.ultra
-        ? GlassQuality.premium
-        : GlassQuality.standard;
-    return GlassTabBar.bottom(
-      tabs: [
-        for (final item in items)
-          GlassTab(icon: Icon(item.icon, size: 21), label: item.label),
-      ],
-      selectedIndex: selectedIndex,
-      onTabSelected: (i) {
-        if (i == selectedIndex) return;
-        HapticFeedback.selectionClick();
-        onSelect(i);
-      },
-      barHeight: height,
-      // The shell already insets the floating dock by 20; the bar
-      // itself takes the full width it is given, no inner padding.
-      barBorderRadius: floating ? 32 : 0,
-      // The indicator keeps the old 28px nested-arc pill in both
-      // styles (the library would derive 28 from a 32 bar, but a
-      // square fixed bar would derive 0).
-      indicatorBorderRadius: 28,
-      spacing: 0,
-      horizontalPadding: 0,
-      verticalPadding: 0,
-      iconSize: 21,
-      labelFontSize: 11,
-      iconLabelSpacing: 2,
-      selectedIconColor: scheme.onPrimaryContainer,
-      unselectedIconColor: scheme.onSurfaceVariant,
-      selectedLabelColor: scheme.onPrimaryContainer,
-      unselectedLabelColor: scheme.onSurfaceVariant,
-      indicatorColor: GlassTokens.dockChassisColor(scheme),
-      indicatorPinchStrength: 0.4,
-      pressScale: 1.04,
-      // FlClash magnifies the lens content 16%.
-      magnification: 1.16,
-      quality: quality,
-      backgroundQuality: quality,
-      adaptiveBrightness: false,
-    );
   }
 }
 

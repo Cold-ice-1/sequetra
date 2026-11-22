@@ -631,24 +631,29 @@ class ThemeCenterPage extends StatelessWidget {
           animation: Listenable.merge([
             FrameStats.instance,
             GlassDiagnostics.instance,
-            PackageGlassDiagnostics.instance
+            PackageGlassDiagnostics.instance,
+            XushiDockGlassProgram.state,
           ]),
           builder: (context, _) {
             final f = FrameStats.instance;
             final gd = GlassDiagnostics.instance;
             final pgd = PackageGlassDiagnostics.instance;
-            // The Dock's glass is liquid_glass_widgets now (see
-            // navigation_dock.dart): the level maps to the library's
-            // quality tier and the chassis tone comes from GlassTokens.
-            // The package-glass rows below still describe the lab page
-            // and the hero cards, which keep their old adapter.
+            // The Dock's glass is our own implementation now (see
+            // navigation_dock.dart): the level maps to the own pill
+            // (standard = whole-frost, ultra = own shader + lens
+            // content bend) and the chassis tone comes from
+            // GlassTokens. The package-glass rows below still
+            // describe the lab page and the hero cards, which keep
+            // their old adapter.
             final brightness = _brightness(context);
             final level = s.glassLevel;
+            final table = DockGlassUniformTable.forBrightness(
+                brightness, Theme.of(context).colorScheme);
             final dockQuality = switch (level) {
               XushiGlassLevel.none => '纯色条（无滤镜）',
               XushiGlassLevel.standard =>
-                'liquid_glass_widgets · standard',
-              XushiGlassLevel.ultra => 'liquid_glass_widgets · premium',
+                '自有 pill 过渡 · whole-frost（无折射、无色散）',
+              XushiGlassLevel.ultra => '自有 shader · 全折射 + 色散 + 透镜内弯曲',
             };
             final dockChassisTone = brightness == Brightness.dark
                 ? GlassTokens.dockChassisToneDark.toInt().toString()
@@ -689,7 +694,14 @@ class ThemeCenterPage extends StatelessWidget {
                 _PerfRow('生效玻璃级别与 Dock 实现',
                     '${level.label} · $dockQuality · '
                     '底盘 tone $dockChassisTone · '
-                    '${brightness == Brightness.dark ? '深色' : '浅色'}'),
+                    '${brightness == Brightness.dark ? '深色' : '浅色'} · '
+                    'haze ${table.haze} / 色散 ${table.lensDispersion} / '
+                    '对比度 ${table.pillContrast}'),
+                _PerfRow('自有 Dock Shader 状态',
+                    XushiDockGlassProgram.state.value.name),
+                if (XushiDockGlassProgram.failureReason != null)
+                  _PerfRow('自有 Dock Shader 失败原因',
+                      XushiDockGlassProgram.failureReason!),
                 if (pgd.packageProgramFailureReason != null)
                   _PerfRow('Package Shader 失败原因',
                       pgd.packageProgramFailureReason!),
