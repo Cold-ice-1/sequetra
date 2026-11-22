@@ -237,7 +237,7 @@ class _GlassLabPageState extends State<GlassLabPage> {
                           Text(
                             '镜片路径：${pgd.labLensPath.label} · '
                             '标准 pill 路径：${pgd.labPillPath.label} · '
-                            'Dock 路径：${pgd.dockGlassPath.label}',
+                            'Dock：liquid_glass_widgets（standard/premium 或纯色条）',
                             style: theme.textTheme.bodySmall?.copyWith(
                               color: scheme.onSurfaceVariant,
                             ),
