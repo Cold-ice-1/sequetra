@@ -878,13 +878,13 @@ class _CustomDockBarState extends State<_CustomDockBar>
           },
           child: MouseRegion(
             onEnter: (e) {
-              if (e.kind == PointerKind.touch) return;
+              if (e.kind == ui.PointerDeviceKind.touch) return;
               _hoverOpacity = 1;
               _hoverPosition = e.localPosition;
               setState(() {});
             },
             onHover: (e) {
-              if (e.kind == PointerKind.touch) return;
+              if (e.kind == ui.PointerDeviceKind.touch) return;
               _hoverPosition = e.localPosition;
               setState(() {});
             },

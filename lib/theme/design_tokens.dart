@@ -148,7 +148,6 @@ abstract final class GlassTokens {
   static const dockLensBrightnessDark = 1.33;
   static const dockLensGrowth = 8.0;
   static const dockLensMinWidth = 84.0;
-  static const dockLensShadowAlpha = 0.055;
 
   /// Lens tint is transparent (spec §A.2) — the lens bends the
   /// backdrop, it does not grey it. The pill tint must never be fed
