@@ -104,6 +104,10 @@ void main() {
     final dock = tester.getRect(find.byType(NavigationDock));
     final gesture =
         await tester.startGesture(Offset(dock.left + 150, dock.center.dy));
+    // One frame first: the lift ticker anchors its start time to the
+    // next frame after the down event, so a single timed pump would
+    // leave lift at 0 (CI #124). The timed pump below then advances it.
+    await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.byKey(const ValueKey('dock-lens')), findsOneWidget);
     await gesture.cancel();

@@ -806,7 +806,10 @@ class _CustomDockBarState extends State<_CustomDockBar>
       final hit = g.indexForDx(dx);
       if (hit != _hitIndex) {
         _hitIndex = hit;
-        HapticFeedback.selectionClick();
+        // No haptic here: only a changed COMMITTED selection clicks
+        // (see _onUp). Clicking on every cell crossed mid-drag fires
+        // even when the finger returns to the original cell and the
+        // selection never changed (CI #124).
         setState(() {});
       }
     }
@@ -914,18 +917,40 @@ class _CustomDockBarState extends State<_CustomDockBar>
                     final stretch = _jelly.value
                         .clamp(DockJelly.maxCompression, DockJelly.maxStretch);
                     final baseLensRect = g.lensRectFor(pos, widget.height);
-                    final lensRect = DockJelly.lensRect(
+                    final rawLensRect = DockJelly.lensRect(
                         baseLensRect, stretch, _isGlass ? lift : 0);
                     // The floating surface has rounded corners; a small inset
                     // keeps the scaled lens inside that contour as it settles.
                     final edgeInset = widget.floating ? 5.0 : 0.0;
                     // Preserve the exact cell center while pressed: reduce the
                     // horizontal stretch near an edge before shifting the lens.
-                    final targetCenter = lensRect.center.dx
+                    final targetCenter = rawLensRect.center.dx
                         .clamp(g.cellWidth / 2, g.width - g.cellWidth / 2);
                     final availableHalf = targetCenter < g.width / 2
                         ? targetCenter
                         : g.width - targetCenter;
+                    // Fit the layout rect itself to the space around the
+                    // target center. The press scale below is only a visual
+                    // Transform — the measured rect is the layout rect, so
+                    // a lifted lens wider than the edge cell would otherwise
+                    // stick out past the dock edge (CI #124: 3.16 dp at a
+                    // 240 dp dock). Shrinking the rect keeps the center
+                    // under the finger; the center clamp below then has
+                    // nothing left to shift.
+                    final fitWidth = math.max(
+                      2 * (availableHalf - edgeInset),
+                      1.0,
+                    );
+                    final lensRect = rawLensRect.width > fitWidth
+                        ? Rect.fromCenter(
+                            center: Offset(
+                              targetCenter.toDouble(),
+                              rawLensRect.center.dy,
+                            ),
+                            width: fitWidth,
+                            height: rawLensRect.height,
+                          )
+                        : rawLensRect;
                     final scaleX = (1 + 0.05 * press).clamp(
                         0.0,
                         2 * (availableHalf - edgeInset) / lensRect.width);

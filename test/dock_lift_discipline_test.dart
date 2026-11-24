@@ -79,6 +79,10 @@ void main() {
     // Tap and release immediately: the lift must still rise to full
     // (250 ms) before it is allowed to drop — no half-lift flicker.
     await tester.tapAt(Offset(dock.left + 2.5 * dock.width / 4, dock.center.dy));
+    // One frame first: the lift ticker anchors its start time to the
+    // next frame after the down event, so a single timed pump would
+    // leave lift at 0 (CI #124). The timed pump below then advances it.
+    await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
     expect(find.byKey(const ValueKey('dock-lens')), findsOneWidget,
         reason: '100 ms in, the lens is mid-rise, not dropped');

@@ -35,15 +35,19 @@ void main() {
   });
 
   test('hard braking compresses toward -15%', () {
-    // Moving right fast, then decelerating hard: velocity +3,
-    // acceleration −250 (braking = 250).
+    // Moving right, then decelerating hard: velocity +2,
+    // acceleration −250 (braking = 250). Velocity 2, not 3: at
+    // velocity 3 the stretch term (0.2 * saturate(1) ≈ 0.152) already
+    // exceeds the largest possible braking term (0.15), so no braking
+    // could ever compress — the formula (spec §A.9) only compresses
+    // below v ≈ 2.92. At velocity 2 the braking term wins.
     final braking = DockJelly.stretchTarget(
-        velocityCellsPerSec: 3, accelerationCellsPerSec2: -250);
+        velocityCellsPerSec: 2, accelerationCellsPerSec2: -250);
     expect(braking, lessThan(0));
     expect(braking, greaterThanOrEqualTo(DockJelly.maxCompression));
     // Accelerating in the direction of travel is not braking.
     final speeding = DockJelly.stretchTarget(
-        velocityCellsPerSec: 3, accelerationCellsPerSec2: 250);
+        velocityCellsPerSec: 2, accelerationCellsPerSec2: 250);
     expect(speeding, greaterThan(braking));
   });
 
