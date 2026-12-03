@@ -88,7 +88,7 @@ jobs:
           DEXDUMP=$(ls "$ANDROID_HOME"/build-tools/*/dexdump | sort -V | tail -1)
           python3 tool/verify_dex.py build/app/outputs/flutter-apk/app-release.apk "$DEXDUMP"
       - name: Upload release APK + R8 configuration (diagnostics)
-        if: false  # quota full until Dec 1 reset; restore then
+        if: github.event_name == 'workflow_dispatch'
         uses: actions/upload-artifact@v4
         with:
           name: sequetra-release-diagnostics
@@ -99,7 +99,7 @@ jobs:
           if-no-files-found: warn
           retention-days: 3
       - name: Upload APK
-        if: false  # quota full until Dec 1 reset; restore then
+        if: github.event_name == 'workflow_dispatch'
         uses: actions/upload-artifact@v4
         with:
           name: sequetra-debug-apk
