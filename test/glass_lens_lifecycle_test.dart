@@ -1,38 +1,41 @@
+import 'package:fluid_glass/fluid_glass.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:xushi/theme/theme_settings.dart';
-import 'package:xushi/ui/glass_adapter.dart';
 import 'package:xushi/ui/liquid_glass.dart';
 import 'package:xushi/ui/navigation_dock.dart';
 
 void main() {
-  testWidgets('lens registers and unregisters when glass level changes',
-      (tester) async {
+  testWidgets('lens registers and unregisters when glass level changes', (
+    tester,
+  ) async {
     final level = ValueNotifier(XushiGlassLevel.none);
     addTearDown(() async {
       await tester.pumpWidget(const SizedBox.shrink());
       level.dispose();
     });
-    await tester.pumpWidget(MaterialApp(
-      home: Scaffold(
-        body: Center(
-          child: SizedBox(
-            width: 120,
-            height: 56,
-            child: ValueListenableBuilder<XushiGlassLevel>(
-              valueListenable: level,
-              builder: (context, value, _) => LiquidGlassLens(
-                level: value,
-                borderRadius: BorderRadius.circular(24),
-                tint: Colors.blue,
-                highlightX: .5,
-                highlightStrength: .6,
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Center(
+            child: SizedBox(
+              width: 120,
+              height: 56,
+              child: ValueListenableBuilder<XushiGlassLevel>(
+                valueListenable: level,
+                builder: (context, value, _) => LiquidGlassLens(
+                  level: value,
+                  borderRadius: BorderRadius.circular(24),
+                  tint: Colors.blue,
+                  highlightX: .5,
+                  highlightStrength: .6,
+                ),
               ),
             ),
           ),
         ),
       ),
-    ));
+    );
     expect(GlassProgram.ultraSurfaces, 0);
     expect(GlassProgram.state.value, GlassProgramState.idle);
     expect(GlassDiagnostics.instance.fallbackActive, isFalse);
@@ -61,52 +64,54 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('a mounted dock surface follows live glass level changes',
-      (tester) async {
+  testWidgets('a mounted dock surface follows live glass level changes', (
+    tester,
+  ) async {
     final level = ValueNotifier(XushiGlassLevel.none);
     addTearDown(() async {
       await tester.pumpWidget(const SizedBox.shrink());
       level.dispose();
     });
-    await tester.pumpWidget(MaterialApp(
-      home: Scaffold(
-        body: ValueListenableBuilder<XushiGlassLevel>(
-          valueListenable: level,
-          builder: (context, value, _) => NavigationDock(
-            items: const [
-              DockItem(Icons.looks_one, 'One'),
-              DockItem(Icons.looks_two, 'Two'),
-              DockItem(Icons.looks_3, 'Three'),
-              DockItem(Icons.looks_4, 'Four'),
-            ],
-            selectedIndex: 0,
-            onSelect: (_) {},
-            glassLevel: value,
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ValueListenableBuilder<XushiGlassLevel>(
+            valueListenable: level,
+            builder: (context, value, _) => NavigationDock(
+              items: const [
+                DockItem(Icons.looks_one, 'One'),
+                DockItem(Icons.looks_two, 'Two'),
+                DockItem(Icons.looks_3, 'Three'),
+                DockItem(Icons.looks_4, 'Four'),
+              ],
+              selectedIndex: 0,
+              onSelect: (_) {},
+              glassLevel: value,
+            ),
           ),
         ),
       ),
-    ));
-    // The Dock's glass is now the own pill + chassis, not the
-    // retired package surfaces: the pill mounts when the level leaves
-    // none and unmounts when it returns, while the highlight lens
-    // stays mounted only at level none. The raised lens is built
-    // only while lift > 0, so a press is needed to see it.
-    expect(find.byType(DockGlassPill), findsNothing);
-    expect(find.byType(DockChassis), findsNothing);
-    expect(find.byType(XushiLensHighlight), findsOneWidget);
+    );
+    // The Dock surface and selected lens stay mounted at every
+    // level; only the DrawBackdrop glass elements appear/disappear.
+    // No plain BackdropFilter is ever mounted.
+    expect(find.byType(DockLiquidSurface), findsOneWidget);
+    expect(find.byType(DockLiquidLens), findsOneWidget);
+    expect(find.byType(DrawBackdrop), findsNothing);
     level.value = XushiGlassLevel.ultra;
     await tester.pump();
-    expect(find.byType(DockGlassPill), findsOneWidget);
-    expect(find.byType(DockChassis), findsOneWidget);
-    expect(find.byType(XushiLensHighlight), findsNothing);
-    expect(find.byKey(const ValueKey('dock-lens')), findsNothing,
-        reason: 'lift = 0 at rest: no raised lens is built');
+    expect(find.byType(DockLiquidSurface), findsOneWidget);
+    expect(find.byType(DockLiquidLens), findsOneWidget);
+    expect(find.byType(DrawBackdrop), findsNWidgets(2));
+    expect(
+      find.byKey(const ValueKey('dock-lens')),
+      findsOneWidget,
+      reason: 'the selected lens is present at rest',
+    );
     final dock = tester.getRect(find.byType(NavigationDock));
-    final gesture =
-        await tester.startGesture(Offset(dock.left + 150, dock.center.dy));
-    // One frame first: the lift ticker anchors its start time to the
-    // next frame after the down event, so a single timed pump would
-    // leave lift at 0 (CI #124). The timed pump below then advances it.
+    final gesture = await tester.startGesture(
+      Offset(dock.left + 150, dock.center.dy),
+    );
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.byKey(const ValueKey('dock-lens')), findsOneWidget);
@@ -114,9 +119,9 @@ void main() {
     await tester.pumpAndSettle();
     level.value = XushiGlassLevel.none;
     await tester.pump();
-    expect(find.byType(DockGlassPill), findsNothing);
-    expect(find.byType(DockChassis), findsNothing);
-    expect(find.byType(XushiLensHighlight), findsOneWidget);
+    expect(find.byType(DockLiquidSurface), findsOneWidget);
+    expect(find.byType(DockLiquidLens), findsOneWidget);
+    expect(find.byType(DrawBackdrop), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
@@ -143,9 +148,11 @@ void main() {
             ),
           ),
         );
-    await tester.pumpWidget(MaterialApp(
-      home: Scaffold(body: Row(children: [lens(first), lens(second)])),
-    ));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(body: Row(children: [lens(first), lens(second)])),
+      ),
+    );
     expect(GlassProgram.ultraSurfaces, 2);
     first.value = XushiGlassLevel.none;
     await tester.pump();
@@ -165,4 +172,3 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 }
-

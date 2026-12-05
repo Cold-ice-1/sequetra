@@ -1,3 +1,4 @@
+import 'package:fluid_glass/fluid_glass.dart';
 import 'package:flutter/material.dart';
 
 import 'data/models.dart';
@@ -40,21 +41,28 @@ class _ShellPageState extends State<ShellPage> with TickerProviderStateMixin {
   late final PageStackController _pages = PageStackController(this);
   int _tab = 0;
   bool _sheetOpen = false;
+
+  /// Captured page backdrop the Dock glass refracts. The page content
+  /// is wrapped in a [BackdropLayer] and the Dock sits over it as a
+  /// sibling, so real content slides underneath and is sampled by
+  /// the panel/pill lenses.
+  final LayerBackdrop _dockBackdrop = LayerBackdrop();
   final GlobalKey<SnapSheetState> _sheetKey = GlobalKey();
 
   @override
   void dispose() {
     _pages.dispose();
+    _dockBackdrop.dispose();
     super.dispose();
   }
 
   void _openThemeCenter() {
-    _pages.push(PageLayer(
-      builder: (_) => ThemeCenterPage(
-        store: widget.store,
-        onBack: () => _pages.pop(),
+    _pages.push(
+      PageLayer(
+        builder: (_) =>
+            ThemeCenterPage(store: widget.store, onBack: () => _pages.pop()),
       ),
-    ));
+    );
   }
 
   void _openSheet() => setState(() => _sheetOpen = true);
@@ -72,73 +80,74 @@ class _ShellPageState extends State<ShellPage> with TickerProviderStateMixin {
     final settings = widget.store.settings;
     final floating = settings.navStyle == XushiNavStyle.floating;
 
+    final bottomInset = MediaQuery.paddingOf(context).bottom;
     final base = Column(
       children: [
         _BrandBar(onSettings: _openThemeCenter),
         Expanded(
           child: Stack(
+            // The pressed Dock pill grows past the panel by design.
+            clipBehavior: Clip.none,
             children: [
-              // Faint seed-color wash behind the pages (glass on
-              // only): the Dock and hero cards sample a tinted
-              // backdrop instead of a flat slab. Pure decoration,
-              // never a fake glass surface.
-              if (settings.glassLevel != XushiGlassLevel.none)
-                const Positioned.fill(child: _PageWash()),
+              // Page content is the Dock's backdrop source. It stays
+              // mounted at every glass level so toggling the level
+              // never resets page state; with no glass consumer the
+              // layer captures nothing.
               Positioned.fill(
-                child: Padding(
-                  // The floating dock overlays the content area and
-                  // the content slides under it, so the glass has
-                  // something to refract. Only the system bottom inset
-                  // stays here; the Dock clearance moved into the pages'
-                  // scrollables (ModulePage), where it lets the last
-                  // item scroll fully clear of the Dock instead of
-                  // pinning the content above it.
-                  padding: EdgeInsets.only(
-                    bottom: floating
-                        ? MediaQuery.paddingOf(context).bottom
-                        : 0,
-                  ),
-                  child: XushiTabView(
-                    index: _tab,
-                    animation: settings.tabAnimation,
+                child: BackdropLayer(
+                  backdrop: _dockBackdrop,
+                  child: Stack(
                     children: [
-                      const DaysPage(),
-                      const FocusPage(),
-                      StudyPage(onNewTask: _openSheet),
-                      const SchedulePage(),
+                      // Faint seed-color wash behind the pages (glass
+                      // on only): the Dock and hero cards sample a
+                      // tinted backdrop instead of a flat slab. Pure
+                      // decoration, never a fake glass surface.
+                      if (settings.glassLevel != XushiGlassLevel.none)
+                        const Positioned.fill(child: _PageWash()),
+                      Positioned.fill(
+                        child: Padding(
+                          // The floating dock overlays the content
+                          // area and the content slides under it, so
+                          // the glass has something to refract. Only
+                          // the system bottom inset stays here; the
+                          // Dock clearance moved into the pages'
+                          // scrollables (ModulePage). The fixed dock
+                          // reserves its own height plus the inset.
+                          padding: EdgeInsets.only(
+                            bottom: floating ? bottomInset : 64 + bottomInset,
+                          ),
+                          child: XushiTabView(
+                            index: _tab,
+                            animation: settings.tabAnimation,
+                            children: [
+                              const DaysPage(),
+                              const FocusPage(),
+                              StudyPage(onNewTask: _openSheet),
+                              const SchedulePage(),
+                            ],
+                          ),
+                        ),
+                      ),
                     ],
                   ),
                 ),
               ),
-              if (floating)
-                Positioned(
-                  left: 20,
-                  right: 20,
-                  bottom: MediaQuery.paddingOf(context).bottom + 20,
-                  child: NavigationDock(
-                    items: xushiDockItems,
-                    selectedIndex: _tab,
-                    onSelect: (i) => setState(() => _tab = i),
-                    glassLevel: settings.glassLevel,
-                    floating: true,
-                  ),
+              Positioned(
+                left: floating ? 20 : 0,
+                right: floating ? 20 : 0,
+                bottom: bottomInset + (floating ? 20 : 0),
+                child: NavigationDock(
+                  items: xushiDockItems,
+                  selectedIndex: _tab,
+                  onSelect: (i) => setState(() => _tab = i),
+                  glassLevel: settings.glassLevel,
+                  backdrop: _dockBackdrop,
+                  floating: floating,
                 ),
+              ),
             ],
           ),
         ),
-        if (!floating)
-          SafeArea(
-            top: false,
-            left: false,
-            right: false,
-            child: NavigationDock(
-              items: xushiDockItems,
-              selectedIndex: _tab,
-              onSelect: (i) => setState(() => _tab = i),
-              glassLevel: settings.glassLevel,
-              floating: false,
-            ),
-          ),
       ],
     );
 
@@ -165,7 +174,8 @@ class _ShellPageState extends State<ShellPage> with TickerProviderStateMixin {
               ),
               Padding(
                 padding: EdgeInsets.only(
-                    bottom: MediaQuery.viewInsetsOf(context).bottom),
+                  bottom: MediaQuery.viewInsetsOf(context).bottom,
+                ),
                 child: SnapSheet(
                   key: _sheetKey,
                   detents: const [0.55, 0.92],
@@ -205,13 +215,15 @@ class _PageWash extends StatelessWidget {
           end: Alignment.bottomCenter,
           colors: [
             scheme.primary.withValues(
-                alpha: dark
-                    ? GlassTokens.pageWashTopAlphaDark
-                    : GlassTokens.pageWashTopAlphaLight),
+              alpha: dark
+                  ? GlassTokens.pageWashTopAlphaDark
+                  : GlassTokens.pageWashTopAlphaLight,
+            ),
             scheme.primary.withValues(
-                alpha: dark
-                    ? GlassTokens.pageWashBottomAlphaDark
-                    : GlassTokens.pageWashBottomAlphaLight),
+              alpha: dark
+                  ? GlassTokens.pageWashBottomAlphaDark
+                  : GlassTokens.pageWashBottomAlphaLight,
+            ),
           ],
         ),
       ),
@@ -241,12 +253,18 @@ class _BrandBar extends StatelessWidget {
                 runSpacing: LayoutTokens.compactGap,
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
-                  Text('序时',
-                      style: theme.textTheme.titleMedium
-                          ?.copyWith(fontWeight: FontWeight.w600)),
-                  Text('SEQUETRA',
-                      style: theme.textTheme.labelSmall
-                          ?.copyWith(color: scheme.onSurfaceVariant)),
+                  Text(
+                    '序时',
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  Text(
+                    'SEQUETRA',
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
                 ],
               ),
             ),
@@ -382,175 +400,204 @@ class _SheetQuickAddState extends State<_SheetQuickAdd> {
     final scheme = theme.colorScheme;
     return Material(
       color: scheme.surface,
-      child: LayoutBuilder(builder: (context, constraints) {
-        final inset = constraints.maxWidth >
-                LayoutTokens.pageContentMaxWidth + 2 * LayoutTokens.pageInset
-            ? (constraints.maxWidth - LayoutTokens.pageContentMaxWidth) / 2
-            : LayoutTokens.pageInset;
-        return ListView(
-          controller: widget.scroll,
-          physics: const NeverScrollableScrollPhysics(),
-          padding: EdgeInsets.fromLTRB(
-            inset,
-            LayoutTokens.compactGap,
-            inset,
-            LayoutTokens.pageBottomInset + MediaQuery.paddingOf(context).bottom,
-          ),
-          children: [
-            // A finite form stays mounted so validation can reveal any field;
-            // the existing SnapSheet still owns all drag/scroll arbitration.
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Semantics(
-                  header: true,
-                  child: Text('新建学习任务', style: theme.textTheme.titleLarge),
-                ),
-                const SizedBox(height: LayoutTokens.compactGap),
-                Text('把学习目标拆成今天能完成的一小步。',
-                    style: theme.textTheme.bodyMedium
-                        ?.copyWith(color: scheme.onSurfaceVariant)),
-                const SizedBox(height: LayoutTokens.sectionGap),
-                _section('任务信息', [
-                  Padding(
-                    padding: const EdgeInsets.all(LayoutTokens.cardInset),
-                    child: Column(
-                      children: [
-                        TextField(
-                          key: _titleKey,
-                          controller: _title,
-                          focusNode: _titleFocus,
-                          autofocus: true,
-                          readOnly: _saving,
-                          onChanged: (value) {
-                            if (_nameMissing && value.trim().isNotEmpty) {
-                              setState(() => _nameMissing = false);
-                            }
-                          },
-                          decoration: InputDecoration(
-                            labelText: '任务名称',
-                            hintText: '例如：完成每日练习',
-                            errorText: _nameMissing ? '请输入任务名称' : null,
-                            border: const OutlineInputBorder(),
-                          ),
-                        ),
-                        const SizedBox(height: LayoutTokens.relatedGap),
-                        TextField(
-                          controller: _sub,
-                          readOnly: _saving,
-                          decoration: const InputDecoration(
-                            labelText: '子任务（选填）',
-                            hintText: '例如：先复习昨天的错题',
-                            border: OutlineInputBorder(),
-                          ),
-                        ),
-                      ],
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final inset =
+              constraints.maxWidth >
+                  LayoutTokens.pageContentMaxWidth + 2 * LayoutTokens.pageInset
+              ? (constraints.maxWidth - LayoutTokens.pageContentMaxWidth) / 2
+              : LayoutTokens.pageInset;
+          return ListView(
+            controller: widget.scroll,
+            physics: const NeverScrollableScrollPhysics(),
+            padding: EdgeInsets.fromLTRB(
+              inset,
+              LayoutTokens.compactGap,
+              inset,
+              LayoutTokens.pageBottomInset +
+                  MediaQuery.paddingOf(context).bottom,
+            ),
+            children: [
+              // A finite form stays mounted so validation can reveal any field;
+              // the existing SnapSheet still owns all drag/scroll arbitration.
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Semantics(
+                    header: true,
+                    child: Text('新建学习任务', style: theme.textTheme.titleLarge),
+                  ),
+                  const SizedBox(height: LayoutTokens.compactGap),
+                  Text(
+                    '把学习目标拆成今天能完成的一小步。',
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: scheme.onSurfaceVariant,
                     ),
                   ),
-                ]),
-                const SizedBox(height: LayoutTokens.sectionGap),
-                _section('截止日期', [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: MergeSemantics(
-                          child: Semantics(
-                            label: '截止日期',
-                            button: true,
-                            enabled: !_saving,
-                            child: InkWell(
-                              onTap: _saving ? null : _pickDue,
-                              child: Padding(
-                                padding: const EdgeInsets.all(
-                                    LayoutTokens.cardInset),
-                                child: Row(
-                                  children: [
-                                    Icon(Icons.event_outlined,
-                                        color: scheme.primary),
-                                    const SizedBox(
-                                        width: LayoutTokens.relatedGap),
-                                    Expanded(
-                                      child: Text(
-                                          _due == null ? '未设置' : fmtDate(_due!),
-                                          style: theme.textTheme.bodyLarge),
-                                    ),
-                                    if (_due == null) ...[
+                  const SizedBox(height: LayoutTokens.sectionGap),
+                  _section('任务信息', [
+                    Padding(
+                      padding: const EdgeInsets.all(LayoutTokens.cardInset),
+                      child: Column(
+                        children: [
+                          TextField(
+                            key: _titleKey,
+                            controller: _title,
+                            focusNode: _titleFocus,
+                            autofocus: true,
+                            readOnly: _saving,
+                            onChanged: (value) {
+                              if (_nameMissing && value.trim().isNotEmpty) {
+                                setState(() => _nameMissing = false);
+                              }
+                            },
+                            decoration: InputDecoration(
+                              labelText: '任务名称',
+                              hintText: '例如：完成每日练习',
+                              errorText: _nameMissing ? '请输入任务名称' : null,
+                              border: const OutlineInputBorder(),
+                            ),
+                          ),
+                          const SizedBox(height: LayoutTokens.relatedGap),
+                          TextField(
+                            controller: _sub,
+                            readOnly: _saving,
+                            decoration: const InputDecoration(
+                              labelText: '子任务（选填）',
+                              hintText: '例如：先复习昨天的错题',
+                              border: OutlineInputBorder(),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ]),
+                  const SizedBox(height: LayoutTokens.sectionGap),
+                  _section('截止日期', [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: MergeSemantics(
+                            child: Semantics(
+                              label: '截止日期',
+                              button: true,
+                              enabled: !_saving,
+                              child: InkWell(
+                                onTap: _saving ? null : _pickDue,
+                                child: Padding(
+                                  padding: const EdgeInsets.all(
+                                    LayoutTokens.cardInset,
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      Icon(
+                                        Icons.event_outlined,
+                                        color: scheme.primary,
+                                      ),
                                       const SizedBox(
-                                          width: LayoutTokens.relatedGap),
-                                      Icon(Icons.chevron_right,
-                                          color: scheme.onSurfaceVariant),
+                                        width: LayoutTokens.relatedGap,
+                                      ),
+                                      Expanded(
+                                        child: Text(
+                                          _due == null ? '未设置' : fmtDate(_due!),
+                                          style: theme.textTheme.bodyLarge,
+                                        ),
+                                      ),
+                                      if (_due == null) ...[
+                                        const SizedBox(
+                                          width: LayoutTokens.relatedGap,
+                                        ),
+                                        Icon(
+                                          Icons.chevron_right,
+                                          color: scheme.onSurfaceVariant,
+                                        ),
+                                      ],
                                     ],
-                                  ],
+                                  ),
                                 ),
                               ),
                             ),
                           ),
                         ),
+                        if (_due != null)
+                          Padding(
+                            padding: const EdgeInsets.only(
+                              right: LayoutTokens.compactGap,
+                            ),
+                            child: IconButton(
+                              onPressed: _saving
+                                  ? null
+                                  : () => setState(() => _due = null),
+                              icon: const Icon(Icons.clear),
+                              tooltip: '清除截止日期',
+                            ),
+                          ),
+                      ],
+                    ),
+                  ]),
+                  const SizedBox(height: LayoutTokens.sectionGap),
+                  if (_saveFailed) ...[
+                    Semantics(
+                      key: _errorKey,
+                      liveRegion: true,
+                      child: Text(
+                        '保存失败，请重试。',
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: scheme.error,
+                        ),
                       ),
-                      if (_due != null)
-                        Padding(
-                          padding: const EdgeInsets.only(
-                              right: LayoutTokens.compactGap),
-                          child: IconButton(
-                            onPressed: _saving
-                                ? null
-                                : () => setState(() => _due = null),
-                            icon: const Icon(Icons.clear),
-                            tooltip: '清除截止日期',
+                    ),
+                    const SizedBox(height: LayoutTokens.relatedGap),
+                  ],
+                  LayoutBuilder(
+                    builder: (context, constraints) {
+                      final save = FilledButton(
+                        onPressed: _saving ? null : _save,
+                        style: FilledButton.styleFrom(
+                          minimumSize: const Size(
+                            0,
+                            LayoutTokens.controlMinHeight,
                           ),
                         ),
-                    ],
+                        child: Text(_saving ? '保存中…' : '保存任务'),
+                      );
+                      final cancel = TextButton(
+                        onPressed: _saving ? null : widget.onCancel,
+                        style: TextButton.styleFrom(
+                          minimumSize: const Size(
+                            0,
+                            LayoutTokens.controlMinHeight,
+                          ),
+                        ),
+                        child: const Text('取消'),
+                      );
+                      if (constraints.maxWidth <
+                              LayoutTokens.headingInlineMinWidth ||
+                          MediaQuery.textScalerOf(context).scale(14) > 24) {
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            save,
+                            const SizedBox(height: LayoutTokens.relatedGap),
+                            cancel,
+                          ],
+                        );
+                      }
+                      return Row(
+                        children: [
+                          Expanded(child: cancel),
+                          const SizedBox(width: LayoutTokens.relatedGap),
+                          Expanded(child: save),
+                        ],
+                      );
+                    },
                   ),
-                ]),
-                const SizedBox(height: LayoutTokens.sectionGap),
-                if (_saveFailed) ...[
-                  Semantics(
-                    key: _errorKey,
-                    liveRegion: true,
-                    child: Text('保存失败，请重试。',
-                        style: theme.textTheme.bodyMedium
-                            ?.copyWith(color: scheme.error)),
-                  ),
-                  const SizedBox(height: LayoutTokens.relatedGap),
                 ],
-                LayoutBuilder(builder: (context, constraints) {
-                  final save = FilledButton(
-                    onPressed: _saving ? null : _save,
-                    style: FilledButton.styleFrom(
-                        minimumSize:
-                            const Size(0, LayoutTokens.controlMinHeight)),
-                    child: Text(_saving ? '保存中…' : '保存任务'),
-                  );
-                  final cancel = TextButton(
-                    onPressed: _saving ? null : widget.onCancel,
-                    style: TextButton.styleFrom(
-                        minimumSize:
-                            const Size(0, LayoutTokens.controlMinHeight)),
-                    child: const Text('取消'),
-                  );
-                  if (constraints.maxWidth <
-                          LayoutTokens.headingInlineMinWidth ||
-                      MediaQuery.textScalerOf(context).scale(14) > 24) {
-                    return Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        save,
-                        const SizedBox(height: LayoutTokens.relatedGap),
-                        cancel,
-                      ],
-                    );
-                  }
-                  return Row(children: [
-                    Expanded(child: cancel),
-                    const SizedBox(width: LayoutTokens.relatedGap),
-                    Expanded(child: save),
-                  ]);
-                }),
-              ],
-            ),
-          ],
-        );
-      }),
+              ),
+            ],
+          );
+        },
+      ),
     );
   }
 }

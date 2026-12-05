@@ -2,12 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:xushi/ui/navigation_dock.dart';
 
-/// Jelly formula contract (spec §A.9), pure Dart:
-/// target = 0.2 * saturate(|velocity| / 3) − 0.15 * saturate(braking / 25),
+/// Jelly formula contract, pure Dart:
+/// target = 0.14 * saturate(|velocity| / 3) − 0.10 * saturate(braking / 25),
 /// braking = max(0, −acceleration · sign(velocity)),
 /// saturate(x) = 1 − 2 / (e^(2x) + 1).
-/// Fast moves stretch up to +20%, hard braking compresses to −15%;
-/// the rect deforms width × (1 + stretch), height × (1 − stretch * 1.4).
+/// Fast moves stretch up to +14%, hard braking compresses to −10%;
+/// the rect deforms width × (1 + stretch), height × (1 − stretch * 1.25).
 void main() {
   test('saturate maps 0 to 0 and saturates toward 1', () {
     expect(DockJelly.saturate(0), closeTo(0, 1e-9));
@@ -18,59 +18,69 @@ void main() {
 
   test('still finger means no stretch', () {
     expect(
-        DockJelly.stretchTarget(
-            velocityCellsPerSec: 0, accelerationCellsPerSec2: 0),
-        closeTo(0, 1e-9));
+      DockJelly.stretchTarget(
+        velocityCellsPerSec: 0,
+        accelerationCellsPerSec2: 0,
+      ),
+      closeTo(0, 1e-9),
+    );
   });
 
-  test('fast move stretches toward +20% and never past it', () {
+  test('fast move stretches toward +14% and never past it', () {
     final fast = DockJelly.stretchTarget(
-        velocityCellsPerSec: 100, accelerationCellsPerSec2: 0);
-    expect(fast, greaterThan(0.19));
+      velocityCellsPerSec: 100,
+      accelerationCellsPerSec2: 0,
+    );
+    expect(fast, greaterThan(0.13));
     expect(fast, lessThanOrEqualTo(DockJelly.maxStretch));
     expect(
-        DockJelly.stretchTarget(
-            velocityCellsPerSec: 1000, accelerationCellsPerSec2: 0),
-        closeTo(0.20, 0.001));
+      DockJelly.stretchTarget(
+        velocityCellsPerSec: 1000,
+        accelerationCellsPerSec2: 0,
+      ),
+      closeTo(0.14, 0.001),
+    );
   });
 
-  test('hard braking compresses toward -15%', () {
-    // Moving right, then decelerating hard: velocity +2,
-    // acceleration −250 (braking = 250). Velocity 2, not 3: at
-    // velocity 3 the stretch term (0.2 * saturate(1) ≈ 0.152) already
-    // exceeds the largest possible braking term (0.15), so no braking
-    // could ever compress — the formula (spec §A.9) only compresses
-    // below v ≈ 2.92. At velocity 2 the braking term wins.
+  test('hard braking compresses toward -10%', () {
+    // Moving right, then decelerating hard. At velocity 2 the
+    // braking term wins over the velocity stretch term.
     final braking = DockJelly.stretchTarget(
-        velocityCellsPerSec: 2, accelerationCellsPerSec2: -250);
+      velocityCellsPerSec: 2,
+      accelerationCellsPerSec2: -250,
+    );
     expect(braking, lessThan(0));
     expect(braking, greaterThanOrEqualTo(DockJelly.maxCompression));
     // Accelerating in the direction of travel is not braking.
     final speeding = DockJelly.stretchTarget(
-        velocityCellsPerSec: 2, accelerationCellsPerSec2: 250);
+      velocityCellsPerSec: 2,
+      accelerationCellsPerSec2: 250,
+    );
     expect(speeding, greaterThan(braking));
   });
 
   test('rect deforms wider and flatter, centred on the base centre', () {
     const base = Rect.fromLTWH(100, 6, 90, 52);
-    final stretched = DockJelly.lensRect(base, 0.2, 0);
-    expect(stretched.width, closeTo(90 * 1.2, 0.01));
-    expect(stretched.height, closeTo(52 * (1 - 0.2 * 1.4), 0.01));
+    final stretched = DockJelly.lensRect(base, 0.14, 0);
+    expect(stretched.width, closeTo(90 * 1.14, 0.01));
+    expect(stretched.height, closeTo(52 * (1 - 0.14 * 1.25), 0.01));
     expect(stretched.center, base.center);
-    final compressed = DockJelly.lensRect(base, -0.15, 0);
-    expect(compressed.width, closeTo(90 * 0.85, 0.01));
-    expect(compressed.height, closeTo(52 * (1 + 0.15 * 1.4), 0.01));
+    final compressed = DockJelly.lensRect(base, -0.10, 0);
+    expect(compressed.width, closeTo(90 * 0.90, 0.01));
+    expect(compressed.height, closeTo(52 * (1 + 0.10 * 1.25), 0.01));
   });
 
-  test('lift grows the lens 8 dp per side and respects the minimum width',
-      () {
+  test('press elevation grows the lens without a minimum-width jump', () {
     const base = Rect.fromLTWH(100, 6, 90, 52);
-    final lifted = DockJelly.lensRect(base, 0, 1);
-    expect(lifted.width, closeTo(90 + 16, 0.01));
-    expect(lifted.width, greaterThanOrEqualTo(84));
+    final elevated = DockJelly.lensRect(base, 0, 1);
+    expect(elevated.width, closeTo(90 + 8, 0.01));
+    expect(elevated.height, closeTo(52 + 4, 0.01));
     final narrow = DockJelly.lensRect(
-        const Rect.fromLTWH(100, 6, 40, 52), 0, 1);
-    expect(narrow.width, greaterThanOrEqualTo(84));
+      const Rect.fromLTWH(100, 6, 40, 52),
+      0,
+      1,
+    );
+    expect(narrow.width, closeTo(48, 0.01));
   });
 
   test('rubber band grows sub-linearly and keeps its sign', () {

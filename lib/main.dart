@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:dynamic_color/dynamic_color.dart';
+import 'package:fluid_glass/fluid_glass.dart';
 import 'package:flutter/material.dart';
 
 import 'data/services.dart';
@@ -9,17 +10,14 @@ import 'shell.dart';
 import 'theme/scheme_factory.dart';
 import 'theme/theme_store.dart';
 import 'ui/brand_mark.dart';
-import 'ui/liquid_glass.dart' show XushiDockGlassHost;
 
 void main() {
-  // Synchronous again: no library pre-warm is needed. The app's own
-  // glass level is the explicit switch — the 2026-11-12 lesson is
-  // inherited by the own adapter (glass_adapter.dart forces
-  // reduceTransparency: false) and by the own host below: no system
-  // accessibility signal may silently veto the user's explicit glass
-  // choice; `none` remains the real off-switch.
-  // The own Dock-glass host wraps the app exactly once, at the root.
-  runApp(const XushiDockGlassHost(child: XushiLabApp()));
+  // Preload the fluid_glass fragment programs so the Dock's first
+  // frame already refracts instead of flashing unrefracted glass.
+  // Not awaited: startup must not block on shader compilation, and
+  // the elements render without shader effects until it lands.
+  unawaited(FluidGlass.ensureInitialized());
+  runApp(const XushiLabApp());
 }
 
 /// Sequetra （序时） — a Flutter application for important days, focus
@@ -54,8 +52,9 @@ class _XushiLabAppState extends State<XushiLabApp> {
       _loadError = null;
     });
     try {
-      final services = await Services.load()
-          .timeout(const Duration(seconds: 12));
+      final services = await Services.load().timeout(
+        const Duration(seconds: 12),
+      );
       if (!mounted) return;
       setState(() {
         _services = services;
@@ -120,8 +119,10 @@ class _XushiLabAppState extends State<XushiLabApp> {
               debugShowCheckedModeBanner: false,
               themeMode: settings.themeMode,
               theme: SchemeFactory.themeData(lightScheme, settings.fontFamily),
-              darkTheme:
-                  SchemeFactory.themeData(darkScheme, settings.fontFamily),
+              darkTheme: SchemeFactory.themeData(
+                darkScheme,
+                settings.fontFamily,
+              ),
               builder: (context, child) {
                 var data = MediaQuery.of(context);
                 if (settings.textScaleEnabled) {
@@ -181,9 +182,12 @@ class _Splash extends StatelessWidget {
             const SizedBox(height: 16),
             Text('序时', style: theme.textTheme.headlineSmall),
             const SizedBox(height: 6),
-            Text('SEQUETRA',
-                style: theme.textTheme.labelMedium
-                    ?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
+            Text(
+              'SEQUETRA',
+              style: theme.textTheme.labelMedium?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
             const SizedBox(height: 24),
             const CircularProgressIndicator(),
           ],
@@ -196,8 +200,11 @@ class _Splash extends StatelessWidget {
 /// Shown when service initialization fails: the error is visible and
 /// retryable instead of an eternal blank screen.
 class _StartupError extends StatelessWidget {
-  const _StartupError(
-      {required this.error, required this.onRetry, required this.onReset});
+  const _StartupError({
+    required this.error,
+    required this.onRetry,
+    required this.onReset,
+  });
 
   final Object? error;
   final VoidCallback onRetry;
@@ -247,15 +254,19 @@ class _StartupError extends StatelessWidget {
                 '本地数据加载失败，你的数据不会因此被删除。可以重试，'
                 '或重启应用。若反复出现，请把下方错误信息反馈给我们。',
                 textAlign: TextAlign.center,
-                style: theme.textTheme.bodyMedium
-                    ?.copyWith(color: scheme.onSurfaceVariant),
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: scheme.onSurfaceVariant,
+                ),
               ),
               if (error != null) ...[
                 const SizedBox(height: 12),
-                Text('$error',
-                    textAlign: TextAlign.center,
-                    style: theme.textTheme.bodySmall
-                        ?.copyWith(color: scheme.error)),
+                Text(
+                  '$error',
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: scheme.error,
+                  ),
+                ),
               ],
               const SizedBox(height: 20),
               FilledButton.icon(
@@ -276,4 +287,3 @@ class _StartupError extends StatelessWidget {
     );
   }
 }
-
