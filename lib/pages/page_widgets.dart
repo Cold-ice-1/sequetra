@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../motion/motion.dart';
 import '../theme/design_tokens.dart';
 import '../theme/theme_settings.dart';
 import '../ui/glass_adapter.dart';
@@ -18,23 +19,89 @@ class ModulePage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
-        builder: (context, constraints) {
-          final inset = math.max(
-            LayoutTokens.pageInset,
-            (constraints.maxWidth - LayoutTokens.pageContentMaxWidth) / 2,
-          );
-          return ListView(
-            padding: EdgeInsets.fromLTRB(
-              inset,
-              LayoutTokens.pageTopInset,
-              inset,
-              LayoutTokens.pageBottomInset +
-                  LayoutTokens.floatingDockClearance,
-            ),
-            children: children,
-          );
-        },
+    builder: (context, constraints) {
+      final inset = math.max(
+        LayoutTokens.pageInset,
+        (constraints.maxWidth - LayoutTokens.pageContentMaxWidth) / 2,
       );
+      return ListView(
+        padding: EdgeInsets.fromLTRB(
+          inset,
+          LayoutTokens.pageTopInset,
+          inset,
+          LayoutTokens.pageBottomInset + LayoutTokens.floatingDockClearance,
+        ),
+        children: [
+          for (var i = 0; i < children.length; i++)
+            _EntranceItem(index: i, child: children[i]),
+        ],
+      );
+    },
+  );
+}
+
+/// Staggered fade-and-rise entrance for page sections. Runs once on
+/// mount, capped delay so long lists never queue; reduced-motion
+/// users get the content immediately with no transform.
+class _EntranceItem extends StatefulWidget {
+  const _EntranceItem({required this.index, required this.child});
+
+  final int index;
+  final Widget child;
+
+  @override
+  State<_EntranceItem> createState() => _EntranceItemState();
+}
+
+class _EntranceItemState extends State<_EntranceItem>
+    with SingleTickerProviderStateMixin {
+  // Stagger is baked into the controller timeline (an Interval), not
+  // a delayed future, so disposal never leaves a pending timer.
+  late final Duration _delay =
+      MotionTokens.entranceStagger * (widget.index > 6 ? 6 : widget.index);
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: MotionTokens.entrance + _delay,
+  );
+  late final Animation<double> _fade = CurvedAnimation(
+    parent: _controller,
+    curve: Interval(
+      _delay.inMilliseconds / (MotionTokens.entrance + _delay).inMilliseconds,
+      1,
+      curve: MotionTokens.fadeIn,
+    ),
+  );
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _controller.value = 1;
+    } else if (!_controller.isAnimating && _controller.value == 0) {
+      _controller.forward();
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: _fade,
+      builder: (context, child) => Opacity(
+        opacity: 0.25 + 0.75 * _fade.value,
+        child: Transform.translate(
+          offset: Offset(0, MotionTokens.entranceRise * (1 - _fade.value)),
+          child: child,
+        ),
+      ),
+      child: widget.child,
+    );
+  }
 }
 
 /// Carries the shell's glass level down to the module pages, which
@@ -125,8 +192,11 @@ class PageHeading extends StatelessWidget {
       children: [
         Text(
           eyebrow,
-          style: theme.textTheme.labelMedium
-              ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+          style: theme.textTheme.labelMedium?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+            letterSpacing: 1.4,
+            fontWeight: FontWeight.w700,
+          ),
         ),
         const SizedBox(height: LayoutTokens.compactGap),
         Semantics(
@@ -136,38 +206,41 @@ class PageHeading extends StatelessWidget {
         const SizedBox(height: LayoutTokens.compactGap),
         Text(
           description,
-          style: theme.textTheme.bodyMedium
-              ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+          style: theme.textTheme.bodyMedium?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
         ),
       ],
     );
     if (action == null) return heading;
 
-    return LayoutBuilder(builder: (context, constraints) {
-      final titleSize = MediaQuery.textScalerOf(context)
-          .scale(theme.textTheme.headlineMedium?.fontSize ?? 28);
-      final stacked =
-          constraints.maxWidth < LayoutTokens.headingInlineMinWidth ||
-              titleSize > LayoutTokens.headingInlineMaxTextSize;
-      if (stacked) {
-        return Column(
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final titleSize = MediaQuery.textScalerOf(context)
+            .scale(theme.textTheme.headlineMedium?.fontSize ?? 28);
+        final stacked =
+            constraints.maxWidth < LayoutTokens.headingInlineMinWidth ||
+            titleSize > LayoutTokens.headingInlineMaxTextSize;
+        if (stacked) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              heading,
+              const SizedBox(height: LayoutTokens.actionGap),
+              action!,
+            ],
+          );
+        }
+        return Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            heading,
-            const SizedBox(height: LayoutTokens.actionGap),
+            Expanded(child: heading),
+            const SizedBox(width: LayoutTokens.actionGap),
             action!,
           ],
         );
-      }
-      return Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Expanded(child: heading),
-          const SizedBox(width: LayoutTokens.actionGap),
-          action!,
-        ],
-      );
-    });
+      },
+    );
   }
 }
 
@@ -193,16 +266,28 @@ class EmptyState extends StatelessWidget {
     final scheme = theme.colorScheme;
     return Padding(
       padding: const EdgeInsets.symmetric(
-          vertical: LayoutTokens.emptyStateVerticalInset),
+        vertical: LayoutTokens.emptyStateVerticalInset,
+      ),
       child: Center(
         child: ConstrainedBox(
-          constraints:
-              const BoxConstraints(maxWidth: LayoutTokens.emptyStateMaxWidth),
+          constraints: const BoxConstraints(
+            maxWidth: LayoutTokens.emptyStateMaxWidth,
+          ),
           child: Column(
             children: [
-              Icon(icon,
+              Container(
+                width: 72,
+                height: 72,
+                decoration: BoxDecoration(
+                  color: scheme.primaryContainer.withValues(alpha: 0.65),
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(
+                  icon,
                   size: LayoutTokens.emptyStateIconSize,
-                  color: scheme.onSurfaceVariant),
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
               const SizedBox(height: LayoutTokens.relatedGap),
               Text(
                 title,
@@ -210,10 +295,13 @@ class EmptyState extends StatelessWidget {
                 style: theme.textTheme.titleMedium,
               ),
               const SizedBox(height: LayoutTokens.compactGap),
-              Text(hint,
-                  textAlign: TextAlign.center,
-                  style: theme.textTheme.bodyMedium
-                      ?.copyWith(color: scheme.onSurfaceVariant)),
+              Text(
+                hint,
+                textAlign: TextAlign.center,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
               const SizedBox(height: LayoutTokens.actionGap),
               FilledButton.tonal(
                 onPressed: onAction,

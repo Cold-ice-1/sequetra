@@ -16,35 +16,46 @@ class SectionTitle extends StatelessWidget {
     final theme = Theme.of(context);
     final heading = Semantics(
       header: true,
-      child: Text(text,
-          style: theme.textTheme.titleMedium?.copyWith(
-              fontWeight: FontWeight.w600, color: theme.colorScheme.onSurface)),
+      child: Text(
+        text,
+        style: theme.textTheme.titleMedium?.copyWith(
+          fontWeight: FontWeight.w600,
+          color: theme.colorScheme.onSurface,
+        ),
+      ),
     );
     return Padding(
       padding: const EdgeInsets.only(
-          top: LayoutTokens.sectionGap, bottom: LayoutTokens.relatedGap),
-      child: LayoutBuilder(builder: (context, constraints) {
-        if (trailing == null) return heading;
-        final enlarged = MediaQuery.textScalerOf(context)
-                .scale(theme.textTheme.titleMedium?.fontSize ?? 16) >
-            24;
-        if (constraints.maxWidth < LayoutTokens.headingInlineMinWidth ||
-            enlarged) {
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+        top: LayoutTokens.sectionGap,
+        bottom: LayoutTokens.relatedGap,
+      ),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          if (trailing == null) return heading;
+          final enlarged =
+              MediaQuery.textScalerOf(context)
+                  .scale(theme.textTheme.titleMedium?.fontSize ?? 16) >
+              24;
+          if (constraints.maxWidth < LayoutTokens.headingInlineMinWidth ||
+              enlarged) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                heading,
+                const SizedBox(height: LayoutTokens.compactGap),
+                trailing!,
+              ],
+            );
+          }
+          return Row(
             children: [
-              heading,
-              const SizedBox(height: LayoutTokens.compactGap),
+              Expanded(child: heading),
+              const SizedBox(width: LayoutTokens.relatedGap),
               trailing!,
             ],
           );
-        }
-        return Row(children: [
-          Expanded(child: heading),
-          const SizedBox(width: LayoutTokens.relatedGap),
-          trailing!,
-        ]);
-      }),
+        },
+      ),
     );
   }
 }
@@ -71,7 +82,7 @@ class XushiToggle extends StatelessWidget {
         onTap: enabled ? () => onChanged(!value) : null,
         child: AnimatedContainer(
           duration: MotionTokens.controlFade,
-          curve: Curves.easeOut,
+          curve: MotionTokens.fadeIn,
           width: 50,
           height: 30,
           padding: const EdgeInsets.all(3),
@@ -81,7 +92,7 @@ class XushiToggle extends StatelessWidget {
           ),
           child: AnimatedAlign(
             duration: MotionTokens.controlFade,
-            curve: Curves.easeOut,
+            curve: MotionTokens.fadeIn,
             alignment: value ? Alignment.centerRight : Alignment.centerLeft,
             child: Container(
               width: 24,
@@ -133,8 +144,9 @@ class SettingRow extends StatelessWidget {
                 if (subtitle != null)
                   Text(
                     subtitle!,
-                    style: theme.textTheme.bodySmall
-                        ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
                   ),
               ],
             ),
@@ -152,11 +164,8 @@ class Hairline extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Divider(
-        height: 1,
-        thickness: 0.6,
-        color: Theme.of(context)
-            .colorScheme
-            .outlineVariant
-            .withValues(alpha: 0.7),
-      );
+    height: 1,
+    thickness: 0.6,
+    color: Theme.of(context).colorScheme.outlineVariant.withValues(alpha: 0.7),
+  );
 }

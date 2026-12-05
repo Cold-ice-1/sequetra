@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../data/models.dart';
 import '../data/repos.dart';
 import '../data/services.dart';
+import '../motion/motion.dart';
 import '../theme/design_tokens.dart';
 import 'page_widgets.dart';
 
@@ -23,8 +24,10 @@ class StudyPage extends StatelessWidget {
       builder: (context, _) {
         final total = repo.items.length;
         final done = repo.doneCount;
-        final subDone =
-            repo.items.expand((t) => t.subtasks).where((s) => s.done).length;
+        final subDone = repo.items
+            .expand((t) => t.subtasks)
+            .where((s) => s.done)
+            .length;
         final subTotal = repo.items.expand((t) => t.subtasks).length;
         final denom = total + subTotal;
         final progress = denom == 0 ? 0.0 : (done + subDone) / denom;
@@ -52,9 +55,12 @@ class StudyPage extends StatelessWidget {
                   Row(
                     children: [
                       Expanded(
-                        child: Text('学习目标',
-                            style: theme.textTheme.labelLarge
-                                ?.copyWith(color: scheme.onPrimaryContainer)),
+                        child: Text(
+                          '学习目标',
+                          style: theme.textTheme.labelLarge?.copyWith(
+                            color: scheme.onPrimaryContainer,
+                          ),
+                        ),
                       ),
                       IconButton(
                         onPressed: () => _editGoal(context, repo),
@@ -65,30 +71,41 @@ class StudyPage extends StatelessWidget {
                     ],
                   ),
                   const SizedBox(height: LayoutTokens.compactGap),
-                  Text(repo.goalTitle,
-                      style: theme.textTheme.headlineSmall?.copyWith(
-                          color: scheme.onPrimaryContainer,
-                          fontWeight: FontWeight.w600)),
+                  Text(
+                    repo.goalTitle,
+                    style: theme.textTheme.headlineSmall?.copyWith(
+                      color: scheme.onPrimaryContainer,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
                   const SizedBox(height: LayoutTokens.actionGap),
                   LinearProgressIndicator(
                     value: progress,
                     semanticsLabel: '学习总进度',
                     color: scheme.onPrimaryContainer,
-                    backgroundColor:
-                        scheme.onPrimaryContainer.withValues(alpha: 0.12),
-                    borderRadius:
-                        BorderRadius.circular(LayoutTokens.compactGap),
+                    backgroundColor: scheme.onPrimaryContainer.withValues(
+                      alpha: 0.12,
+                    ),
+                    borderRadius: BorderRadius.circular(
+                      LayoutTokens.compactGap,
+                    ),
                     minHeight: 8,
                   ),
                   const SizedBox(height: LayoutTokens.relatedGap),
-                  Text('已完成 $done / $total 个任务',
-                      style: theme.textTheme.bodyMedium
-                          ?.copyWith(color: scheme.onPrimaryContainer)),
+                  Text(
+                    '已完成 $done / $total 个任务',
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: scheme.onPrimaryContainer,
+                    ),
+                  ),
                   if (subTotal > 0) ...[
                     const SizedBox(height: LayoutTokens.compactGap),
-                    Text('子任务 $subDone / $subTotal',
-                        style: theme.textTheme.bodySmall
-                            ?.copyWith(color: scheme.onPrimaryContainer)),
+                    Text(
+                      '子任务 $subDone / $subTotal',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: scheme.onPrimaryContainer,
+                      ),
+                    ),
                   ],
                 ],
               ),
@@ -133,12 +150,12 @@ class StudyPage extends StatelessWidget {
   }
 
   Future<void> _editTask(
-      BuildContext context, StudyRepo repo, StudyTask task) async {
+    BuildContext context,
+    StudyRepo repo,
+    StudyTask task,
+  ) async {
     if (repo.isUpdating(task.id)) return;
-    await showEditorSheet<void>(
-      context,
-      _TaskEditor(repo: repo, task: task),
-    );
+    await showEditorSheet<void>(context, _TaskEditor(repo: repo, task: task));
   }
 }
 
@@ -173,8 +190,8 @@ class _GoalEditorDialogState extends State<_GoalEditorDialog> {
       Scrollable.ensureVisible(
         key.currentContext!,
         alignment: 0.1,
-        duration: const Duration(milliseconds: 200),
-        curve: Curves.easeOutCubic,
+        duration: MotionTokens.controlFade,
+        curve: MotionTokens.fadeIn,
       );
     });
   }
@@ -219,7 +236,8 @@ class _GoalEditorDialogState extends State<_GoalEditorDialog> {
         scrollable: true,
         insetPadding: const EdgeInsets.all(LayoutTokens.pageInset),
         shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(LayoutTokens.featuredCardRadius)),
+          borderRadius: BorderRadius.circular(LayoutTokens.featuredCardRadius),
+        ),
         titlePadding: const EdgeInsets.fromLTRB(
           LayoutTokens.featuredCardInset,
           LayoutTokens.featuredCardInset,
@@ -228,14 +246,18 @@ class _GoalEditorDialogState extends State<_GoalEditorDialog> {
         ),
         title: const Text('学习目标'),
         contentPadding: const EdgeInsets.symmetric(
-            horizontal: LayoutTokens.featuredCardInset),
+          horizontal: LayoutTokens.featuredCardInset,
+        ),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('写下这一阶段最想完成的事。',
-                style: theme.textTheme.bodyMedium
-                    ?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
+            Text(
+              '写下这一阶段最想完成的事。',
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
             const SizedBox(height: LayoutTokens.relatedGap),
             TextField(
               key: _fieldKey,
@@ -262,9 +284,12 @@ class _GoalEditorDialogState extends State<_GoalEditorDialog> {
               Semantics(
                 key: _errorKey,
                 liveRegion: true,
-                child: Text('保存失败，请重试。',
-                    style: theme.textTheme.bodyMedium
-                        ?.copyWith(color: theme.colorScheme.error)),
+                child: Text(
+                  '保存失败，请重试。',
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: theme.colorScheme.error,
+                  ),
+                ),
               ),
             ],
           ],
@@ -275,13 +300,15 @@ class _GoalEditorDialogState extends State<_GoalEditorDialog> {
           TextButton(
             onPressed: _saving ? null : () => Navigator.of(context).pop(),
             style: TextButton.styleFrom(
-                minimumSize: const Size(0, LayoutTokens.controlMinHeight)),
+              minimumSize: const Size(0, LayoutTokens.controlMinHeight),
+            ),
             child: const Text('取消'),
           ),
           FilledButton(
             onPressed: _saving ? null : _save,
             style: FilledButton.styleFrom(
-                minimumSize: const Size(0, LayoutTokens.controlMinHeight)),
+              minimumSize: const Size(0, LayoutTokens.controlMinHeight),
+            ),
             child: Text(_saving ? '保存中…' : '保存'),
           ),
         ],
@@ -346,14 +373,15 @@ class _TaskCardState extends State<_TaskCard>
       if (errorContext == null ||
           target is! RenderBox ||
           !target.attached ||
-          !target.hasSize) return;
+          !target.hasSize)
+        return;
       // Reveal only within this module's list, never its outer PageView.
       Scrollable.maybeOf(errorContext)?.position.ensureVisible(
-            target,
-            alignment: 0.1,
-            duration: const Duration(milliseconds: 200),
-            curve: Curves.easeOutCubic,
-          );
+        target,
+        alignment: 0.1,
+        duration: MotionTokens.controlFade,
+        curve: MotionTokens.fadeIn,
+      );
     });
   }
 
@@ -426,15 +454,16 @@ class _TaskCardState extends State<_TaskCard>
     final failedDraft = _failedDraft;
     final deleteFailed = _deleteFailed;
     TextStyle? titleStyle(TextStyle? base, bool done) => base?.copyWith(
-          decoration: done ? TextDecoration.lineThrough : TextDecoration.none,
-          color: done ? scheme.onSurfaceVariant : scheme.onSurface,
-        );
+      decoration: done ? TextDecoration.lineThrough : TextDecoration.none,
+      color: done ? scheme.onSurfaceVariant : scheme.onSurface,
+    );
     return Card(
       elevation: 0,
       color: scheme.surfaceContainerLow,
       margin: const EdgeInsets.only(bottom: LayoutTokens.relatedGap),
       shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(LayoutTokens.cardRadius)),
+        borderRadius: BorderRadius.circular(LayoutTokens.cardRadius),
+      ),
       clipBehavior: Clip.antiAlias,
       child: Padding(
         padding: const EdgeInsets.all(LayoutTokens.cardInset),
@@ -445,14 +474,16 @@ class _TaskCardState extends State<_TaskCard>
               contentPadding: EdgeInsets.zero,
               controlAffinity: ListTileControlAffinity.leading,
               value: task.done,
-              onChanged: !enabled
-                  ? null
-                  : (v) => _setDone(current, v ?? false),
-              title: Text(task.title,
-                  style: titleStyle(
-                      theme.textTheme.titleMedium
-                          ?.copyWith(fontWeight: FontWeight.w600),
-                      task.done)),
+              onChanged: !enabled ? null : (v) => _setDone(current, v ?? false),
+              title: Text(
+                task.title,
+                style: titleStyle(
+                  theme.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
+                  task.done,
+                ),
+              ),
             ),
             if (task.done || task.due != null || task.repeatLabel != null) ...[
               const SizedBox(height: LayoutTokens.compactGap),
@@ -462,8 +493,10 @@ class _TaskCardState extends State<_TaskCard>
               const SizedBox(height: LayoutTokens.compactGap),
               Semantics(
                 liveRegion: true,
-                child: Text(_deleting ? '正在删除任务…' : '正在保存任务…',
-                    style: theme.textTheme.bodySmall),
+                child: Text(
+                  _deleting ? '正在删除任务…' : '正在保存任务…',
+                  style: theme.textTheme.bodySmall,
+                ),
               ),
             ],
             if (failedDraft != null || deleteFailed) ...[
@@ -471,9 +504,12 @@ class _TaskCardState extends State<_TaskCard>
               Semantics(
                 key: _errorKey,
                 liveRegion: true,
-                child: Text(deleteFailed ? '删除失败，请重试。' : '完成状态保存失败，请重试。',
-                    style: theme.textTheme.bodyMedium
-                        ?.copyWith(color: scheme.error)),
+                child: Text(
+                  deleteFailed ? '删除失败，请重试。' : '完成状态保存失败，请重试。',
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: scheme.error,
+                  ),
+                ),
               ),
               TextButton(
                 onPressed: !enabled
@@ -515,8 +551,9 @@ class _TaskCardState extends State<_TaskCard>
               const SizedBox(height: LayoutTokens.relatedGap),
               Text(
                 '子任务 ${task.subtasks.where((sub) => sub.done).length} / ${task.subtasks.length}',
-                style: theme.textTheme.bodySmall
-                    ?.copyWith(color: scheme.onSurfaceVariant),
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: scheme.onSurfaceVariant,
+                ),
               ),
               for (final sub in task.subtasks)
                 CheckboxListTile(
@@ -526,8 +563,10 @@ class _TaskCardState extends State<_TaskCard>
                   onChanged: !enabled
                       ? null
                       : (v) => _setDone(current, v ?? false, subtask: sub),
-                  title: Text(sub.title,
-                      style: titleStyle(theme.textTheme.bodyMedium, sub.done)),
+                  title: Text(
+                    sub.title,
+                    style: titleStyle(theme.textTheme.bodyMedium, sub.done),
+                  ),
                 ),
             ],
           ],
@@ -538,23 +577,26 @@ class _TaskCardState extends State<_TaskCard>
 
   Widget _meta(ThemeData theme) {
     final scheme = theme.colorScheme;
-    final style =
-        theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant);
+    final style = theme.textTheme.bodySmall?.copyWith(
+      color: scheme.onSurfaceVariant,
+    );
     return Wrap(
       spacing: LayoutTokens.relatedGap,
       runSpacing: LayoutTokens.compactGap,
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
         if (task.done)
-          Text('已完成',
-              style:
-                  theme.textTheme.labelMedium?.copyWith(color: scheme.primary))
+          Text(
+            '已完成',
+            style: theme.textTheme.labelMedium?.copyWith(color: scheme.primary),
+          )
         else if (task.overdue)
           Chip(
             label: const Text('已逾期'),
             backgroundColor: scheme.errorContainer,
-            labelStyle: theme.textTheme.labelMedium
-                ?.copyWith(color: scheme.onErrorContainer),
+            labelStyle: theme.textTheme.labelMedium?.copyWith(
+              color: scheme.onErrorContainer,
+            ),
             side: BorderSide.none,
           ),
         if (task.due != null) Text('截止 ${fmtDate(task.due!)}', style: style),
@@ -576,8 +618,9 @@ class _TaskEditor extends StatefulWidget {
 }
 
 class _TaskEditorState extends State<_TaskEditor> {
-  late final TextEditingController _title =
-      TextEditingController(text: widget.task.title);
+  late final TextEditingController _title = TextEditingController(
+    text: widget.task.title,
+  );
   final _titleFocus = FocusNode();
   final _titleKey = GlobalKey();
   final _errorKey = GlobalKey();
@@ -607,8 +650,8 @@ class _TaskEditorState extends State<_TaskEditor> {
       Scrollable.ensureVisible(
         key.currentContext!,
         alignment: 0.1,
-        duration: const Duration(milliseconds: 200),
-        curve: Curves.easeOutCubic,
+        duration: MotionTokens.controlFade,
+        curve: MotionTokens.fadeIn,
       );
     });
   }
@@ -692,35 +735,34 @@ class _TaskEditorState extends State<_TaskEditor> {
   }
 
   Widget _subtaskRow(SubTask sub, int number) => Padding(
-        key: ObjectKey(sub),
-        padding: const EdgeInsets.all(LayoutTokens.cardInset),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(
-              // The field owns its controller. Its stable parent key keeps
-              // text/focus with this draft and disposes removed rows safely.
-              child: TextFormField(
-                initialValue: sub.title,
-                readOnly: _saving,
-                onChanged: (value) => sub.title = value,
-                decoration: InputDecoration(
-                  labelText: '子任务 $number',
-                  helperText: sub.done ? '已完成' : null,
-                  border: const OutlineInputBorder(),
-                ),
-              ),
+    key: ObjectKey(sub),
+    padding: const EdgeInsets.all(LayoutTokens.cardInset),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(
+          // The field owns its controller. Its stable parent key keeps
+          // text/focus with this draft and disposes removed rows safely.
+          child: TextFormField(
+            initialValue: sub.title,
+            readOnly: _saving,
+            onChanged: (value) => sub.title = value,
+            decoration: InputDecoration(
+              labelText: '子任务 $number',
+              helperText: sub.done ? '已完成' : null,
+              border: const OutlineInputBorder(),
             ),
-            const SizedBox(width: LayoutTokens.compactGap),
-            IconButton(
-              onPressed:
-                  _saving ? null : () => setState(() => _subs.remove(sub)),
-              icon: const Icon(Icons.remove_circle_outline),
-              tooltip: '删除子任务 $number',
-            ),
-          ],
+          ),
         ),
-      );
+        const SizedBox(width: LayoutTokens.compactGap),
+        IconButton(
+          onPressed: _saving ? null : () => setState(() => _subs.remove(sub)),
+          icon: const Icon(Icons.remove_circle_outline),
+          tooltip: '删除子任务 $number',
+        ),
+      ],
+    ),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -735,9 +777,12 @@ class _TaskEditorState extends State<_TaskEditor> {
           child: Text('编辑任务', style: theme.textTheme.titleLarge),
         ),
         const SizedBox(height: LayoutTokens.compactGap),
-        Text('安排截止日期，把目标拆成具体步骤。',
-            style: theme.textTheme.bodyMedium
-                ?.copyWith(color: scheme.onSurfaceVariant)),
+        Text(
+          '安排截止日期，把目标拆成具体步骤。',
+          style: theme.textTheme.bodyMedium?.copyWith(
+            color: scheme.onSurfaceVariant,
+          ),
+        ),
         const SizedBox(height: LayoutTokens.sectionGap),
         _section('任务信息', [
           Padding(
@@ -780,19 +825,26 @@ class _TaskEditorState extends State<_TaskEditor> {
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  Text('截止日期',
-                                      style: theme.textTheme.titleSmall),
+                                  Text(
+                                    '截止日期',
+                                    style: theme.textTheme.titleSmall,
+                                  ),
                                   const SizedBox(
-                                      height: LayoutTokens.compactGap),
-                                  Text(_due == null ? '未设置' : fmtDate(_due!),
-                                      style: theme.textTheme.bodyLarge),
+                                    height: LayoutTokens.compactGap,
+                                  ),
+                                  Text(
+                                    _due == null ? '未设置' : fmtDate(_due!),
+                                    style: theme.textTheme.bodyLarge,
+                                  ),
                                 ],
                               ),
                             ),
                             if (_due == null) ...[
                               const SizedBox(width: LayoutTokens.relatedGap),
-                              Icon(Icons.chevron_right,
-                                  color: scheme.onSurfaceVariant),
+                              Icon(
+                                Icons.chevron_right,
+                                color: scheme.onSurfaceVariant,
+                              ),
                             ],
                           ],
                         ),
@@ -803,11 +855,13 @@ class _TaskEditorState extends State<_TaskEditor> {
               ),
               if (_due != null)
                 Padding(
-                  padding:
-                      const EdgeInsets.only(right: LayoutTokens.compactGap),
+                  padding: const EdgeInsets.only(
+                    right: LayoutTokens.compactGap,
+                  ),
                   child: IconButton(
-                    onPressed:
-                        _saving ? null : () => setState(() => _due = null),
+                    onPressed: _saving
+                        ? null
+                        : () => setState(() => _due = null),
                     icon: const Icon(Icons.clear),
                     tooltip: '清除截止日期',
                   ),
@@ -841,9 +895,12 @@ class _TaskEditorState extends State<_TaskEditor> {
           if (_subs.isEmpty)
             Padding(
               padding: const EdgeInsets.all(LayoutTokens.cardInset),
-              child: Text('添加具体步骤，逐项完成。',
-                  style: theme.textTheme.bodyMedium
-                      ?.copyWith(color: scheme.onSurfaceVariant)),
+              child: Text(
+                '添加具体步骤，逐项完成。',
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
             ),
           for (var i = 0; i < _subs.length; i++) _subtaskRow(_subs[i], i + 1),
           TextButton.icon(
@@ -866,36 +923,42 @@ class _TaskEditorState extends State<_TaskEditor> {
           ),
           const SizedBox(height: LayoutTokens.relatedGap),
         ],
-        LayoutBuilder(builder: (context, constraints) {
-          final save = FilledButton(
-            onPressed: _saving || _missing ? null : _save,
-            style: FilledButton.styleFrom(
-                minimumSize: const Size(0, LayoutTokens.controlMinHeight)),
-            child: Text(_saving ? '保存中…' : '保存'),
-          );
-          final cancel = TextButton(
-            onPressed: _saving ? null : () => Navigator.pop(context),
-            style: TextButton.styleFrom(
-                minimumSize: const Size(0, LayoutTokens.controlMinHeight)),
-            child: const Text('取消'),
-          );
-          if (constraints.maxWidth < LayoutTokens.headingInlineMinWidth ||
-              MediaQuery.textScalerOf(context).scale(14) > 24) {
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final save = FilledButton(
+              onPressed: _saving || _missing ? null : _save,
+              style: FilledButton.styleFrom(
+                minimumSize: const Size(0, LayoutTokens.controlMinHeight),
+              ),
+              child: Text(_saving ? '保存中…' : '保存'),
+            );
+            final cancel = TextButton(
+              onPressed: _saving ? null : () => Navigator.pop(context),
+              style: TextButton.styleFrom(
+                minimumSize: const Size(0, LayoutTokens.controlMinHeight),
+              ),
+              child: const Text('取消'),
+            );
+            if (constraints.maxWidth < LayoutTokens.headingInlineMinWidth ||
+                MediaQuery.textScalerOf(context).scale(14) > 24) {
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  save,
+                  const SizedBox(height: LayoutTokens.relatedGap),
+                  cancel,
+                ],
+              );
+            }
+            return Row(
               children: [
-                save,
-                const SizedBox(height: LayoutTokens.relatedGap),
-                cancel,
+                Expanded(child: cancel),
+                const SizedBox(width: LayoutTokens.relatedGap),
+                Expanded(child: save),
               ],
             );
-          }
-          return Row(children: [
-            Expanded(child: cancel),
-            const SizedBox(width: LayoutTokens.relatedGap),
-            Expanded(child: save),
-          ]);
-        }),
+          },
+        ),
       ],
     );
   }

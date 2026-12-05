@@ -15,11 +15,11 @@ class MotionTokens {
   MotionTokens._();
 
   // Durations
-  static const Duration pagePush = Duration(milliseconds: 450);
+  static const Duration pagePush = Duration(milliseconds: 420);
   static const Duration pagePop = Duration(milliseconds: 350);
   static const Duration dragSettle = Duration(milliseconds: 300);
   static const Duration tabFade = Duration(milliseconds: 220);
-  static const Duration tabSlide = Duration(milliseconds: 260);
+  static const Duration tabSlide = Duration(milliseconds: 320);
   static const Duration pressIn = Duration(milliseconds: 120);
   static const Duration pressOut = Duration(milliseconds: 200);
 
@@ -28,6 +28,14 @@ class MotionTokens {
 
   /// Quick content cross-fades inside a page.
   static const Duration quickFade = Duration(milliseconds: 160);
+
+  /// List/section entrance: fade + small rise, staggered per item.
+  static const Duration entrance = Duration(milliseconds: 420);
+  static const Duration entranceStagger = Duration(milliseconds: 45);
+  static const double entranceRise = 14;
+
+  /// Press feedback scale for tappable cards and controls.
+  static const double pressScale = 0.97;
 
   // Curves
   static const Curve pageSlide = Curves.easeInOutCubicEmphasized;
@@ -41,21 +49,33 @@ class MotionSprings {
   MotionSprings._();
 
   /// Dock settle after a release: snappy with a barely-there overshoot.
-  static const SpringDescription dockSettle =
-      SpringDescription(mass: 1, stiffness: 380, damping: 31);
+  static const SpringDescription dockSettle = SpringDescription(
+    mass: 1,
+    stiffness: 380,
+    damping: 31,
+  );
 
   /// Dock travel for programmatic selection changes (settings preview,
   /// external state changes) — slightly softer than a finger settle.
-  static const SpringDescription dockTravel =
-      SpringDescription(mass: 1, stiffness: 320, damping: 28);
+  static const SpringDescription dockTravel = SpringDescription(
+    mass: 1,
+    stiffness: 320,
+    damping: 28,
+  );
 
   /// Page push spring tail (see [SpringTailCurve]).
-  static const SpringDescription pagePush =
-      SpringDescription(mass: 1, stiffness: 170, damping: 24);
+  static const SpringDescription pagePush = SpringDescription(
+    mass: 1,
+    stiffness: 170,
+    damping: 24,
+  );
 
   /// Page spring-back after an aborted edge drag.
-  static const SpringDescription pageSpringBack =
-      SpringDescription(mass: 1, stiffness: 260, damping: 26);
+  static const SpringDescription pageSpringBack = SpringDescription(
+    mass: 1,
+    stiffness: 260,
+    damping: 26,
+  );
 
   /// Sheet settle: strong flings may overshoot a touch, weak ones land
   /// critically damped.
@@ -67,8 +87,11 @@ class MotionSprings {
       );
 
   /// Soft value changes (progress, lens size).
-  static const SpringDescription gentle =
-      SpringDescription(mass: 1, stiffness: 180, damping: 20);
+  static const SpringDescription gentle = SpringDescription(
+    mass: 1,
+    stiffness: 180,
+    damping: 20,
+  );
 }
 
 /// Backward-compatible names used by the original lab code.
@@ -81,7 +104,7 @@ const Duration xushiTabFadeDuration = MotionTokens.tabFade;
 /// cleanly.
 class SpringTailCurve extends Curve {
   SpringTailCurve(SpringDescription spring, {required this.seconds})
-      : _simulation = SpringSimulation(spring, 0, 1, 0);
+    : _simulation = SpringSimulation(spring, 0, 1, 0);
 
   final double seconds;
   final SpringSimulation _simulation;

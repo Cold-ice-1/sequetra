@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../data/models.dart';
 import '../data/repos.dart';
 import '../data/services.dart';
+import '../motion/motion.dart';
 import '../theme/design_tokens.dart';
 import 'page_widgets.dart';
 
@@ -25,7 +26,8 @@ class _SchedulePageState extends State<SchedulePage> {
   Future<void> _delete(ScheduleRepo repo, ScheduleEvent original) async {
     if (!mounted ||
         _deleting.contains(original.id) ||
-        !repo.items.any((event) => identical(event, original))) return;
+        !repo.items.any((event) => identical(event, original)))
+      return;
     setState(() {
       _deleting.add(original.id);
       _failedDeletions.remove(original.id);
@@ -36,8 +38,9 @@ class _SchedulePageState extends State<SchedulePage> {
       if (mounted) {
         // A previously queued edit may have moved or replaced this event.
         // Retry the version that remains, without changing the selected date.
-        final remaining =
-            repo.items.where((event) => event.id == original.id).firstOrNull;
+        final remaining = repo.items
+            .where((event) => event.id == original.id)
+            .firstOrNull;
         if (remaining != null) {
           _failedDeletions[original.id] = remaining;
         }
@@ -56,8 +59,9 @@ class _SchedulePageState extends State<SchedulePage> {
       builder: (context, _) {
         // An edit or same-ID replacement invalidates a previous retry, even
         // when that event is on a different date from the visible list.
-        _failedDeletions.removeWhere((_, failed) =>
-            !repo.items.any((event) => identical(event, failed)));
+        _failedDeletions.removeWhere(
+          (_, failed) => !repo.items.any((event) => identical(event, failed)),
+        );
         // Re-read on repository notifications, including deletion without an
         // editor result or a change of the selected day.
         final events = repo.forDay(_day);
@@ -66,16 +70,9 @@ class _SchedulePageState extends State<SchedulePage> {
             PageHeading(
               eyebrow: 'SCHEDULE · 日程',
               title: '日程',
-              description: '${_day.year}年${_day.month}月${_day.day}日 · '
-                  '${[
-                '周一',
-                '周二',
-                '周三',
-                '周四',
-                '周五',
-                '周六',
-                '周日'
-              ][_day.weekday - 1]}',
+              description:
+                  '${_day.year}年${_day.month}月${_day.day}日 · '
+                  '${['周一', '周二', '周三', '周四', '周五', '周六', '周日'][_day.weekday - 1]}',
               action: IconButton.filledTonal(
                 onPressed: () => _edit(context, repo, null),
                 icon: const Icon(Icons.add),
@@ -129,7 +126,10 @@ class _SchedulePageState extends State<SchedulePage> {
   }
 
   Future<void> _showDetails(
-      BuildContext context, ScheduleRepo repo, String id) async {
+    BuildContext context,
+    ScheduleRepo repo,
+    String id,
+  ) async {
     if (ModalRoute.of(context)?.isCurrent != true) return;
     final edit = await showEditorSheet<bool>(
       context,
@@ -141,7 +141,10 @@ class _SchedulePageState extends State<SchedulePage> {
   }
 
   Future<void> _edit(
-      BuildContext context, ScheduleRepo repo, ScheduleEvent? event) async {
+    BuildContext context,
+    ScheduleRepo repo,
+    ScheduleEvent? event,
+  ) async {
     if (ModalRoute.of(context)?.isCurrent != true) return;
     // A card callback can outlive its object until the next rebuild.
     final current = event == null
@@ -175,7 +178,8 @@ class _EventDetails extends StatelessWidget {
         final close = TextButton(
           onPressed: () => Navigator.of(context).pop(false),
           style: TextButton.styleFrom(
-              minimumSize: const Size(0, LayoutTokens.controlMinHeight)),
+            minimumSize: const Size(0, LayoutTokens.controlMinHeight),
+          ),
           child: const Text('关闭'),
         );
         return Column(
@@ -203,24 +207,36 @@ class _EventDetails extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(event.title,
-                        style: theme.textTheme.headlineSmall?.copyWith(
-                            color: scheme.onPrimaryContainer,
-                            fontWeight: FontWeight.w600)),
+                    Text(
+                      event.title,
+                      style: theme.textTheme.headlineSmall?.copyWith(
+                        color: scheme.onPrimaryContainer,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
                     const SizedBox(height: LayoutTokens.actionGap),
-                    Text(event.timeLabel,
-                        style: theme.textTheme.titleLarge
-                            ?.copyWith(color: scheme.onPrimaryContainer)),
+                    Text(
+                      event.timeLabel,
+                      style: theme.textTheme.titleLarge?.copyWith(
+                        color: scheme.onPrimaryContainer,
+                      ),
+                    ),
                     if (event.endMinutes == null) ...[
                       const SizedBox(height: LayoutTokens.compactGap),
-                      Text('未设置结束时间',
-                          style: theme.textTheme.bodySmall
-                              ?.copyWith(color: scheme.onPrimaryContainer)),
+                      Text(
+                        '未设置结束时间',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: scheme.onPrimaryContainer,
+                        ),
+                      ),
                     ],
                     const SizedBox(height: LayoutTokens.relatedGap),
-                    Text(fmtDate(event.date),
-                        style: theme.textTheme.bodyMedium
-                            ?.copyWith(color: scheme.onPrimaryContainer)),
+                    Text(
+                      fmtDate(event.date),
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: scheme.onPrimaryContainer,
+                      ),
+                    ),
                   ],
                 ),
               ),
@@ -239,37 +255,43 @@ class _EventDetails extends StatelessWidget {
                 child: Text(
                   event.note?.isNotEmpty == true ? event.note! : '暂无备注',
                   style: theme.textTheme.bodyLarge?.copyWith(
-                      color: event.note?.isNotEmpty == true
-                          ? scheme.onSurface
-                          : scheme.onSurfaceVariant),
+                    color: event.note?.isNotEmpty == true
+                        ? scheme.onSurface
+                        : scheme.onSurfaceVariant,
+                  ),
                 ),
               ),
               const SizedBox(height: LayoutTokens.sectionGap),
-              LayoutBuilder(builder: (context, constraints) {
-                final edit = FilledButton(
-                  onPressed: () => Navigator.of(context).pop(true),
-                  style: FilledButton.styleFrom(
-                      minimumSize:
-                          const Size(0, LayoutTokens.controlMinHeight)),
-                  child: const Text('编辑日程'),
-                );
-                if (constraints.maxWidth < LayoutTokens.headingInlineMinWidth ||
-                    MediaQuery.textScalerOf(context).scale(14) > 24) {
-                  return Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  final edit = FilledButton(
+                    onPressed: () => Navigator.of(context).pop(true),
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size(0, LayoutTokens.controlMinHeight),
+                    ),
+                    child: const Text('编辑日程'),
+                  );
+                  if (constraints.maxWidth <
+                          LayoutTokens.headingInlineMinWidth ||
+                      MediaQuery.textScalerOf(context).scale(14) > 24) {
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        edit,
+                        const SizedBox(height: LayoutTokens.relatedGap),
+                        close,
+                      ],
+                    );
+                  }
+                  return Row(
                     children: [
-                      edit,
-                      const SizedBox(height: LayoutTokens.relatedGap),
-                      close,
+                      Expanded(child: close),
+                      const SizedBox(width: LayoutTokens.relatedGap),
+                      Expanded(child: edit),
                     ],
                   );
-                }
-                return Row(children: [
-                  Expanded(child: close),
-                  const SizedBox(width: LayoutTokens.relatedGap),
-                  Expanded(child: edit),
-                ]);
-              }),
+                },
+              ),
             ],
           ],
         );
@@ -300,54 +322,68 @@ class _DateStrip extends StatelessWidget {
       child: Row(
         children: [
           for (var i = 0; i < 14; i++)
-            Builder(builder: (context) {
-              final date = DateTime(today.year, today.month, today.day - 3 + i);
-              final selected = DateUtils.isSameDay(date, day);
-              final isToday = DateUtils.isSameDay(date, today);
-              final weekday = '周${'一二三四五六日'[date.weekday - 1]}';
-              return Padding(
-                padding: const EdgeInsets.only(right: LayoutTokens.compactGap),
-                child: ChoiceChip(
-                  key: ValueKey(date),
-                  showCheckmark: false,
-                  selectedColor: scheme.primaryContainer,
-                  backgroundColor: scheme.surfaceContainerLow,
-                  side: BorderSide.none,
-                  shape: RoundedRectangleBorder(
-                      borderRadius:
-                          BorderRadius.circular(LayoutTokens.cardRadius)),
-                  labelPadding: const EdgeInsets.symmetric(
-                    horizontal: LayoutTokens.relatedGap,
-                    vertical: LayoutTokens.compactGap,
+            Builder(
+              builder: (context) {
+                final date = DateTime(
+                  today.year,
+                  today.month,
+                  today.day - 3 + i,
+                );
+                final selected = DateUtils.isSameDay(date, day);
+                final isToday = DateUtils.isSameDay(date, today);
+                final weekday = '周${'一二三四五六日'[date.weekday - 1]}';
+                return Padding(
+                  padding: const EdgeInsets.only(
+                    right: LayoutTokens.compactGap,
                   ),
-                  label: Semantics(
-                    label: '${fmtDate(date)}，$weekday${isToday ? '，今天' : ''}',
-                    excludeSemantics: true,
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text('${date.day}',
+                  child: ChoiceChip(
+                    key: ValueKey(date),
+                    showCheckmark: false,
+                    selectedColor: scheme.primaryContainer,
+                    backgroundColor: scheme.surfaceContainerLow,
+                    side: BorderSide.none,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(
+                        LayoutTokens.cardRadius,
+                      ),
+                    ),
+                    labelPadding: const EdgeInsets.symmetric(
+                      horizontal: LayoutTokens.relatedGap,
+                      vertical: LayoutTokens.compactGap,
+                    ),
+                    label: Semantics(
+                      label: '${fmtDate(date)}，$weekday${isToday ? '，今天' : ''}',
+                      excludeSemantics: true,
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            '${date.day}',
                             style: theme.textTheme.titleMedium?.copyWith(
                               fontWeight: FontWeight.w600,
                               color: selected
                                   ? scheme.onPrimaryContainer
                                   : scheme.onSurface,
-                            )),
-                        const SizedBox(height: LayoutTokens.compactGap),
-                        Text(isToday ? '今天' : weekday,
+                            ),
+                          ),
+                          const SizedBox(height: LayoutTokens.compactGap),
+                          Text(
+                            isToday ? '今天' : weekday,
                             style: theme.textTheme.labelSmall?.copyWith(
                               color: selected
                                   ? scheme.onPrimaryContainer
                                   : scheme.onSurfaceVariant,
-                            )),
-                      ],
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
+                    selected: selected,
+                    onSelected: (_) => onSelected(date),
                   ),
-                  selected: selected,
-                  onSelected: (_) => onSelected(date),
-                ),
-              );
-            }),
+                );
+              },
+            ),
         ],
       ),
     );
@@ -390,14 +426,15 @@ class _EventCardState extends State<_EventCard> {
         if (errorContext == null ||
             target is! RenderBox ||
             !target.attached ||
-            !target.hasSize) return;
+            !target.hasSize)
+          return;
         // Only scroll this list; offscreen errors remain available on return.
         Scrollable.maybeOf(errorContext)?.position.ensureVisible(
-              target,
-              alignment: 0.1,
-              duration: const Duration(milliseconds: 200),
-              curve: Curves.easeOutCubic,
-            );
+          target,
+          alignment: 0.1,
+          duration: MotionTokens.controlFade,
+          curve: MotionTokens.fadeIn,
+        );
       });
     }
   }
@@ -412,7 +449,8 @@ class _EventCardState extends State<_EventCard> {
       color: scheme.surfaceContainerLow,
       margin: const EdgeInsets.only(bottom: LayoutTokens.relatedGap),
       shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(LayoutTokens.cardRadius)),
+        borderRadius: BorderRadius.circular(LayoutTokens.cardRadius),
+      ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: widget.onEdit,
@@ -425,11 +463,13 @@ class _EventCardState extends State<_EventCard> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Expanded(
-                    child: Text(event.timeLabel,
-                        style: theme.textTheme.titleMedium?.copyWith(
-                          color: scheme.primary,
-                          fontWeight: FontWeight.w600,
-                        )),
+                    child: Text(
+                      event.timeLabel,
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        color: scheme.primary,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
                   ),
                   IconButton(
                     onPressed: widget.onDetails,
@@ -444,14 +484,20 @@ class _EventCardState extends State<_EventCard> {
                 ],
               ),
               const SizedBox(height: LayoutTokens.compactGap),
-              Text(event.title,
-                  style: theme.textTheme.titleMedium
-                      ?.copyWith(fontWeight: FontWeight.w600)),
+              Text(
+                event.title,
+                style: theme.textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
               if (event.note != null && event.note!.isNotEmpty) ...[
                 const SizedBox(height: LayoutTokens.compactGap),
-                Text(event.note!,
-                    style: theme.textTheme.bodyMedium
-                        ?.copyWith(color: scheme.onSurfaceVariant)),
+                Text(
+                  event.note!,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
               ],
               if (widget.deleting) ...[
                 const SizedBox(height: LayoutTokens.relatedGap),
@@ -465,9 +511,12 @@ class _EventCardState extends State<_EventCard> {
                 Semantics(
                   key: _errorKey,
                   liveRegion: true,
-                  child: Text('删除失败，请重试。',
-                      style: theme.textTheme.bodyMedium
-                          ?.copyWith(color: scheme.error)),
+                  child: Text(
+                    '删除失败，请重试。',
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: scheme.error,
+                    ),
+                  ),
                 ),
                 TextButton(
                   onPressed: widget.onDelete,
@@ -493,10 +542,12 @@ class _EventEditor extends StatefulWidget {
 }
 
 class _EventEditorState extends State<_EventEditor> {
-  late final TextEditingController _title =
-      TextEditingController(text: widget.event?.title ?? '');
-  late final TextEditingController _note =
-      TextEditingController(text: widget.event?.note ?? '');
+  late final TextEditingController _title = TextEditingController(
+    text: widget.event?.title ?? '',
+  );
+  late final TextEditingController _note = TextEditingController(
+    text: widget.event?.note ?? '',
+  );
   final _titleFocus = FocusNode();
   final _titleKey = GlobalKey();
   final _errorKey = GlobalKey();
@@ -535,8 +586,8 @@ class _EventEditorState extends State<_EventEditor> {
       Scrollable.ensureVisible(
         key.currentContext!,
         alignment: 0.1,
-        duration: const Duration(milliseconds: 200),
-        curve: Curves.easeOutCubic,
+        duration: MotionTokens.controlFade,
+        curve: MotionTokens.fadeIn,
       );
     });
   }
@@ -573,7 +624,8 @@ class _EventEditorState extends State<_EventEditor> {
       setState(() {
         _saving = false;
         _saveFailed = true;
-        _missing = widget.event != null &&
+        _missing =
+            widget.event != null &&
             !widget.repo.items.any((item) => item.id == widget.event!.id);
       });
       _reveal(_errorKey);
@@ -673,8 +725,10 @@ class _EventEditorState extends State<_EventEditor> {
                       ),
                       if (onClear == null) ...[
                         const SizedBox(width: LayoutTokens.relatedGap),
-                        Icon(Icons.chevron_right,
-                            color: scheme.onSurfaceVariant),
+                        Icon(
+                          Icons.chevron_right,
+                          color: scheme.onSurfaceVariant,
+                        ),
                       ],
                     ],
                   ),
@@ -708,13 +762,18 @@ class _EventEditorState extends State<_EventEditor> {
       children: [
         Semantics(
           header: true,
-          child: Text(widget.event == null ? '新建日程' : '编辑日程',
-              style: theme.textTheme.titleLarge),
+          child: Text(
+            widget.event == null ? '新建日程' : '编辑日程',
+            style: theme.textTheme.titleLarge,
+          ),
         ),
         const SizedBox(height: LayoutTokens.compactGap),
-        Text('安排时间，也留下一点提醒自己的细节。',
-            style: theme.textTheme.bodyMedium
-                ?.copyWith(color: scheme.onSurfaceVariant)),
+        Text(
+          '安排时间，也留下一点提醒自己的细节。',
+          style: theme.textTheme.bodyMedium?.copyWith(
+            color: scheme.onSurfaceVariant,
+          ),
+        ),
         const SizedBox(height: LayoutTokens.sectionGap),
         _section('日程信息', [
           Padding(
@@ -783,9 +842,12 @@ class _EventEditorState extends State<_EventEditor> {
               padding: const EdgeInsets.all(LayoutTokens.cardInset),
               child: Semantics(
                 liveRegion: true,
-                child: Text('结束时间需晚于开始时间',
-                    style: theme.textTheme.bodyMedium
-                        ?.copyWith(color: scheme.error)),
+                child: Text(
+                  '结束时间需晚于开始时间',
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: scheme.error,
+                  ),
+                ),
               ),
             ),
         ]),
@@ -801,36 +863,42 @@ class _EventEditorState extends State<_EventEditor> {
           ),
           const SizedBox(height: LayoutTokens.relatedGap),
         ],
-        LayoutBuilder(builder: (context, constraints) {
-          final save = FilledButton(
-            onPressed: _saving || _missing || _invalidRange ? null : _save,
-            style: FilledButton.styleFrom(
-                minimumSize: const Size(0, LayoutTokens.controlMinHeight)),
-            child: Text(_saving ? '保存中…' : '保存'),
-          );
-          final cancel = TextButton(
-            onPressed: _saving ? null : () => Navigator.pop(context),
-            style: TextButton.styleFrom(
-                minimumSize: const Size(0, LayoutTokens.controlMinHeight)),
-            child: const Text('取消'),
-          );
-          if (constraints.maxWidth < LayoutTokens.headingInlineMinWidth ||
-              MediaQuery.textScalerOf(context).scale(14) > 24) {
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final save = FilledButton(
+              onPressed: _saving || _missing || _invalidRange ? null : _save,
+              style: FilledButton.styleFrom(
+                minimumSize: const Size(0, LayoutTokens.controlMinHeight),
+              ),
+              child: Text(_saving ? '保存中…' : '保存'),
+            );
+            final cancel = TextButton(
+              onPressed: _saving ? null : () => Navigator.pop(context),
+              style: TextButton.styleFrom(
+                minimumSize: const Size(0, LayoutTokens.controlMinHeight),
+              ),
+              child: const Text('取消'),
+            );
+            if (constraints.maxWidth < LayoutTokens.headingInlineMinWidth ||
+                MediaQuery.textScalerOf(context).scale(14) > 24) {
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  save,
+                  const SizedBox(height: LayoutTokens.relatedGap),
+                  cancel,
+                ],
+              );
+            }
+            return Row(
               children: [
-                save,
-                const SizedBox(height: LayoutTokens.relatedGap),
-                cancel,
+                Expanded(child: cancel),
+                const SizedBox(width: LayoutTokens.relatedGap),
+                Expanded(child: save),
               ],
             );
-          }
-          return Row(children: [
-            Expanded(child: cancel),
-            const SizedBox(width: LayoutTokens.relatedGap),
-            Expanded(child: save),
-          ]);
-        }),
+          },
+        ),
       ],
     );
   }

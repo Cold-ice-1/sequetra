@@ -67,10 +67,12 @@ abstract final class GlassTokens {
   static const standardBlurSigma = 18.0;
 
   /// Page wash alphas behind module pages.
-  static const pageWashTopAlphaLight = 0.08;
-  static const pageWashBottomAlphaLight = 0.03;
-  static const pageWashTopAlphaDark = 0.12;
-  static const pageWashBottomAlphaDark = 0.04;
+  static const pageWashTopAlphaLight = 0.10;
+  static const pageWashMidAlphaLight = 0.05;
+  static const pageWashBottomAlphaLight = 0.20;
+  static const pageWashTopAlphaDark = 0.14;
+  static const pageWashMidAlphaDark = 0.08;
+  static const pageWashBottomAlphaDark = 0.26;
 
   // ── Liquid-glass Dock ─────────────────────────────────────────────
   /// Touch glow is a soft radial light, strongest at Ultra. It is a

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../motion/motion.dart';
 import 'springs.dart';
 
 /// One pushed layer in the shell's page stack.
@@ -41,11 +42,11 @@ class PageStackController extends ChangeNotifier {
 
   final AnimationController animation;
   PageStackController(TickerProvider vsync)
-      : animation = AnimationController(
-          vsync: vsync,
-          duration: MotionTokens.pagePush,
-          reverseDuration: MotionTokens.pagePop,
-        );
+    : animation = AnimationController(
+        vsync: vsync,
+        duration: MotionTokens.pagePush,
+        reverseDuration: MotionTokens.pagePop,
+      );
 
   bool get isUp => _layer != null;
 
@@ -104,34 +105,29 @@ class _PageStackState extends State<PageStack> {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
     return AnimatedBuilder(
       animation: Listenable.merge([_ctrl, _ctrl.animation]),
       builder: (context, _) {
         final layer = _ctrl.layer;
         final t = _ctrl.animation.value;
         final width = MediaQuery.sizeOf(context).width;
-        const slideCurve = Curves.easeInOutCubicEmphasized;
+        const slideCurve = MotionTokens.pageSlide;
         final slideT = slideCurve.transform(t);
-        // Incoming fade: overlay of pure surface color that lifts between
-        // 10% and 60% of the travel (color laid over, not widget opacity).
-        final inOverlay =
-            1 - const Interval(0.1, 0.6, curve: Curves.easeOutCubic).transform(t);
-        final outOverlay =
-            const Interval(0, 0.45, curve: Curves.easeIn).transform(t) * 0.9;
+        // iOS-style push: the incoming page travels the full width
+        // while the base parallaxes a quarter width and dims, instead
+        // of both pages sliding a quarter width under white veils.
         return Stack(
           children: [
-            // Base page: slides out a quarter width and tints over.
             Transform.translate(
-              offset: Offset(-0.25 * width * slideT, 0),
+              offset: Offset(-0.28 * width * slideT, 0),
               child: Stack(
                 fit: StackFit.expand,
                 children: [
                   widget.base,
-                  if (layer != null && outOverlay > 0)
+                  if (layer != null && slideT > 0)
                     IgnorePointer(
                       child: ColoredBox(
-                        color: scheme.surface.withValues(alpha: outOverlay),
+                        color: Colors.black.withValues(alpha: 0.14 * slideT),
                       ),
                     ),
                 ],
@@ -139,26 +135,31 @@ class _PageStackState extends State<PageStack> {
             ),
             if (layer != null)
               Transform.translate(
-                offset: Offset(0.25 * width * (1 - slideT), 0),
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    layer.builder(context),
-                    if (inOverlay > 0.01)
-                      IgnorePointer(
-                        child: ColoredBox(
-                          color: scheme.surface.withValues(alpha: inOverlay),
-                        ),
+                offset: Offset(width * (1 - slideT), 0),
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withValues(alpha: 0.18),
+                        blurRadius: 24,
+                        offset: const Offset(-6, 0),
                       ),
-                    // Left-edge drag-back strip.
-                    Positioned(
-                      left: 0,
-                      top: 0,
-                      bottom: 0,
-                      width: 28,
-                      child: _DragBackStrip(controller: _ctrl),
-                    ),
-                  ],
+                    ],
+                  ),
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      layer.builder(context),
+                      // Left-edge drag-back strip.
+                      Positioned(
+                        left: 0,
+                        top: 0,
+                        bottom: 0,
+                        width: 28,
+                        child: _DragBackStrip(controller: _ctrl),
+                      ),
+                    ],
+                  ),
                 ),
               ),
           ],
@@ -207,8 +208,9 @@ class _DragBackStripState extends State<_DragBackStrip> {
           _lastStamp = e.timeStamp;
         }
         final width = MediaQuery.sizeOf(context).width;
-        widget.controller
-            .dragTo(((e.position.dx - _startX) / width).clamp(0, 1));
+        widget.controller.dragTo(
+          ((e.position.dx - _startX) / width).clamp(0, 1),
+        );
       },
       onPointerUp: (e) {
         if (e.pointer != _activePointer) return;

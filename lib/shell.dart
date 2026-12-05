@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import 'data/models.dart';
 import 'data/services.dart';
+import 'motion/motion.dart';
 import 'theme/design_tokens.dart';
 import 'theme/theme_settings.dart';
 import 'theme/theme_store.dart';
@@ -81,71 +82,67 @@ class _ShellPageState extends State<ShellPage> with TickerProviderStateMixin {
     final floating = settings.navStyle == XushiNavStyle.floating;
 
     final bottomInset = MediaQuery.paddingOf(context).bottom;
-    final base = Column(
+    // One continuous tinted field behind brand bar, pages and Dock:
+    // the wash used to start below the brand bar and fade to almost
+    // nothing at the bottom, so the Dock sat on a flat slab with a
+    // visible seam at the top and no hue for its lens to bend. The
+    // whole base is the captured backdrop; the Dock overlays it as a
+    // sibling, so what the glass refracts is exactly what is seen.
+    final base = Stack(
+      // The pressed Dock pill grows past the panel by design.
+      clipBehavior: Clip.none,
       children: [
-        _BrandBar(onSettings: _openThemeCenter),
-        Expanded(
-          child: Stack(
-            // The pressed Dock pill grows past the panel by design.
-            clipBehavior: Clip.none,
-            children: [
-              // Page content is the Dock's backdrop source. It stays
-              // mounted at every glass level so toggling the level
-              // never resets page state; with no glass consumer the
-              // layer captures nothing.
-              Positioned.fill(
-                child: BackdropLayer(
-                  backdrop: _dockBackdrop,
-                  child: Stack(
-                    children: [
-                      // Faint seed-color wash behind the pages (glass
-                      // on only): the Dock and hero cards sample a
-                      // tinted backdrop instead of a flat slab. Pure
-                      // decoration, never a fake glass surface.
-                      if (settings.glassLevel != XushiGlassLevel.none)
-                        const Positioned.fill(child: _PageWash()),
-                      Positioned.fill(
-                        child: Padding(
-                          // The floating dock overlays the content
-                          // area and the content slides under it, so
-                          // the glass has something to refract. Only
-                          // the system bottom inset stays here; the
-                          // Dock clearance moved into the pages'
-                          // scrollables (ModulePage). The fixed dock
-                          // reserves its own height plus the inset.
-                          padding: EdgeInsets.only(
-                            bottom: floating ? bottomInset : 64 + bottomInset,
-                          ),
-                          child: XushiTabView(
-                            index: _tab,
-                            animation: settings.tabAnimation,
-                            children: [
-                              const DaysPage(),
-                              const FocusPage(),
-                              StudyPage(onNewTask: _openSheet),
-                              const SchedulePage(),
-                            ],
-                          ),
+        Positioned.fill(
+          child: BackdropLayer(
+            backdrop: _dockBackdrop,
+            child: Stack(
+              children: [
+                if (settings.glassLevel != XushiGlassLevel.none)
+                  const Positioned.fill(child: _PageWash()),
+                Column(
+                  children: [
+                    _BrandBar(onSettings: _openThemeCenter),
+                    Expanded(
+                      child: Padding(
+                        // The floating dock overlays the content area
+                        // and the content slides under it, so the
+                        // glass has something to refract. Only the
+                        // system bottom inset stays here; the Dock
+                        // clearance moved into the pages' scrollables
+                        // (ModulePage). The fixed dock reserves its
+                        // own height plus the inset.
+                        padding: EdgeInsets.only(
+                          bottom: floating ? bottomInset : 64 + bottomInset,
+                        ),
+                        child: XushiTabView(
+                          index: _tab,
+                          animation: settings.tabAnimation,
+                          children: [
+                            const DaysPage(),
+                            const FocusPage(),
+                            StudyPage(onNewTask: _openSheet),
+                            const SchedulePage(),
+                          ],
                         ),
                       ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
-              ),
-              Positioned(
-                left: floating ? 20 : 0,
-                right: floating ? 20 : 0,
-                bottom: bottomInset + (floating ? 20 : 0),
-                child: NavigationDock(
-                  items: xushiDockItems,
-                  selectedIndex: _tab,
-                  onSelect: (i) => setState(() => _tab = i),
-                  glassLevel: settings.glassLevel,
-                  backdrop: _dockBackdrop,
-                  floating: floating,
-                ),
-              ),
-            ],
+              ],
+            ),
+          ),
+        ),
+        Positioned(
+          left: floating ? 20 : 0,
+          right: floating ? 20 : 0,
+          bottom: bottomInset + (floating ? 20 : 0),
+          child: NavigationDock(
+            items: xushiDockItems,
+            selectedIndex: _tab,
+            onSelect: (i) => setState(() => _tab = i),
+            glassLevel: settings.glassLevel,
+            backdrop: _dockBackdrop,
+            floating: floating,
           ),
         ),
       ],
@@ -195,12 +192,12 @@ class _ShellPageState extends State<ShellPage> with TickerProviderStateMixin {
   }
 }
 
-/// An extremely faint seed-color wash behind the module pages: the
-/// glass surfaces (Dock, hero cards) sample a tinted backdrop instead
-/// of a flat white slab, so refraction and tint read on otherwise
-/// empty pages. Pure background decoration — never a fake glass
-/// surface. Rendered only when glass is on; level none leaves the
-/// plain surface untouched.
+/// Seed-color wash behind the whole shell (brand bar, pages, and
+/// the area under the Dock): the glass surfaces sample a tinted,
+/// hue-varying backdrop instead of a flat slab, so refraction reads
+/// at rest on otherwise empty pages. Pure background decoration —
+/// never a fake glass surface. Rendered only when glass is on;
+/// level none leaves the plain surface untouched.
 class _PageWash extends StatelessWidget {
   const _PageWash();
 
@@ -208,25 +205,74 @@ class _PageWash extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final dark = scheme.brightness == Brightness.dark;
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [
-            scheme.primary.withValues(
-              alpha: dark
-                  ? GlassTokens.pageWashTopAlphaDark
-                  : GlassTokens.pageWashTopAlphaLight,
+    // Diagonal primary -> secondary -> primary field with stronger
+    // colour pooled at the bottom corners: a lens bending a uniform
+    // tint is invisible, so the region under the Dock carries real
+    // hue variation for the panel and pill edges to refract, while
+    // the middle stays quiet behind the cards.
+    return Stack(
+      children: [
+        Positioned.fill(
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                stops: const [0, 0.45, 1],
+                colors: [
+                  scheme.primary.withValues(
+                    alpha: dark
+                        ? GlassTokens.pageWashTopAlphaDark
+                        : GlassTokens.pageWashTopAlphaLight,
+                  ),
+                  scheme.secondary.withValues(
+                    alpha: dark
+                        ? GlassTokens.pageWashMidAlphaDark
+                        : GlassTokens.pageWashMidAlphaLight,
+                  ),
+                  scheme.primary.withValues(
+                    alpha: dark
+                        ? GlassTokens.pageWashBottomAlphaDark
+                        : GlassTokens.pageWashBottomAlphaLight,
+                  ),
+                ],
+              ),
             ),
-            scheme.primary.withValues(
-              alpha: dark
-                  ? GlassTokens.pageWashBottomAlphaDark
-                  : GlassTokens.pageWashBottomAlphaLight,
-            ),
-          ],
+          ),
         ),
-      ),
+        Positioned(
+          left: -90,
+          bottom: -70,
+          width: 300,
+          height: 220,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: RadialGradient(
+                colors: [
+                  scheme.primary.withValues(alpha: dark ? 0.30 : 0.22),
+                  scheme.primary.withValues(alpha: 0),
+                ],
+              ),
+            ),
+          ),
+        ),
+        Positioned(
+          right: -80,
+          bottom: -90,
+          width: 280,
+          height: 230,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: RadialGradient(
+                colors: [
+                  scheme.tertiary.withValues(alpha: dark ? 0.26 : 0.18),
+                  scheme.tertiary.withValues(alpha: 0),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ],
     );
   }
 }
@@ -321,8 +367,8 @@ class _SheetQuickAddState extends State<_SheetQuickAdd> {
       Scrollable.ensureVisible(
         key.currentContext!,
         alignment: 0.1,
-        duration: const Duration(milliseconds: 200),
-        curve: Curves.easeOutCubic,
+        duration: MotionTokens.controlFade,
+        curve: MotionTokens.fadeIn,
       );
     });
   }

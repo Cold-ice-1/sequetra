@@ -50,8 +50,12 @@ void main() {
     expect(ultra.panelLensHeight, greaterThan(standard.panelLensHeight));
     expect(ultra.glowPeak, greaterThan(standard.glowPeak));
 
-    // Kyant container tint alpha 0.4; Standard more opaque.
-    expect(ultra.containerColor.a, closeTo(0.4, 0.01));
+    // Themed container (primary-container hue, not Kyant neutral
+    // white); Standard more opaque.
+    expect(ultra.containerColor.a, closeTo(0.52, 0.01));
+    expect(ultra.containerColor, isNot(const Color(0xFFFAFAFA)));
+    final hueDistance = (ultra.containerColor.b - ultra.containerColor.r).abs();
+    expect(hueDistance, greaterThan(0.02));
     expect(standard.containerColor.a, greaterThan(ultra.containerColor.a));
     expect(ultraDark.containerColor, isNot(ultra.containerColor));
 
@@ -62,6 +66,18 @@ void main() {
     );
     expect(ultraHighContrast.panelLensHeight, ultra.panelLensHeight);
     expect(ultraHighContrast.chromaticAberration, isTrue);
+
+    // Resident rest lens + accent pill surface: the pill must read
+    // as glass while idle, not a grey slab that only lenses on press.
+    expect(none.pillRestLensFactor, 0);
+    expect(standard.pillRestLensFactor, greaterThan(0.25));
+    expect(ultra.pillRestLensFactor, greaterThan(standard.pillRestLensFactor));
+    expect(ultra.pillRestLensFactor, lessThan(1));
+    expect(ultra.pillSurfaceColor.a, inInclusiveRange(0.65, 0.9));
+    expect(
+      (ultra.pillSurfaceColor.b - ultra.pillSurfaceColor.r).abs(),
+      greaterThan(0.02),
+    );
 
     final lightShadows = GlassTokens.dockShadows(Brightness.light);
     final darkShadows = GlassTokens.dockShadows(Brightness.dark);
@@ -80,9 +96,9 @@ void main() {
     expect(g.fractionalForDx(50), 0);
     expect(g.fractionalForDx(150), 1);
     final lens = g.lensRectFor(1, 64);
-    expect(lens.left, 105);
-    expect(lens.top, 6);
-    expect(lens.width, 90);
-    expect(lens.height, 52);
+    expect(lens.left, 104);
+    expect(lens.top, 4);
+    expect(lens.width, 92);
+    expect(lens.height, 56);
   });
 }

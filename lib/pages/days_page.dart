@@ -4,6 +4,7 @@ import '../data/lunar.dart';
 import '../data/models.dart';
 import '../data/repos.dart';
 import '../data/services.dart';
+import '../motion/motion.dart';
 import '../theme/design_tokens.dart';
 import 'page_widgets.dart';
 
@@ -69,9 +70,12 @@ class DaysPage extends StatelessWidget {
                 ),
             ],
             const SizedBox(height: 8),
-            Text('点按卡片编辑，信息按钮查看详情，删除按钮移除；农历重复按农历月日逐年计算。',
-                style: theme.textTheme.bodySmall
-                    ?.copyWith(color: scheme.onSurfaceVariant)),
+            Text(
+              '点按卡片编辑，信息按钮查看详情，删除按钮移除；农历重复按农历月日逐年计算。',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: scheme.onSurfaceVariant,
+              ),
+            ),
           ],
         );
       },
@@ -79,7 +83,10 @@ class DaysPage extends StatelessWidget {
   }
 
   Future<void> _showDetails(
-      BuildContext context, DaysRepo repo, String id) async {
+    BuildContext context,
+    DaysRepo repo,
+    String id,
+  ) async {
     if (ModalRoute.of(context)?.isCurrent != true) return;
     final edit = await showEditorSheet<bool>(
       context,
@@ -91,11 +98,11 @@ class DaysPage extends StatelessWidget {
   }
 
   Future<void> _edit(
-      BuildContext context, DaysRepo repo, ImportantDay? day) async {
-    await showEditorSheet<void>(
-      context,
-      _DayEditor(repo: repo, day: day),
-    );
+    BuildContext context,
+    DaysRepo repo,
+    ImportantDay? day,
+  ) async {
+    await showEditorSheet<void>(context, _DayEditor(repo: repo, day: day));
   }
 }
 
@@ -111,9 +118,12 @@ class _DayDetails extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(label,
-              style: theme.textTheme.labelLarge
-                  ?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
+          Text(
+            label,
+            style: theme.textTheme.labelLarge?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
           const SizedBox(height: LayoutTokens.compactGap),
           Text(value, style: theme.textTheme.bodyLarge),
         ],
@@ -135,7 +145,8 @@ class _DayDetails extends StatelessWidget {
         final close = TextButton(
           onPressed: () => Navigator.of(context).pop(false),
           style: TextButton.styleFrom(
-              minimumSize: const Size(0, LayoutTokens.controlMinHeight)),
+            minimumSize: const Size(0, LayoutTokens.controlMinHeight),
+          ),
           child: const Text('关闭'),
         );
         return Column(
@@ -178,13 +189,14 @@ class _DayDetails extends StatelessWidget {
                     ],
                     const SizedBox(height: LayoutTokens.actionGap),
                     _field(
-                        context,
-                        '重复方式',
-                        !day.yearlyRepeat
-                            ? '不重复'
-                            : day.lunarRepeat
-                                ? '每年（农历）'
-                                : '每年（公历）'),
+                      context,
+                      '重复方式',
+                      !day.yearlyRepeat
+                          ? '不重复'
+                          : day.lunarRepeat
+                          ? '每年（农历）'
+                          : '每年（公历）',
+                    ),
                     if (day.yearlyRepeat) ...[
                       const SizedBox(height: LayoutTokens.actionGap),
                       _field(context, '下次日期', fmtDate(day.nextOccurrence(now))),
@@ -193,31 +205,36 @@ class _DayDetails extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: LayoutTokens.sectionGap),
-              LayoutBuilder(builder: (context, constraints) {
-                final edit = FilledButton(
-                  onPressed: () => Navigator.of(context).pop(true),
-                  style: FilledButton.styleFrom(
-                      minimumSize:
-                          const Size(0, LayoutTokens.controlMinHeight)),
-                  child: const Text('编辑重要日'),
-                );
-                if (constraints.maxWidth < LayoutTokens.headingInlineMinWidth ||
-                    MediaQuery.textScalerOf(context).scale(14) > 24) {
-                  return Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  final edit = FilledButton(
+                    onPressed: () => Navigator.of(context).pop(true),
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size(0, LayoutTokens.controlMinHeight),
+                    ),
+                    child: const Text('编辑重要日'),
+                  );
+                  if (constraints.maxWidth <
+                          LayoutTokens.headingInlineMinWidth ||
+                      MediaQuery.textScalerOf(context).scale(14) > 24) {
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        edit,
+                        const SizedBox(height: LayoutTokens.relatedGap),
+                        close,
+                      ],
+                    );
+                  }
+                  return Row(
                     children: [
-                      edit,
-                      const SizedBox(height: LayoutTokens.relatedGap),
-                      close,
+                      Expanded(child: close),
+                      const SizedBox(width: LayoutTokens.relatedGap),
+                      Expanded(child: edit),
                     ],
                   );
-                }
-                return Row(children: [
-                  Expanded(child: close),
-                  const SizedBox(width: LayoutTokens.relatedGap),
-                  Expanded(child: edit),
-                ]);
-              }),
+                },
+              ),
             ],
           ],
         );
@@ -245,18 +262,17 @@ class _Hero extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(day.title,
-              style: theme.textTheme.headlineSmall?.copyWith(
-                  color: scheme.onPrimaryContainer,
-                  fontWeight: FontWeight.w600)),
+          Text(
+            day.title,
+            style: theme.textTheme.headlineSmall?.copyWith(
+              color: scheme.onPrimaryContainer,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
           const SizedBox(height: LayoutTokens.actionGap),
           _Countdown(count: count),
           const SizedBox(height: LayoutTokens.actionGap),
-          _DateDetails(
-            day: day,
-            next: next,
-            color: scheme.onPrimaryContainer,
-          ),
+          _DateDetails(day: day, next: next, color: scheme.onPrimaryContainer),
         ],
       ),
     );
@@ -280,46 +296,63 @@ class _Countdown extends StatelessWidget {
     return Semantics(
       label: _countdownLabel(count),
       excludeSemantics: true,
-      child: LayoutBuilder(builder: (context, constraints) {
-        // Use a compact display tier on phones, without disabling the user's
-        // text scaler. The unit can wrap independently of the day count.
-        final metricStyle =
-            constraints.maxWidth >= LayoutTokens.wideMetricMinWidth
-                ? theme.textTheme.displayLarge
-                : theme.textTheme.displaySmall;
-        if (count == 0) {
-          return Text('就是今天',
-              style: theme.textTheme.headlineMedium
-                  ?.copyWith(color: color, fontWeight: FontWeight.w600));
-        }
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(count > 0 ? '还有' : '已过去',
-                style: theme.textTheme.labelLarge?.copyWith(color: color)),
-            const SizedBox(height: LayoutTokens.compactGap),
-            Wrap(
-              spacing: LayoutTokens.compactGap,
-              runSpacing: LayoutTokens.compactGap,
-              crossAxisAlignment: WrapCrossAlignment.end,
-              children: [
-                Text('${count.abs()}',
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          // Use a compact display tier on phones, without disabling the user's
+          // text scaler. The unit can wrap independently of the day count.
+          final metricStyle =
+              constraints.maxWidth >= LayoutTokens.wideMetricMinWidth
+              ? theme.textTheme.displayLarge
+              : theme.textTheme.displaySmall;
+          if (count == 0) {
+            return Text(
+              '就是今天',
+              style: theme.textTheme.headlineMedium?.copyWith(
+                color: color,
+                fontWeight: FontWeight.w600,
+              ),
+            );
+          }
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                count > 0 ? '还有' : '已过去',
+                style: theme.textTheme.labelLarge?.copyWith(color: color),
+              ),
+              const SizedBox(height: LayoutTokens.compactGap),
+              Wrap(
+                spacing: LayoutTokens.compactGap,
+                runSpacing: LayoutTokens.compactGap,
+                crossAxisAlignment: WrapCrossAlignment.end,
+                children: [
+                  Text(
+                    '${count.abs()}',
                     style: metricStyle?.copyWith(
-                        color: color, fontWeight: FontWeight.w600)),
-                Text('天',
-                    style: theme.textTheme.titleLarge?.copyWith(color: color)),
-              ],
-            ),
-          ],
-        );
-      }),
+                      color: color,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  Text(
+                    '天',
+                    style: theme.textTheme.titleLarge?.copyWith(color: color),
+                  ),
+                ],
+              ),
+            ],
+          );
+        },
+      ),
     );
   }
 }
 
 class _DateDetails extends StatelessWidget {
-  const _DateDetails(
-      {required this.day, required this.next, required this.color});
+  const _DateDetails({
+    required this.day,
+    required this.next,
+    required this.color,
+  });
 
   final ImportantDay day;
   final DateTime next;
@@ -336,12 +369,16 @@ class _DateDetails extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(fmtDate(next),
-            style: theme.textTheme.bodyMedium?.copyWith(color: color)),
+        Text(
+          fmtDate(next),
+          style: theme.textTheme.bodyMedium?.copyWith(color: color),
+        ),
         if (notes.isNotEmpty) ...[
           const SizedBox(height: LayoutTokens.compactGap),
-          Text(notes.join(' · '),
-              style: theme.textTheme.bodySmall?.copyWith(color: color)),
+          Text(
+            notes.join(' · '),
+            style: theme.textTheme.bodySmall?.copyWith(color: color),
+          ),
         ],
       ],
     );
@@ -370,8 +407,7 @@ class _DayRow extends StatefulWidget {
   State<_DayRow> createState() => _DayRowState();
 }
 
-class _DayRowState extends State<_DayRow>
-    with AutomaticKeepAliveClientMixin {
+class _DayRowState extends State<_DayRow> with AutomaticKeepAliveClientMixin {
   final _errorKey = GlobalKey();
   bool _deleting = false;
   ImportantDay? _failedDay;
@@ -413,20 +449,22 @@ class _DayRowState extends State<_DayRow>
           WidgetsBinding.instance.addPostFrameCallback((_) {
             if (!mounted ||
                 !identical(_failedDay, remaining) ||
-                !identical(widget.currentDay(), remaining)) return;
+                !identical(widget.currentDay(), remaining))
+              return;
             final errorContext = _errorKey.currentContext;
             final target = errorContext?.findRenderObject();
             if (errorContext == null ||
                 target is! RenderBox ||
                 !target.attached ||
-                !target.hasSize) return;
+                !target.hasSize)
+              return;
             // Offscreen errors stay available on return; scroll only this list.
             Scrollable.maybeOf(errorContext)?.position.ensureVisible(
-                  target,
-                  alignment: 0.1,
-                  duration: const Duration(milliseconds: 200),
-                  curve: Curves.easeOutCubic,
-                );
+              target,
+              alignment: 0.1,
+              duration: MotionTokens.controlFade,
+              curve: MotionTokens.fadeIn,
+            );
           });
         }
       }
@@ -453,7 +491,8 @@ class _DayRowState extends State<_DayRow>
       color: scheme.surfaceContainerLow,
       margin: const EdgeInsets.only(bottom: LayoutTokens.relatedGap),
       shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(LayoutTokens.cardRadius)),
+        borderRadius: BorderRadius.circular(LayoutTokens.cardRadius),
+      ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: !enabled
@@ -466,20 +505,29 @@ class _DayRowState extends State<_DayRow>
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(day.title,
-                  style: theme.textTheme.titleMedium
-                      ?.copyWith(fontWeight: FontWeight.w600)),
+              Text(
+                day.title,
+                style: theme.textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
               const SizedBox(height: LayoutTokens.compactGap),
               _DateDetails(
-                  day: day, next: next, color: scheme.onSurfaceVariant),
+                day: day,
+                next: next,
+                color: scheme.onSurfaceVariant,
+              ),
               const SizedBox(height: LayoutTokens.relatedGap),
               Row(
                 children: [
                   Expanded(
-                    child: Text(_countdownLabel(day.daysUntil(now)),
-                        style: theme.textTheme.labelLarge?.copyWith(
-                            color: scheme.primary,
-                            fontWeight: FontWeight.w600)),
+                    child: Text(
+                      _countdownLabel(day.daysUntil(now)),
+                      style: theme.textTheme.labelLarge?.copyWith(
+                        color: scheme.primary,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
                   ),
                   const SizedBox(width: LayoutTokens.relatedGap),
                   IconButton(
@@ -510,9 +558,12 @@ class _DayRowState extends State<_DayRow>
                 Semantics(
                   key: _errorKey,
                   liveRegion: true,
-                  child: Text('删除失败，请重试。',
-                      style: theme.textTheme.bodyMedium
-                          ?.copyWith(color: scheme.error)),
+                  child: Text(
+                    '删除失败，请重试。',
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: scheme.error,
+                    ),
+                  ),
                 ),
                 TextButton(
                   onPressed: !enabled
@@ -543,8 +594,9 @@ class _DayEditor extends StatefulWidget {
 }
 
 class _DayEditorState extends State<_DayEditor> {
-  late final TextEditingController _title =
-      TextEditingController(text: widget.day?.title ?? '');
+  late final TextEditingController _title = TextEditingController(
+    text: widget.day?.title ?? '',
+  );
   final _titleFocus = FocusNode();
   final _titleKey = GlobalKey();
   final _errorKey = GlobalKey();
@@ -569,8 +621,8 @@ class _DayEditorState extends State<_DayEditor> {
       Scrollable.ensureVisible(
         key.currentContext!,
         alignment: 0.1,
-        duration: const Duration(milliseconds: 200),
-        curve: Curves.easeOutCubic,
+        duration: MotionTokens.controlFade,
+        curve: MotionTokens.fadeIn,
       );
     });
   }
@@ -606,7 +658,8 @@ class _DayEditorState extends State<_DayEditor> {
       setState(() {
         _saving = false;
         _saveFailed = true;
-        _missing = widget.day != null &&
+        _missing =
+            widget.day != null &&
             !widget.repo.items.any((item) => item.id == widget.day!.id);
       });
       _reveal(_errorKey);
@@ -661,13 +714,18 @@ class _DayEditorState extends State<_DayEditor> {
       children: [
         Semantics(
           header: true,
-          child: Text(widget.day == null ? '新建重要日' : '编辑重要日',
-              style: theme.textTheme.titleLarge),
+          child: Text(
+            widget.day == null ? '新建重要日' : '编辑重要日',
+            style: theme.textTheme.titleLarge,
+          ),
         ),
         const SizedBox(height: LayoutTokens.compactGap),
-        Text('记下值得期待和纪念的日子。',
-            style: theme.textTheme.bodyMedium
-                ?.copyWith(color: scheme.onSurfaceVariant)),
+        Text(
+          '记下值得期待和纪念的日子。',
+          style: theme.textTheme.bodyMedium?.copyWith(
+            color: scheme.onSurfaceVariant,
+          ),
+        ),
         const SizedBox(height: LayoutTokens.sectionGap),
         _section('基本信息', [
           Padding(
@@ -710,13 +768,18 @@ class _DayEditorState extends State<_DayEditor> {
                           children: [
                             Text('日期', style: theme.textTheme.titleSmall),
                             const SizedBox(height: LayoutTokens.compactGap),
-                            Text(fmtDate(_date),
-                                style: theme.textTheme.bodyLarge),
+                            Text(
+                              fmtDate(_date),
+                              style: theme.textTheme.bodyLarge,
+                            ),
                             if (lunar != null) ...[
                               const SizedBox(height: LayoutTokens.compactGap),
-                              Text('农历${lunar.label}',
-                                  style: theme.textTheme.bodyMedium?.copyWith(
-                                      color: scheme.onSurfaceVariant)),
+                              Text(
+                                '农历${lunar.label}',
+                                style: theme.textTheme.bodyMedium?.copyWith(
+                                  color: scheme.onSurfaceVariant,
+                                ),
+                              ),
                             ],
                           ],
                         ),
@@ -734,8 +797,9 @@ class _DayEditorState extends State<_DayEditor> {
         _section('重复规则', [
           SwitchListTile(
             contentPadding: const EdgeInsets.symmetric(
-                horizontal: LayoutTokens.cardInset,
-                vertical: LayoutTokens.compactGap),
+              horizontal: LayoutTokens.cardInset,
+              vertical: LayoutTokens.compactGap,
+            ),
             title: const Text('每年重复'),
             value: _repeat,
             onChanged: _saving ? null : (v) => setState(() => _repeat = v),
@@ -744,8 +808,9 @@ class _DayEditorState extends State<_DayEditor> {
             Divider(height: 1, color: scheme.outlineVariant),
             SwitchListTile(
               contentPadding: const EdgeInsets.symmetric(
-                  horizontal: LayoutTokens.cardInset,
-                  vertical: LayoutTokens.compactGap),
+                horizontal: LayoutTokens.cardInset,
+                vertical: LayoutTokens.compactGap,
+              ),
               title: const Text('按农历重复'),
               subtitle: const Text('按所选日期对应的农历月日逐年计算'),
               value: _lunar,
@@ -765,36 +830,42 @@ class _DayEditorState extends State<_DayEditor> {
           ),
           const SizedBox(height: LayoutTokens.relatedGap),
         ],
-        LayoutBuilder(builder: (context, constraints) {
-          final save = FilledButton(
-            onPressed: _saving || _missing ? null : _save,
-            style: FilledButton.styleFrom(
-                minimumSize: const Size(0, LayoutTokens.controlMinHeight)),
-            child: Text(_saving ? '保存中…' : '保存'),
-          );
-          final cancel = TextButton(
-            onPressed: _saving ? null : () => Navigator.pop(context),
-            style: TextButton.styleFrom(
-                minimumSize: const Size(0, LayoutTokens.controlMinHeight)),
-            child: const Text('取消'),
-          );
-          if (constraints.maxWidth < LayoutTokens.headingInlineMinWidth ||
-              MediaQuery.textScalerOf(context).scale(14) > 24) {
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final save = FilledButton(
+              onPressed: _saving || _missing ? null : _save,
+              style: FilledButton.styleFrom(
+                minimumSize: const Size(0, LayoutTokens.controlMinHeight),
+              ),
+              child: Text(_saving ? '保存中…' : '保存'),
+            );
+            final cancel = TextButton(
+              onPressed: _saving ? null : () => Navigator.pop(context),
+              style: TextButton.styleFrom(
+                minimumSize: const Size(0, LayoutTokens.controlMinHeight),
+              ),
+              child: const Text('取消'),
+            );
+            if (constraints.maxWidth < LayoutTokens.headingInlineMinWidth ||
+                MediaQuery.textScalerOf(context).scale(14) > 24) {
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  save,
+                  const SizedBox(height: LayoutTokens.relatedGap),
+                  cancel,
+                ],
+              );
+            }
+            return Row(
               children: [
-                save,
-                const SizedBox(height: LayoutTokens.relatedGap),
-                cancel,
+                Expanded(child: cancel),
+                const SizedBox(width: LayoutTokens.relatedGap),
+                Expanded(child: save),
               ],
             );
-          }
-          return Row(children: [
-            Expanded(child: cancel),
-            const SizedBox(width: LayoutTokens.relatedGap),
-            Expanded(child: save),
-          ]);
-        }),
+          },
+        ),
       ],
     );
   }
