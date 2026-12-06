@@ -5,7 +5,6 @@ import 'package:flutter/material.dart';
 import '../motion/motion.dart';
 import '../theme/design_tokens.dart';
 import '../theme/theme_settings.dart';
-import '../ui/glass_adapter.dart';
 
 /// One scrolling surface for each module. Content slides under the
 /// floating Dock; this widget reserves the Dock clearance at the end of
@@ -158,13 +157,13 @@ class GlassCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    return RepaintBoundary(
-      child: XushiGlassSurface(
-        level: XushiGlassLevelScope.of(context),
-        cornerRadius: radius,
-        fallbackColor: fallbackColor ?? scheme.surfaceContainerLow,
-        child: Padding(padding: padding, child: child),
+    // Clean grouped surface: flat fill, no glass rim, no border.
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: fallbackColor ?? scheme.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(radius),
       ),
+      child: Padding(padding: padding, child: child),
     );
   }
 }
@@ -194,16 +193,16 @@ class PageHeading extends StatelessWidget {
           eyebrow,
           style: theme.textTheme.labelMedium?.copyWith(
             color: theme.colorScheme.onSurfaceVariant,
-            letterSpacing: 1.4,
-            fontWeight: FontWeight.w700,
+            fontSize: 13,
+            fontWeight: FontWeight.w600,
           ),
         ),
-        const SizedBox(height: LayoutTokens.compactGap),
+        const SizedBox(height: 2),
         Semantics(
           header: true,
           child: Text(title, style: theme.textTheme.headlineMedium),
         ),
-        const SizedBox(height: LayoutTokens.compactGap),
+        const SizedBox(height: 4),
         Text(
           description,
           style: theme.textTheme.bodyMedium?.copyWith(
@@ -279,7 +278,7 @@ class EmptyState extends StatelessWidget {
                 width: 72,
                 height: 72,
                 decoration: BoxDecoration(
-                  color: scheme.primaryContainer.withValues(alpha: 0.65),
+                  color: scheme.surfaceContainerHigh,
                   shape: BoxShape.circle,
                 ),
                 child: Icon(

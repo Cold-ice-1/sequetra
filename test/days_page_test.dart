@@ -350,7 +350,7 @@ void main() {
         find.text('17'),
       ]) {
         final style = _renderedStyle(tester, text);
-        expect(style.color, scheme.onPrimaryContainer);
+        expect(style.color, scheme.onSurface);
         expect(style.fontFamily, 'serif');
       }
       for (final item in [

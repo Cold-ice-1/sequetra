@@ -385,8 +385,8 @@ void main() {
         theme: SchemeFactory.themeData(scheme, 'serif'),
       );
       for (final item in [
-        (text: find.text(goal), color: scheme.onPrimaryContainer),
-        (text: find.text('已完成 0 / 1 个任务'), color: scheme.onPrimaryContainer),
+        (text: find.text(goal), color: scheme.onSurface),
+        (text: find.text('已完成 0 / 1 个任务'), color: scheme.onSurfaceVariant),
         (text: _rowText(task.id, task.title), color: scheme.onSurface),
         (text: _rowText(task.id, '每周'), color: scheme.onSurfaceVariant),
         (text: _rowText(task.id, '已逾期'), color: scheme.onErrorContainer),

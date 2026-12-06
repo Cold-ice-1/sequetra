@@ -203,14 +203,14 @@ class _EventDetails extends StatelessWidget {
               // from the sheet behind it. At level none it falls back
               // to the old primaryContainer fill.
               GlassCard(
-                fallbackColor: scheme.primaryContainer,
+                fallbackColor: scheme.surfaceContainerLow,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
                       event.title,
                       style: theme.textTheme.headlineSmall?.copyWith(
-                        color: scheme.onPrimaryContainer,
+                        color: scheme.onSurface,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
@@ -218,7 +218,7 @@ class _EventDetails extends StatelessWidget {
                     Text(
                       event.timeLabel,
                       style: theme.textTheme.titleLarge?.copyWith(
-                        color: scheme.onPrimaryContainer,
+                        color: scheme.onSurface,
                       ),
                     ),
                     if (event.endMinutes == null) ...[
@@ -226,7 +226,7 @@ class _EventDetails extends StatelessWidget {
                       Text(
                         '未设置结束时间',
                         style: theme.textTheme.bodySmall?.copyWith(
-                          color: scheme.onPrimaryContainer,
+                          color: scheme.onSurface,
                         ),
                       ),
                     ],
@@ -234,7 +234,7 @@ class _EventDetails extends StatelessWidget {
                     Text(
                       fmtDate(event.date),
                       style: theme.textTheme.bodyMedium?.copyWith(
-                        color: scheme.onPrimaryContainer,
+                        color: scheme.onSurface,
                       ),
                     ),
                   ],

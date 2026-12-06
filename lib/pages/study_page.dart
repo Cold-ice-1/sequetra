@@ -48,7 +48,7 @@ class StudyPage extends StatelessWidget {
             // the scrolling page behind it. At level none it falls
             // back to the old primaryContainer fill.
             GlassCard(
-              fallbackColor: scheme.primaryContainer,
+              fallbackColor: scheme.surfaceContainerLow,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -58,14 +58,14 @@ class StudyPage extends StatelessWidget {
                         child: Text(
                           '学习目标',
                           style: theme.textTheme.labelLarge?.copyWith(
-                            color: scheme.onPrimaryContainer,
+                            color: scheme.onSurfaceVariant,
                           ),
                         ),
                       ),
                       IconButton(
                         onPressed: () => _editGoal(context, repo),
                         icon: const Icon(Icons.edit_outlined),
-                        color: scheme.onPrimaryContainer,
+                        color: scheme.onSurfaceVariant,
                         tooltip: '编辑目标',
                       ),
                     ],
@@ -74,7 +74,7 @@ class StudyPage extends StatelessWidget {
                   Text(
                     repo.goalTitle,
                     style: theme.textTheme.headlineSmall?.copyWith(
-                      color: scheme.onPrimaryContainer,
+                      color: scheme.onSurface,
                       fontWeight: FontWeight.w600,
                     ),
                   ),
@@ -82,8 +82,8 @@ class StudyPage extends StatelessWidget {
                   LinearProgressIndicator(
                     value: progress,
                     semanticsLabel: '学习总进度',
-                    color: scheme.onPrimaryContainer,
-                    backgroundColor: scheme.onPrimaryContainer.withValues(
+                    color: scheme.primary,
+                    backgroundColor: scheme.surfaceContainerHighest.withValues(
                       alpha: 0.12,
                     ),
                     borderRadius: BorderRadius.circular(
@@ -95,7 +95,7 @@ class StudyPage extends StatelessWidget {
                   Text(
                     '已完成 $done / $total 个任务',
                     style: theme.textTheme.bodyMedium?.copyWith(
-                      color: scheme.onPrimaryContainer,
+                      color: scheme.onSurfaceVariant,
                     ),
                   ),
                   if (subTotal > 0) ...[
@@ -103,7 +103,7 @@ class StudyPage extends StatelessWidget {
                     Text(
                       '子任务 $subDone / $subTotal',
                       style: theme.textTheme.bodySmall?.copyWith(
-                        color: scheme.onPrimaryContainer,
+                        color: scheme.onSurfaceVariant,
                       ),
                     ),
                   ],

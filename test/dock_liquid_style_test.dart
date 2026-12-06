@@ -52,10 +52,11 @@ void main() {
 
     // Themed container (primary-container hue, not Kyant neutral
     // white); Standard more opaque.
-    expect(ultra.containerColor.a, closeTo(0.52, 0.01));
+    expect(ultra.containerColor.a, closeTo(0.72, 0.01));
     expect(ultra.containerColor, isNot(const Color(0xFFFAFAFA)));
+    // Neutral system material: no colour cast.
     final hueDistance = (ultra.containerColor.b - ultra.containerColor.r).abs();
-    expect(hueDistance, greaterThan(0.02));
+    expect(hueDistance, lessThan(0.02));
     expect(standard.containerColor.a, greaterThan(ultra.containerColor.a));
     expect(ultraDark.containerColor, isNot(ultra.containerColor));
 

@@ -29,12 +29,8 @@ class _BrandMarkPainter extends CustomPainter {
     double x(double u) => u * s;
     double y(double u) => u * s;
 
-    final bg = Paint()..color = BrandMark.background;
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(
-          Offset.zero & size, Radius.circular(0.225 * s)),
-      bg,
-    );
+    // No background tile in-app: the glyph sits directly on the
+    // bar material (the white square read as a sticker in dark).
 
     const nx = 0.295;
     const ys = [0.287, 0.500, 0.715];

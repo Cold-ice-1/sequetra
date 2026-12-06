@@ -356,7 +356,7 @@ void main() {
           .descendant(of: find.byType(Dialog), matching: find.byType(Material))
           .first;
       expect(tester.widget<Material>(dialogMaterial).color,
-          scheme.surfaceContainerHigh);
+          scheme.surfaceContainerLow);
       await tester.tap(_button('取消'));
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);

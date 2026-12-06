@@ -264,13 +264,12 @@ class DockLiquidStyle {
     // Standard is more opaque so its weaker lens still reads. High
     // contrast raises opacity for legibility but never disables the
     // refraction the user explicitly selected.
-    final baseAlpha = ultra ? 0.52 : 0.66;
-    final alpha = highContrast ? math.min(baseAlpha + 0.28, 0.92) : baseAlpha;
-    final containerBase = Color.lerp(
-      scheme.surfaceContainerLow,
-      scheme.primaryContainer,
-      ultra ? 0.30 : 0.24,
-    )!;
+    // Translucent system material over the grouped background.
+    final baseAlpha = ultra ? 0.72 : 0.82;
+    final alpha = highContrast ? math.min(baseAlpha + 0.18, 0.96) : baseAlpha;
+    final containerBase = dark
+        ? const Color(0xFF1C1C1E)
+        : const Color(0xFFF9F9FB);
     return DockLiquidStyle(
       level: level,
       panelBlur: ultra ? 8 : 6,

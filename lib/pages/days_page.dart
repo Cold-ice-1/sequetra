@@ -55,8 +55,17 @@ class DaysPage extends StatelessWidget {
                 now: now,
               ),
               const SizedBox(height: 22),
-              Text('全部重要日', style: theme.textTheme.titleMedium),
-              const SizedBox(height: 10),
+              Padding(
+                padding: const EdgeInsets.only(left: 4),
+                child: Text(
+                  '全部重要日',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 8),
               for (final day in days)
                 _DayRow(
                   key: ValueKey(day.id),
@@ -70,10 +79,13 @@ class DaysPage extends StatelessWidget {
                 ),
             ],
             const SizedBox(height: 8),
-            Text(
-              '点按卡片编辑，信息按钮查看详情，删除按钮移除；农历重复按农历月日逐年计算。',
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: scheme.onSurfaceVariant,
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              child: Text(
+                '农历重复按农历月日逐年计算。',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: scheme.onSurfaceVariant.withValues(alpha: 0.75),
+                ),
               ),
             ),
           ],
@@ -258,21 +270,21 @@ class _Hero extends StatelessWidget {
     // page behind it. At level none it falls back to the old
     // primaryContainer fill.
     return GlassCard(
-      fallbackColor: scheme.primaryContainer,
+      fallbackColor: scheme.surfaceContainerLow,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
             day.title,
             style: theme.textTheme.headlineSmall?.copyWith(
-              color: scheme.onPrimaryContainer,
+              color: scheme.onSurface,
               fontWeight: FontWeight.w600,
             ),
           ),
           const SizedBox(height: LayoutTokens.actionGap),
           _Countdown(count: count),
           const SizedBox(height: LayoutTokens.actionGap),
-          _DateDetails(day: day, next: next, color: scheme.onPrimaryContainer),
+          _DateDetails(day: day, next: next, color: scheme.onSurface),
         ],
       ),
     );
@@ -292,7 +304,7 @@ class _Countdown extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final color = theme.colorScheme.onPrimaryContainer;
+    final color = theme.colorScheme.onSurface;
     return Semantics(
       label: _countdownLabel(count),
       excludeSemantics: true,

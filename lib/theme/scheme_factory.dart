@@ -100,6 +100,37 @@ class SchemeFactory {
       scrim: c(dynamic.scrim),
       surfaceTint: c(dynamic.primary),
     );
+    // Apple system neutrals: the seed drives the accent only. Page
+    // background is systemGroupedBackground, grouped cells sit one
+    // step above it, labels and separators use the HIG grey ramp —
+    // no blue-grey tinted surfaces.
+    scheme = scheme.copyWith(
+      surface: dark ? Colors.black : const Color(0xFFF2F2F7),
+      surfaceDim: dark ? Colors.black : const Color(0xFFF2F2F7),
+      surfaceBright: dark ? const Color(0xFF2C2C2E) : Colors.white,
+      surfaceContainerLowest: dark ? Colors.black : Colors.white,
+      surfaceContainerLow: dark
+          ? const Color(0xFF1C1C1E)
+          : Colors.white,
+      surfaceContainer: dark
+          ? const Color(0xFF1C1C1E)
+          : const Color(0xFFF2F2F7),
+      surfaceContainerHigh: dark
+          ? const Color(0xFF2C2C2E)
+          : const Color(0xFFE5E5EA),
+      surfaceContainerHighest: dark
+          ? const Color(0xFF3A3A3C)
+          : const Color(0xFFD1D1D6),
+      onSurface: dark ? Colors.white : Colors.black,
+      onSurfaceVariant: dark
+          ? const Color(0x99EBEBF5)
+          : const Color(0x993C3C43),
+      outline: dark ? const Color(0xFF545458) : const Color(0xFFC6C6C8),
+      outlineVariant: dark
+          ? const Color(0xA6545458)
+          : const Color(0x4A3C3C43),
+      surfaceTint: Colors.transparent,
+    );
     if (dark && pureBlack) {
       scheme = scheme.copyWith(
         surface: Colors.black,
@@ -132,15 +163,12 @@ class SchemeFactory {
       scaffoldBackgroundColor: scheme.surface,
     );
     final text = base.textTheme;
+    // Inset-grouped cells: flat fill, no border, modest radius.
     final cardShape = RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(20),
-      side: BorderSide(
-        color: scheme.outlineVariant.withValues(alpha: dark ? 0.55 : 0.45),
-        width: 0.8,
-      ),
+      borderRadius: BorderRadius.circular(12),
     );
     final buttonShape = RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(16),
+      borderRadius: BorderRadius.circular(12),
     );
     return base.copyWith(
       textTheme: text
@@ -156,9 +184,10 @@ class SchemeFactory {
               height: 1.08,
             ),
             headlineMedium: text.headlineMedium?.copyWith(
+              fontSize: 34,
               fontWeight: FontWeight.w700,
-              letterSpacing: -0.5,
-              height: 1.15,
+              letterSpacing: -0.6,
+              height: 1.12,
             ),
             headlineSmall: text.headlineSmall?.copyWith(
               fontWeight: FontWeight.w600,
@@ -172,9 +201,9 @@ class SchemeFactory {
             titleMedium: text.titleMedium?.copyWith(
               fontWeight: FontWeight.w600,
             ),
-            bodyLarge: text.bodyLarge?.copyWith(height: 1.45),
-            bodyMedium: text.bodyMedium?.copyWith(height: 1.45),
-            bodySmall: text.bodySmall?.copyWith(height: 1.4),
+            bodyLarge: text.bodyLarge?.copyWith(fontSize: 17, height: 1.35),
+            bodyMedium: text.bodyMedium?.copyWith(fontSize: 15, height: 1.35),
+            bodySmall: text.bodySmall?.copyWith(fontSize: 13, height: 1.35),
             labelMedium: text.labelMedium?.copyWith(
               fontWeight: FontWeight.w600,
             ),
@@ -183,6 +212,8 @@ class SchemeFactory {
       cardTheme: CardThemeData(
         color: scheme.surfaceContainerLow,
         elevation: 0,
+        shadowColor: Colors.transparent,
+        surfaceTintColor: Colors.transparent,
         margin: EdgeInsets.zero,
         shape: cardShape,
         clipBehavior: Clip.antiAlias,
@@ -231,7 +262,7 @@ class SchemeFactory {
       chipTheme: base.chipTheme.copyWith(
         backgroundColor: scheme.surfaceContainerLow,
         selectedColor: scheme.primaryContainer,
-        side: BorderSide(color: scheme.outlineVariant.withValues(alpha: 0.5)),
+        side: BorderSide.none,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
         labelStyle: TextStyle(
           fontFamily: fontFamily,
@@ -258,24 +289,23 @@ class SchemeFactory {
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: scheme.surfaceContainerLow,
+        fillColor: dark
+            ? const Color(0xFF2C2C2E)
+            : const Color(0x1F767680),
         contentPadding: const EdgeInsets.symmetric(
           horizontal: 16,
           vertical: 14,
         ),
         border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(12),
           borderSide: BorderSide.none,
         ),
         enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(16),
-          borderSide: BorderSide(
-            color: scheme.outlineVariant.withValues(alpha: 0.45),
-            width: 0.8,
-          ),
+          borderRadius: BorderRadius.circular(12),
+          borderSide: BorderSide.none,
         ),
         focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(12),
           borderSide: BorderSide(color: scheme.primary, width: 1.4),
         ),
       ),
@@ -297,12 +327,13 @@ class SchemeFactory {
         side: BorderSide(color: scheme.outline, width: 1.6),
       ),
       dividerTheme: DividerThemeData(
-        color: scheme.outlineVariant.withValues(alpha: 0.55),
-        thickness: 0.7,
+        color: scheme.outlineVariant,
+        thickness: 0.5,
         space: 1,
       ),
       bottomSheetTheme: BottomSheetThemeData(
         backgroundColor: scheme.surfaceContainerLow,
+        surfaceTintColor: Colors.transparent,
         shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
         ),
@@ -310,7 +341,8 @@ class SchemeFactory {
         dragHandleColor: scheme.outlineVariant,
       ),
       dialogTheme: DialogThemeData(
-        backgroundColor: scheme.surfaceContainerHigh,
+        backgroundColor: scheme.surfaceContainerLow,
+        surfaceTintColor: Colors.transparent,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
       ),
       snackBarTheme: SnackBarThemeData(

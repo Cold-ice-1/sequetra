@@ -362,7 +362,7 @@ void main() {
       final text = tester.widget<RichText>(
           find.descendant(of: title, matching: find.byType(RichText)));
       expect(text.text.style!.fontFamily, 'serif');
-      expect(text.text.style!.color, scheme.onPrimaryContainer);
+      expect(text.text.style!.color, scheme.onSurface);
       expect(Theme.of(tester.element(title)).colorScheme, scheme);
       await _tap(tester, _button('关闭'));
     }

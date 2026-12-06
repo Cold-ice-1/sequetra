@@ -118,8 +118,8 @@ void main() {
     for (final text in [title, hint, actionLabel]) {
       expect(tester.widget<Text>(find.text(text)).textAlign, TextAlign.center);
       final rect = tester.getRect(find.text(text));
-      expect(rect.left, greaterThanOrEqualTo(20));
-      expect(rect.right, lessThanOrEqualTo(300));
+      expect(rect.left, greaterThanOrEqualTo(16));
+      expect(rect.right, lessThanOrEqualTo(304));
     }
     final action = find.widgetWithText(FilledButton, actionLabel);
     await tester.ensureVisible(action);

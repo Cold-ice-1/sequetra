@@ -97,8 +97,12 @@ class _ShellPageState extends State<ShellPage> with TickerProviderStateMixin {
             backdrop: _dockBackdrop,
             child: Stack(
               children: [
-                if (settings.glassLevel != XushiGlassLevel.none)
-                  const Positioned.fill(child: _PageWash()),
+                // Plain system grouped background: no tinted wash.
+                Positioned.fill(
+                  child: ColoredBox(
+                    color: Theme.of(context).colorScheme.surface,
+                  ),
+                ),
                 Column(
                   children: [
                     _BrandBar(onSettings: _openThemeCenter),
@@ -192,91 +196,6 @@ class _ShellPageState extends State<ShellPage> with TickerProviderStateMixin {
   }
 }
 
-/// Seed-color wash behind the whole shell (brand bar, pages, and
-/// the area under the Dock): the glass surfaces sample a tinted,
-/// hue-varying backdrop instead of a flat slab, so refraction reads
-/// at rest on otherwise empty pages. Pure background decoration —
-/// never a fake glass surface. Rendered only when glass is on;
-/// level none leaves the plain surface untouched.
-class _PageWash extends StatelessWidget {
-  const _PageWash();
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final dark = scheme.brightness == Brightness.dark;
-    // Diagonal primary -> secondary -> primary field with stronger
-    // colour pooled at the bottom corners: a lens bending a uniform
-    // tint is invisible, so the region under the Dock carries real
-    // hue variation for the panel and pill edges to refract, while
-    // the middle stays quiet behind the cards.
-    return Stack(
-      children: [
-        Positioned.fill(
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                stops: const [0, 0.45, 1],
-                colors: [
-                  scheme.primary.withValues(
-                    alpha: dark
-                        ? GlassTokens.pageWashTopAlphaDark
-                        : GlassTokens.pageWashTopAlphaLight,
-                  ),
-                  scheme.secondary.withValues(
-                    alpha: dark
-                        ? GlassTokens.pageWashMidAlphaDark
-                        : GlassTokens.pageWashMidAlphaLight,
-                  ),
-                  scheme.primary.withValues(
-                    alpha: dark
-                        ? GlassTokens.pageWashBottomAlphaDark
-                        : GlassTokens.pageWashBottomAlphaLight,
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-        Positioned(
-          left: -90,
-          bottom: -70,
-          width: 300,
-          height: 220,
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: RadialGradient(
-                colors: [
-                  scheme.primary.withValues(alpha: dark ? 0.30 : 0.22),
-                  scheme.primary.withValues(alpha: 0),
-                ],
-              ),
-            ),
-          ),
-        ),
-        Positioned(
-          right: -80,
-          bottom: -90,
-          width: 280,
-          height: 230,
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: RadialGradient(
-                colors: [
-                  scheme.tertiary.withValues(alpha: dark ? 0.26 : 0.18),
-                  scheme.tertiary.withValues(alpha: 0),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
 class _BrandBar extends StatelessWidget {
   const _BrandBar({required this.onSettings});
   final VoidCallback onSettings;
@@ -309,6 +228,7 @@ class _BrandBar extends StatelessWidget {
                     'SEQUETRA',
                     style: theme.textTheme.labelSmall?.copyWith(
                       color: scheme.onSurfaceVariant,
+                      letterSpacing: 1.2,
                     ),
                   ),
                 ],
