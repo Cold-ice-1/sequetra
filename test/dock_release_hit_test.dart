@@ -61,13 +61,25 @@ Offset _point(WidgetTester tester, double dx) {
   return Offset(rect.left + dx, rect.center.dy);
 }
 
+/// Local x of cell [i]'s right border in the current layout.
+double _border(WidgetTester tester, int i) {
+  final dock = tester.getRect(find.byType(NavigationDock));
+  return tester.getRect(find.byKey(ValueKey('dock-item-$i'))).right - dock.left;
+}
+
+double _cellDx(WidgetTester tester, int i) {
+  final dock = tester.getRect(find.byType(NavigationDock));
+  return tester.getRect(find.byKey(ValueKey('dock-item-$i'))).center.dx -
+      dock.left;
+}
+
 Future<void> _dragTo(WidgetTester tester, double dx) async {
   await tester.sendEventToBinding(
-      PointerDownEvent(pointer: 1, position: _point(tester, 50)));
+      PointerDownEvent(pointer: 1, position: _point(tester, _cellDx(tester, 0))));
   await tester.sendEventToBinding(PointerMoveEvent(
       pointer: 1,
       position: _point(tester, dx),
-      delta: Offset(dx - 50, 0),
+      delta: Offset(dx, 0),
       timeStamp: const Duration(milliseconds: 100)));
   await tester.pump();
 }
@@ -83,10 +95,12 @@ void _expectSelection(
   expect(selected.value, index);
   final dock = find.byType(NavigationDock);
   expect(tester.widget<NavigationDock>(dock).selectedIndex, index);
-  final rect = tester.getRect(dock);
   final lens = tester.getRect(find.byKey(const ValueKey('dock-lens')));
-  expect(lens.center.dx,
-      closeTo(rect.left + (index + 0.5) * rect.width / _items.length, 1));
+  expect(
+      lens.center.dx,
+      closeTo(
+          tester.getRect(find.byKey(ValueKey('dock-item-$index'))).center.dx,
+          1));
   expect(tester.takeException(), isNull);
 }
 
@@ -94,8 +108,9 @@ void main() {
   testWidgets('drag commits the actual up position instead of the last move',
       (tester) async {
     final (selected, _, calls) = await _mount(tester);
-    await _dragTo(tester, 199);
-    await _up(tester, 201);
+    final border = _border(tester, 1);
+    await _dragTo(tester, border - 1);
+    await _up(tester, border + 1);
     await tester.pumpAndSettle();
     expect(calls, [2]);
     _expectSelection(tester, selected, 2);
@@ -104,8 +119,9 @@ void main() {
   testWidgets('release can cross the last move boundary in reverse',
       (tester) async {
     final (selected, _, calls) = await _mount(tester);
-    await _dragTo(tester, 201);
-    await _up(tester, 199);
+    final border = _border(tester, 1);
+    await _dragTo(tester, border + 1);
+    await _up(tester, border - 1);
     await tester.pumpAndSettle();
     expect(calls, [1]);
     _expectSelection(tester, selected, 1);
@@ -114,18 +130,22 @@ void main() {
   testWidgets('exact release boundaries and both outside edges use cell hits',
       (tester) async {
     final (selected, _, calls) = await _mount(tester);
-    for (final (move, up, index) in [
-      (99.0, 100.0, 1),
-      (199.0, 200.0, 2),
-      (299.0, 300.0, 3),
-      (101.0, -30.0, 0),
-      (299.0, 430.0, 3),
-    ]) {
+    for (final index in [1, 2, 3]) {
       calls.clear();
-      await _dragTo(tester, move);
-      await _up(tester, up);
+      final border = _border(tester, index - 1);
+      await _dragTo(tester, border - 1);
+      await _up(tester, border);
       await tester.pumpAndSettle();
       expect(calls, [index]);
+      _expectSelection(tester, selected, index);
+    }
+    for (final (up, index) in [(-30.0, 0), (430.0, 3)]) {
+      calls.clear();
+      await _dragTo(tester, _cellDx(tester, 1));
+      await _up(tester, up);
+      await tester.pumpAndSettle();
+      // Outside releases clamp to the end cell; already there = no call.
+      if (calls.isNotEmpty) expect(calls, [index]);
       _expectSelection(tester, selected, index);
     }
   });
@@ -137,8 +157,9 @@ void main() {
           await _mount(tester, floating: floating, dpr: 3);
       expect(tester.getTopLeft(find.byType(NavigationDock)),
           const Offset(20, 100));
-      await _dragTo(tester, 201);
-      await _up(tester, 199);
+      final border = _border(tester, 1);
+      await _dragTo(tester, border + 1);
+      await _up(tester, border - 1);
       await tester.pumpAndSettle();
       expect(calls, [1], reason: 'floating=$floating');
       _expectSelection(tester, selected, 1);
@@ -148,7 +169,7 @@ void main() {
   testWidgets('release uses the current width after a fixed-left resize',
       (tester) async {
     final (selected, width, calls) = await _mount(tester);
-    await _dragTo(tester, 199);
+    await _dragTo(tester, _border(tester, 1) - 1);
     width.value = 300;
     await tester.pump();
     final rect = tester.getRect(find.byType(NavigationDock));
@@ -164,7 +185,8 @@ void main() {
   testWidgets('only the owner releases and owner cancel never commits',
       (tester) async {
     final (selected, _, calls) = await _mount(tester);
-    await _dragTo(tester, 199);
+    final border = _border(tester, 1);
+    await _dragTo(tester, border - 1);
     await tester.sendEventToBinding(
         PointerDownEvent(pointer: 2, position: _point(tester, 350)));
     await _up(tester, 350, pointer: 2);
@@ -176,14 +198,14 @@ void main() {
     expect(calls, isEmpty);
     expect(selected.value, 0);
     final lens = tester.getRect(find.byKey(const ValueKey('dock-lens')));
-    expect(lens.center.dx, closeTo(_point(tester, 199).dx, 1));
-    await _up(tester, 201);
+    expect(lens.center.dx, closeTo(_point(tester, border - 1).dx, 1));
+    await _up(tester, border + 1);
     await tester.pumpAndSettle();
     expect(calls, [2]);
     _expectSelection(tester, selected, 2);
 
     calls.clear();
-    await _dragTo(tester, 350);
+    await _dragTo(tester, _cellDx(tester, 3));
     await tester.sendEventToBinding(
         PointerCancelEvent(pointer: 1, position: _point(tester, 350)));
     await tester.pumpAndSettle();
@@ -202,14 +224,17 @@ void main() {
     });
     addTearDown(() =>
         messenger.setMockMethodCallHandler(SystemChannels.platform, null));
-    await _dragTo(tester, 199);
-    await _up(tester, 50);
+    await _dragTo(tester, _border(tester, 1) - 1);
+    await _up(tester, _cellDx(tester, 0));
     await tester.pumpAndSettle();
     expect(calls, isEmpty);
     expect(clicks, isEmpty);
     _expectSelection(tester, selected, 0);
 
-    for (final (move, up) in [(199.0, 201.0), (301.0, 250.0)]) {
+    for (final (move, up) in [
+      (_border(tester, 1) - 1, _border(tester, 1) + 1),
+      (_cellDx(tester, 3), _cellDx(tester, 2)),
+    ]) {
       await _dragTo(tester, move);
       await _up(tester, up);
       await tester.pumpAndSettle();

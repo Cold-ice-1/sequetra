@@ -50,10 +50,8 @@ Future<(ValueNotifier<int>, List<int>)> _mount(WidgetTester tester) async {
   return (selected, calls);
 }
 
-Offset _point(WidgetTester tester, double x) {
-  final rect = tester.getRect(find.byType(NavigationDock));
-  return Offset(rect.left + x, rect.center.dy);
-}
+Offset _cell(WidgetTester tester, int i) =>
+    tester.getRect(find.byKey(ValueKey('dock-item-$i'))).center;
 
 double _lens(WidgetTester tester) =>
     tester.getRect(find.byKey(const ValueKey('dock-lens'))).center.dx;
@@ -62,61 +60,64 @@ void main() {
   testWidgets('press interrupts an in-flight settle without a position jump',
       (tester) async {
     final (selected, calls) = await _mount(tester);
-    await tester.tapAt(_point(tester, 350));
+    await tester.tapAt(_cell(tester, 3));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 50));
     final before = _lens(tester);
-    expect(before, greaterThan(_point(tester, 50).dx));
-    expect(before, lessThan(_point(tester, 350).dx));
-    final gesture = await tester.startGesture(_point(tester, 250));
+    expect(before, greaterThan(_cell(tester, 0).dx));
+    expect(before, lessThan(_cell(tester, 3).dx));
+    final gesture = await tester.startGesture(_cell(tester, 2));
     await tester.pump();
     expect(_lens(tester), closeTo(before, 0.01));
     await tester.pump(const Duration(milliseconds: 80));
     expect(_lens(tester), closeTo(before, 0.01));
-    await gesture.moveTo(_point(tester, 150));
+    final target = _cell(tester, 1);
+    await gesture.moveTo(target);
     await tester.pump();
-    expect(_lens(tester), closeTo(_point(tester, 150).dx, 0.01));
+    expect(_lens(tester), closeTo(target.dx, 0.01));
     await gesture.up();
     await tester.pumpAndSettle();
     expect(selected.value, 1);
     expect(calls, [3, 1]);
-    expect(_lens(tester), closeTo(_point(tester, 150).dx, 1));
+    expect(_lens(tester), closeTo(_cell(tester, 1).dx, 1));
     expect(tester.takeException(), isNull);
   });
 
   testWidgets('rapid taps and a drag settle on the last selection',
       (tester) async {
     final (selected, calls) = await _mount(tester);
-    await tester.tapAt(_point(tester, 350));
+    await tester.tapAt(_cell(tester, 3));
     await tester.pump(const Duration(milliseconds: 20));
-    await tester.tapAt(_point(tester, 150));
+    await tester.tapAt(_cell(tester, 1));
     await tester.pump(const Duration(milliseconds: 20));
-    final gesture = await tester.startGesture(_point(tester, 150));
-    await gesture.moveTo(_point(tester, 250));
+    final gesture = await tester.startGesture(_cell(tester, 1));
+    final target = _cell(tester, 2);
+    await gesture.moveTo(target);
     await tester.pump();
-    expect(_lens(tester), closeTo(_point(tester, 250).dx, 0.01));
+    expect(_lens(tester), closeTo(target.dx, 0.01));
     await gesture.up();
     await tester.pumpAndSettle();
     expect(calls, [3, 1, 2]);
     expect(selected.value, 2);
-    expect(_lens(tester), closeTo(_point(tester, 250).dx, 1));
+    expect(_lens(tester), closeTo(_cell(tester, 2).dx, 1));
     expect(tester.takeException(), isNull);
   });
 
   testWidgets('external selection during a gesture wins after cancellation',
       (tester) async {
     final (selected, calls) = await _mount(tester);
-    final gesture = await tester.startGesture(_point(tester, 50));
-    await gesture.moveTo(_point(tester, 150));
+    final gesture = await tester.startGesture(_cell(tester, 0));
+    final target = _cell(tester, 1);
+    await gesture.moveTo(target);
     await tester.pump();
     selected.value = 3;
     await tester.pump();
-    expect(_lens(tester), closeTo(_point(tester, 150).dx, 0.01));
+    expect(_lens(tester), closeTo(target.dx, 0.01));
     await gesture.cancel();
     await tester.pumpAndSettle();
     expect(calls, isEmpty);
     expect(selected.value, 3);
-    expect(_lens(tester), closeTo(_point(tester, 350).dx, 1));
+    expect(_lens(tester), closeTo(_cell(tester, 3).dx, 1));
     expect(tester.takeException(), isNull);
   });
 }

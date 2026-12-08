@@ -30,7 +30,7 @@ void main() {
         expect(
             dock.bottom,
             closeTo(
-                720 - 24 - (style == XushiNavStyle.floating ? 20 : 0), .01));
+                720 - 24 - (style == XushiNavStyle.floating ? 14 : 0), .01));
         await tester
             .tapAt(Offset(dock.left + dock.width * 3 / 8, dock.center.dy));
         await tester.pumpAndSettle();
@@ -45,7 +45,7 @@ void main() {
           final current = tester.getRect(find.byType(NavigationDock));
           expect(
               current.bottom,
-              closeTo(720 - bottom - (style == XushiNavStyle.floating ? 20 : 0),
+              closeTo(720 - bottom - (style == XushiNavStyle.floating ? 14 : 0),
                   .01));
           expect(
               tester.widget<XushiTabView>(find.byType(XushiTabView)).index, 1);

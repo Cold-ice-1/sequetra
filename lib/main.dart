@@ -10,6 +10,7 @@ import 'shell.dart';
 import 'theme/scheme_factory.dart';
 import 'theme/theme_store.dart';
 import 'ui/brand_mark.dart';
+import 'ui/global_glass.dart';
 
 void main() {
   // Preload the fluid_glass fragment programs so the Dock's first
@@ -36,6 +37,7 @@ class XushiLabApp extends StatefulWidget {
 
 class _XushiLabAppState extends State<XushiLabApp> {
   final ThemeStore _store = ThemeStore();
+  final LiquidBackdropBundle _backdrops = LiquidBackdropBundle();
   Services? _services;
   Object? _loadError;
   bool _loading = true;
@@ -78,6 +80,7 @@ class _XushiLabAppState extends State<XushiLabApp> {
   @override
   void dispose() {
     _store.dispose();
+    _backdrops.dispose();
     super.dispose();
   }
 
@@ -137,7 +140,11 @@ class _XushiLabAppState extends State<XushiLabApp> {
                   data: data,
                   child: XushiGlassLevelScope(
                     level: settings.glassLevel,
-                    child: child!,
+                    child: LiquidGlassScope(
+                      backdrops: _backdrops,
+                      level: settings.glassLevel,
+                      child: child!,
+                    ),
                   ),
                 );
               },
@@ -153,7 +160,7 @@ class _XushiLabAppState extends State<XushiLabApp> {
     if (_services != null) {
       return ServicesScope(
         services: _services!,
-        child: ShellPage(store: _store),
+        child: ShellPage(store: _store, backdrops: _backdrops),
       );
     }
     if (_loading) return const _Splash();

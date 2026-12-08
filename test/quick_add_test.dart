@@ -13,6 +13,7 @@ import 'package:xushi/theme/scheme_factory.dart';
 import 'package:xushi/theme/theme_settings.dart';
 import 'package:xushi/theme/theme_store.dart';
 import 'package:xushi/ui/snap_sheet.dart';
+import 'package:xushi/ui/global_glass.dart';
 
 const _channel = MethodChannel('plugins.flutter.io/shared_preferences');
 const _studyKey = 'flutter.seq.study.v1';
@@ -69,8 +70,10 @@ Future<_Disk> _showShell(
   addTearDown(tester.view.reset);
   SharedPreferences.resetStatic();
   final disk = _Disk();
-  tester.binding.defaultBinaryMessenger
-      .setMockMethodCallHandler(_channel, disk.handle);
+  tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+    _channel,
+    disk.handle,
+  );
   final services = await Services.load();
   final store = ThemeStore();
   addTearDown(() {
@@ -79,19 +82,28 @@ Future<_Disk> _showShell(
     services.schedule.dispose();
     services.focus.dispose();
     store.dispose();
-    tester.binding.defaultBinaryMessenger
-        .setMockMethodCallHandler(_channel, null);
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      _channel,
+      null,
+    );
     SharedPreferences.resetStatic();
   });
-  await tester.pumpWidget(MaterialApp(
-    theme: theme,
-    builder: (context, child) => MediaQuery(
-      data:
-          MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(scale)),
-      child: child!,
+  await tester.pumpWidget(
+    MaterialApp(
+      theme: theme,
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(context).copyWith(
+          textScaler: TextScaler.linear(scale),
+          disableAnimations: true,
+        ),
+        child: child!,
+      ),
+      home: ServicesScope(
+        services: services,
+        child: ShellPage(store: store),
+      ),
     ),
-    home: ServicesScope(services: services, child: ShellPage(store: store)),
-  ));
+  );
   await tester.pumpAndSettle();
   await tester.tap(find.text('学习计划').last);
   await tester.pumpAndSettle();
@@ -101,18 +113,21 @@ Future<_Disk> _showShell(
 
 Finder _inSheet(Finder matching) =>
     find.descendant(of: find.byType(SnapSheet), matching: matching);
-Finder get _save => _inSheet(find.widgetWithText(FilledButton, '保存任务'));
+Finder get _save => _inSheet(find.widgetWithText(LiquidGlassButton, '保存任务'));
 Finder get _cancel => _inSheet(find.widgetWithText(TextButton, '取消'));
-Finder _field(String label) => _inSheet(find.byWidgetPredicate(
-      (widget) => widget is TextField && widget.decoration?.labelText == label,
-    ));
-Finder get _due => _inSheet(find.byWidgetPredicate(
-      (widget) => widget is Semantics && widget.properties.label == '截止日期',
-    ));
+Finder _field(String label) => _inSheet(
+  find.byWidgetPredicate(
+    (widget) => widget is TextField && widget.decoration?.labelText == label,
+  ),
+);
+Finder get _due => _inSheet(
+  find.byWidgetPredicate(
+    (widget) => widget is Semantics && widget.properties.label == '截止日期',
+  ),
+);
 
-Rect _surface(WidgetTester tester) => tester.getRect(
-      _inSheet(find.byType(DecoratedBox)).first,
-    );
+Rect _surface(WidgetTester tester) =>
+    tester.getRect(_inSheet(find.byType(DecoratedBox)).first);
 
 Future<void> _open(WidgetTester tester) async {
   await tester.tap(find.byTooltip('新建任务'));
@@ -167,8 +182,11 @@ Future<void> _enter(WidgetTester tester, String label, String text) async {
   await tester.pumpAndSettle();
 }
 
-Future<void> _pickDate(WidgetTester tester, DateTime date,
-    {bool save = true}) async {
+Future<void> _pickDate(
+  WidgetTester tester,
+  DateTime date, {
+  bool save = true,
+}) async {
   await _tap(tester, _due);
   final dialog = find.byType(DatePickerDialog);
   final picker = tester.widget<DatePickerDialog>(dialog);
@@ -181,10 +199,14 @@ Future<void> _pickDate(WidgetTester tester, DateTime date,
     find.descendant(of: dialog, matching: find.byType(TextField)),
     labels.formatCompactDate(date),
   );
-  await tester.tap(find.descendant(
-    of: dialog,
-    matching: find.text(save ? labels.okButtonLabel : labels.cancelButtonLabel),
-  ));
+  await tester.tap(
+    find.descendant(
+      of: dialog,
+      matching: find.text(
+        save ? labels.okButtonLabel : labels.cancelButtonLabel,
+      ),
+    ),
+  );
   await tester.pumpAndSettle();
   expect(tester.takeException(), isNull);
 }
@@ -199,13 +221,15 @@ Future<StudyRepo> _reloadDisk() async {
 
 TextStyle _renderedStyle(WidgetTester tester, Finder text) => tester
     .widget<RichText>(
-        find.descendant(of: text, matching: find.byType(RichText)))
+      find.descendant(of: text, matching: find.byType(RichText)),
+    )
     .text
     .style!;
 
 void main() {
-  testWidgets('blank title stays open with feedback and can be corrected',
-      (tester) async {
+  testWidgets('blank title stays open with feedback and can be corrected', (
+    tester,
+  ) async {
     final disk = await _showShell(tester);
     final original = Map.of(disk.data);
     await _open(tester);
@@ -227,8 +251,9 @@ void main() {
     expect((await _reloadDisk()).items.single.title, '有效任务');
   });
 
-  testWidgets('cancel preserves disk and reopening resets all draft fields',
-      (tester) async {
+  testWidgets('cancel preserves disk and reopening resets all draft fields', (
+    tester,
+  ) async {
     final disk = await _showShell(tester);
     final original = Map.of(disk.data);
     await _open(tester);
@@ -243,14 +268,17 @@ void main() {
     expect(tester.widget<TextField>(_field('任务名称')).controller!.text, isEmpty);
     await _reach(tester, _field('子任务（选填）'));
     expect(
-        tester.widget<TextField>(_field('子任务（选填）')).controller!.text, isEmpty);
+      tester.widget<TextField>(_field('子任务（选填）')).controller!.text,
+      isEmpty,
+    );
     await _reach(tester, _due);
     expect(_inSheet(find.text('未设置')), findsOneWidget);
     expect(_inSheet(find.byTooltip('清除截止日期')), findsNothing);
   });
 
-  testWidgets('date can cancel, choose, and clear before trimmed persistence',
-      (tester) async {
+  testWidgets('date can cancel, choose, and clear before trimmed persistence', (
+    tester,
+  ) async {
     final disk = await _showShell(tester);
     final original = Map.of(disk.data);
     await _open(tester);
@@ -283,37 +311,43 @@ void main() {
 
   for (final throws in [false, true]) {
     testWidgets(
-        'write ${throws ? 'exception' : 'false'} retains draft for retry',
-        (tester) async {
-      final disk = await _showShell(tester);
-      final original = Map.of(disk.data);
-      await _open(tester);
-      await _enter(tester, '任务名称', '  继续学习  ');
-      await _enter(tester, '子任务（选填）', '  完成第一步  ');
-      disk
-        ..reject = true
-        ..throwOnReject = throws;
-      await _tap(tester, _save);
-      expect(find.byType(SnapSheet), findsOneWidget);
-      expect(disk.data, original);
-      expect(_inSheet(find.text('保存失败，请重试。')).hitTestable(), findsOneWidget);
-      expect(tester.widget<TextField>(_field('任务名称')).controller!.text,
-          '  继续学习  ');
-      expect(tester.widget<TextField>(_field('子任务（选填）')).controller!.text,
-          '  完成第一步  ');
-      expect(tester.takeException(), isNull);
-      disk.reject = false;
-      await _tap(tester, _save);
-      final saved = (await _reloadDisk()).items.single;
-      expect(saved.title, '继续学习');
-      expect(saved.subtasks.single.title, '完成第一步');
-      expect(disk.studyWrites, 2);
-      expect(find.byType(SnapSheet), findsNothing);
-    });
+      'write ${throws ? 'exception' : 'false'} retains draft for retry',
+      (tester) async {
+        final disk = await _showShell(tester);
+        final original = Map.of(disk.data);
+        await _open(tester);
+        await _enter(tester, '任务名称', '  继续学习  ');
+        await _enter(tester, '子任务（选填）', '  完成第一步  ');
+        disk
+          ..reject = true
+          ..throwOnReject = throws;
+        await _tap(tester, _save);
+        expect(find.byType(SnapSheet), findsOneWidget);
+        expect(disk.data, original);
+        expect(_inSheet(find.text('保存失败，请重试。')).hitTestable(), findsOneWidget);
+        expect(
+          tester.widget<TextField>(_field('任务名称')).controller!.text,
+          '  继续学习  ',
+        );
+        expect(
+          tester.widget<TextField>(_field('子任务（选填）')).controller!.text,
+          '  完成第一步  ',
+        );
+        expect(tester.takeException(), isNull);
+        disk.reject = false;
+        await _tap(tester, _save);
+        final saved = (await _reloadDisk()).items.single;
+        expect(saved.title, '继续学习');
+        expect(saved.subtasks.single.title, '完成第一步');
+        expect(disk.studyWrites, 2);
+        expect(find.byType(SnapSheet), findsNothing);
+      },
+    );
   }
 
-  testWidgets('pending save accepts only one rapid tap and one record',
-      (tester) async {
+  testWidgets('pending save accepts only one rapid tap and one record', (
+    tester,
+  ) async {
     final disk = await _showShell(tester);
     await _open(tester);
     await _enter(tester, '任务名称', '只保存一次');
@@ -342,8 +376,9 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('dismissed pending save cannot close a newly opened form',
-      (tester) async {
+  testWidgets('dismissed pending save cannot close a newly opened form', (
+    tester,
+  ) async {
     final disk = await _showShell(tester);
     await _open(tester);
     await _enter(tester, '任务名称', '先保存的任务');
@@ -372,91 +407,101 @@ void main() {
 
   for (final scale in [1.0, 2.0]) {
     testWidgets(
-        '320px phone reaches fields and actions above keyboard at ${scale}x',
-        (tester) async {
-      final disk =
-          await _showShell(tester, size: const Size(320, 568), scale: scale);
-      for (final label in ['序时', 'SEQUETRA']) {
-        final text = find.text(label);
-        final rendered = tester.widget<RichText>(find.descendant(
-          of: text,
-          matching: find.byType(RichText),
-        ));
-        expect(rendered.textScaler.scale(20), 20 * scale);
-        expect(tester.getRect(text).left, greaterThanOrEqualTo(0));
-        expect(tester.getRect(text).right, lessThanOrEqualTo(320));
-      }
-      final settings = find.byTooltip('主题设计');
-      expect(settings.hitTestable(), findsOneWidget);
-      expect(tester.getRect(settings).right, lessThanOrEqualTo(320));
-      await _open(tester);
-      await _keyboard(tester, 280);
-      expect(_surface(tester).top, greaterThanOrEqualTo(24));
-      expect(_surface(tester).bottom, lessThanOrEqualTo(288));
-      await _reach(tester, _inSheet(find.text('任务信息')));
-      await _enter(tester, '任务名称', '小屏任务');
-      await _enter(tester, '子任务（选填）', '小屏步骤');
-      await _reach(tester, _due);
-      await _reach(tester, _save);
-      expect(tester.getRect(_save).bottom, lessThanOrEqualTo(288));
-      await _tap(tester, _save);
-      expect((await _reloadDisk()).items.single.title, '小屏任务');
-      await _keyboard(tester, 0);
-      final original = Map.of(disk.data);
-      await _open(tester);
-      await _keyboard(tester, 280);
-      await _enter(tester, '任务名称', '   ');
-      await _tap(tester, _save);
-      final error = _inSheet(find.text('请输入任务名称'));
-      expect(error.hitTestable(), findsOneWidget);
-      expect(tester.getRect(error).bottom, lessThanOrEqualTo(288));
-      await _reach(tester, _cancel);
-      expect(tester.getRect(_cancel).bottom, lessThanOrEqualTo(288));
-      await _tap(tester, _cancel);
-      expect(disk.data, original);
-      expect(find.byType(SnapSheet), findsNothing);
-      await _keyboard(tester, 0);
-    });
+      '320px phone reaches fields and actions above keyboard at ${scale}x',
+      (tester) async {
+        final disk = await _showShell(
+          tester,
+          size: const Size(320, 568),
+          scale: scale,
+        );
+        for (final label in ['序时', 'SEQUETRA']) {
+          final text = find.text(label);
+          final rendered = tester.widget<RichText>(
+            find.descendant(of: text, matching: find.byType(RichText)),
+          );
+          expect(rendered.textScaler.scale(20), 20 * scale);
+          expect(tester.getRect(text).left, greaterThanOrEqualTo(0));
+          expect(tester.getRect(text).right, lessThanOrEqualTo(320));
+        }
+        final settings = find.byTooltip('主题设计');
+        expect(settings.hitTestable(), findsOneWidget);
+        expect(tester.getRect(settings).right, lessThanOrEqualTo(320));
+        await _open(tester);
+        await _keyboard(tester, 280);
+        expect(_surface(tester).top, greaterThanOrEqualTo(24));
+        expect(_surface(tester).bottom, lessThanOrEqualTo(288));
+        await _reach(tester, _inSheet(find.text('任务信息')));
+        await _enter(tester, '任务名称', '小屏任务');
+        await _enter(tester, '子任务（选填）', '小屏步骤');
+        await _reach(tester, _due);
+        await _reach(tester, _save);
+        expect(tester.getRect(_save).bottom, lessThanOrEqualTo(288));
+        await _tap(tester, _save);
+        expect((await _reloadDisk()).items.single.title, '小屏任务');
+        await _keyboard(tester, 0);
+        final original = Map.of(disk.data);
+        await _open(tester);
+        await _keyboard(tester, 280);
+        await _enter(tester, '任务名称', '   ');
+        await _tap(tester, _save);
+        final error = _inSheet(find.text('请输入任务名称'));
+        expect(error.hitTestable(), findsOneWidget);
+        expect(tester.getRect(error).bottom, lessThanOrEqualTo(288));
+        await _reach(tester, _cancel);
+        expect(tester.getRect(_cancel).bottom, lessThanOrEqualTo(288));
+        await _tap(tester, _cancel);
+        expect(disk.data, original);
+        expect(find.byType(SnapSheet), findsNothing);
+        await _keyboard(tester, 0);
+      },
+    );
   }
 
-  testWidgets('form inherits light, dark, pure-black colors and selected font',
-      (tester) async {
-    for (final mode in ['light', 'dark', 'black']) {
-      final scheme = SchemeFactory.generate(
-        seedArgb: xushiDefaultSeed,
-        brightness: mode == 'light' ? Brightness.light : Brightness.dark,
-        style: XushiColorStyle.tinted,
-        pureBlack: mode == 'black',
-      );
-      await _showShell(tester, theme: SchemeFactory.themeData(scheme, 'serif'));
-      await _open(tester);
-      for (final label in ['新建学习任务', '任务信息', '截止日期']) {
-        final text = _inSheet(find.text(label));
-        await _reach(tester, text);
-        final style = _renderedStyle(tester, text);
-        expect(style.fontFamily, 'serif');
-        expect(style.color, scheme.onSurface);
+  testWidgets(
+    'form inherits light, dark, pure-black colors and selected font',
+    (tester) async {
+      for (final mode in ['light', 'dark', 'black']) {
+        final scheme = SchemeFactory.generate(
+          seedArgb: xushiDefaultSeed,
+          brightness: mode == 'light' ? Brightness.light : Brightness.dark,
+          style: XushiColorStyle.tinted,
+          pureBlack: mode == 'black',
+        );
+        await _showShell(
+          tester,
+          theme: SchemeFactory.themeData(scheme, 'serif'),
+        );
+        await _open(tester);
+        for (final label in ['新建学习任务', '任务信息', '截止日期']) {
+          final text = _inSheet(find.text(label));
+          await _reach(tester, text);
+          final style = _renderedStyle(tester, text);
+          expect(style.fontFamily, 'serif');
+          expect(style.color, scheme.onSurface);
+        }
+        for (final item in [
+          (finder: _save, text: '保存任务', color: scheme.onPrimaryContainer),
+          (finder: _cancel, text: '取消', color: scheme.primary),
+        ]) {
+          await _reach(tester, item.finder);
+          final style = _renderedStyle(tester, _inSheet(find.text(item.text)));
+          expect(style.fontFamily, 'serif');
+          expect(style.color, item.color);
+        }
+        await _reach(tester, _field('任务名称'));
+        final input = tester.widget<EditableText>(
+          find.descendant(
+            of: _field('任务名称'),
+            matching: find.byType(EditableText),
+          ),
+        );
+        expect(input.style.fontFamily, 'serif');
+        expect(input.style.color, scheme.onSurface);
+        expect(Theme.of(tester.element(_field('任务名称'))).colorScheme, scheme);
+        await _tap(tester, _cancel);
+        await tester.pumpWidget(const SizedBox.shrink());
+        expect(tester.takeException(), isNull);
       }
-      for (final item in [
-        (finder: _save, text: '保存任务', color: scheme.onPrimary),
-        (finder: _cancel, text: '取消', color: scheme.primary),
-      ]) {
-        await _reach(tester, item.finder);
-        final style = _renderedStyle(tester, _inSheet(find.text(item.text)));
-        expect(style.fontFamily, 'serif');
-        expect(style.color, item.color);
-      }
-      await _reach(tester, _field('任务名称'));
-      final input = tester.widget<EditableText>(find.descendant(
-        of: _field('任务名称'),
-        matching: find.byType(EditableText),
-      ));
-      expect(input.style.fontFamily, 'serif');
-      expect(input.style.color, scheme.onSurface);
-      expect(Theme.of(tester.element(_field('任务名称'))).colorScheme, scheme);
-      await _tap(tester, _cancel);
-      await tester.pumpWidget(const SizedBox.shrink());
-      expect(tester.takeException(), isNull);
-    }
-  });
+    },
+  );
 }

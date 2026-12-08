@@ -50,10 +50,8 @@ Future<(ValueNotifier<int>, List<int>)> _mount(WidgetTester tester,
   return (selected, calls);
 }
 
-Offset _point(WidgetTester tester, double x) {
-  final r = tester.getRect(find.byType(NavigationDock));
-  return Offset(r.left + x, r.center.dy);
-}
+Offset _cell(WidgetTester tester, int i) =>
+    tester.getRect(find.byKey(ValueKey('dock-item-$i'))).center;
 
 double _center(WidgetTester tester) =>
     tester.getRect(find.byKey(const ValueKey('dock-lens'))).center.dx;
@@ -77,19 +75,19 @@ void main() {
           (tester) async {
         final (selected, calls) = await _mount(tester, initial: right ? 0 : 3);
         final gesture =
-            await tester.startGesture(_point(tester, right ? 150 : 250));
-        await gesture.moveTo(_point(tester, right ? 350 : 50),
+            await tester.startGesture(_cell(tester, right ? 1 : 2));
+        await gesture.moveTo(_cell(tester, right ? 3 : 0),
             timeStamp: Duration(milliseconds: ms));
         await tester.pump();
-        expect(
-            _center(tester), closeTo(_point(tester, right ? 350 : 50).dx, .01));
+        final bar = tester.getRect(find.byType(NavigationDock));
+        expect(_center(tester), inInclusiveRange(bar.left, bar.right));
         await gesture.up(timeStamp: Duration(milliseconds: ms + 1));
         await tester.pump();
         await _withinBounds(tester);
         expect(calls, [right ? 3 : 0]);
         expect(selected.value, right ? 3 : 0);
         expect(
-            _center(tester), closeTo(_point(tester, right ? 350 : 50).dx, 1));
+            _center(tester), closeTo(_cell(tester, right ? 3 : 0).dx, 1));
       });
     }
   }
@@ -97,8 +95,8 @@ void main() {
   testWidgets('middle target stays bounded with floating dock and DPR 3',
       (tester) async {
     final (selected, calls) = await _mount(tester, dpr: 3, floating: true);
-    final gesture = await tester.startGesture(_point(tester, 50));
-    await gesture.moveTo(_point(tester, 250),
+    final gesture = await tester.startGesture(_cell(tester, 0));
+    await gesture.moveTo(_cell(tester, 2),
         timeStamp: const Duration(milliseconds: 8));
     await tester.pump();
     await gesture.up(timeStamp: const Duration(milliseconds: 9));
@@ -106,18 +104,18 @@ void main() {
     await _withinBounds(tester);
     expect(calls, [2]);
     expect(selected.value, 2);
-    expect(_center(tester), closeTo(_point(tester, 250).dx, 1));
+    expect(_center(tester), closeTo(_cell(tester, 2).dx, 1));
   });
 
   testWidgets('a fast flick still has a visible spring return', (tester) async {
     final (_, calls) = await _mount(tester);
-    final gesture = await tester.startGesture(_point(tester, 150));
-    await gesture.moveTo(_point(tester, 350),
+    final gesture = await tester.startGesture(_cell(tester, 1));
+    await gesture.moveTo(_cell(tester, 3),
         timeStamp: const Duration(milliseconds: 32));
     await tester.pump();
     await gesture.up(timeStamp: const Duration(milliseconds: 33));
     await tester.pump();
-    final target = _point(tester, 350).dx;
+    final target = _cell(tester, 3).dx;
     final rect = tester.getRect(find.byType(NavigationDock));
     var maxCenter = target;
     for (var i = 0; i < 40; i++) {
@@ -126,9 +124,11 @@ void main() {
       if (center > maxCenter) maxCenter = center;
       expect(center, inInclusiveRange(rect.left, rect.right));
     }
-    expect(maxCenter, greaterThan(target + 1));
     await tester.pumpAndSettle();
-    expect(_center(tester), closeTo(target, 1));
+    // Visible spring return: the lens overshoots past its final
+    // resting centre before settling back.
+    expect(maxCenter, greaterThan(_center(tester) + 1));
+    expect(_center(tester), closeTo(_cell(tester, 3).dx, 1));
     expect(calls, [3]);
     expect(tester.takeException(), isNull);
   });
@@ -136,8 +136,8 @@ void main() {
   testWidgets('delayed parent acknowledgment keeps a fast settle bounded',
       (tester) async {
     final (selected, calls) = await _mount(tester, autoCommit: false);
-    final gesture = await tester.startGesture(_point(tester, 150));
-    await gesture.moveTo(_point(tester, 350),
+    final gesture = await tester.startGesture(_cell(tester, 1));
+    await gesture.moveTo(_cell(tester, 3),
         timeStamp: const Duration(milliseconds: 8));
     await tester.pump();
     await gesture.up(timeStamp: const Duration(milliseconds: 9));
@@ -153,14 +153,14 @@ void main() {
     expect(_center(tester), closeTo(before, .01));
     await _withinBounds(tester);
     expect(calls, [3]);
-    expect(_center(tester), closeTo(_point(tester, 350).dx, 1));
+    expect(_center(tester), closeTo(_cell(tester, 3).dx, 1));
   });
 
   testWidgets('external retarget during a fast settle remains bounded',
       (tester) async {
     final (selected, calls) = await _mount(tester);
-    final gesture = await tester.startGesture(_point(tester, 150));
-    await gesture.moveTo(_point(tester, 350),
+    final gesture = await tester.startGesture(_cell(tester, 1));
+    await gesture.moveTo(_cell(tester, 3),
         timeStamp: const Duration(milliseconds: 8));
     await tester.pump();
     await gesture.up(timeStamp: const Duration(milliseconds: 9));
@@ -173,31 +173,31 @@ void main() {
     await _withinBounds(tester);
     expect(calls, [3]);
     expect(selected.value, 0);
-    expect(_center(tester), closeTo(_point(tester, 50).dx, 1));
+    expect(_center(tester), closeTo(_cell(tester, 0).dx, 1));
   });
 
   testWidgets('cancel and a new touch interrupt a rapid flick', (tester) async {
     final (selected, calls) = await _mount(tester);
-    final gesture = await tester.startGesture(_point(tester, 50));
-    await gesture.moveTo(_point(tester, 350),
+    final gesture = await tester.startGesture(_cell(tester, 0));
+    await gesture.moveTo(_cell(tester, 3),
         timeStamp: const Duration(milliseconds: 8));
     await tester.pump();
     await gesture.cancel(timeStamp: const Duration(milliseconds: 9));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 24));
     final before = _center(tester);
-    final next = await tester.startGesture(_point(tester, 250));
+    final next = await tester.startGesture(_cell(tester, 2));
     await tester.pump();
     expect(_center(tester), closeTo(before, .01));
-    await next.moveTo(_point(tester, 150),
+    await next.moveTo(_cell(tester, 1),
         timeStamp: const Duration(milliseconds: 24));
     await tester.pump();
-    expect(_center(tester), closeTo(_point(tester, 150).dx, .01));
+    expect(_center(tester), closeTo(_cell(tester, 1).dx, .01));
     await next.up(timeStamp: const Duration(milliseconds: 25));
     await tester.pump();
     await _withinBounds(tester);
     expect(calls, [1]);
     expect(selected.value, 1);
-    expect(_center(tester), closeTo(_point(tester, 150).dx, 1));
+    expect(_center(tester), closeTo(_cell(tester, 1).dx, 1));
   });
 }

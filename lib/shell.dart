@@ -14,6 +14,7 @@ import 'pages/schedule_page.dart';
 import 'pages/study_page.dart';
 import 'pages/theme_center.dart';
 import 'ui/brand_mark.dart';
+import 'ui/global_glass.dart';
 import 'ui/navigation_dock.dart';
 import 'ui/page_stack.dart';
 import 'ui/snap_sheet.dart';
@@ -30,9 +31,13 @@ const List<DockItem> xushiDockItems = [
 /// theme center as a pushed page layer (shared-motion transition with edge
 /// drag-back), and the quick-add sheet above everything.
 class ShellPage extends StatefulWidget {
-  const ShellPage({super.key, required this.store});
+  const ShellPage({super.key, required this.store, this.backdrops});
 
   final ThemeStore store;
+
+  /// Shared backdrop bundle (app root provides it so dialogs and
+  /// sheets above the Navigator sample the same field/content).
+  final LiquidBackdropBundle? backdrops;
 
   @override
   State<ShellPage> createState() => _ShellPageState();
@@ -43,17 +48,17 @@ class _ShellPageState extends State<ShellPage> with TickerProviderStateMixin {
   int _tab = 0;
   bool _sheetOpen = false;
 
-  /// Captured page backdrop the Dock glass refracts. The page content
-  /// is wrapped in a [BackdropLayer] and the Dock sits over it as a
-  /// sibling, so real content slides underneath and is sampled by
-  /// the panel/pill lenses.
-  final LayerBackdrop _dockBackdrop = LayerBackdrop();
+  /// Captured backdrops every glass element refracts: the colour
+  /// field and the scrolling content, combined for floating chrome.
+  late final LiquidBackdropBundle _backdrops =
+      widget.backdrops ?? LiquidBackdropBundle();
+  late final bool _ownsBackdrops = widget.backdrops == null;
   final GlobalKey<SnapSheetState> _sheetKey = GlobalKey();
 
   @override
   void dispose() {
     _pages.dispose();
-    _dockBackdrop.dispose();
+    if (_ownsBackdrops) _backdrops.dispose();
     super.dispose();
   }
 
@@ -82,70 +87,64 @@ class _ShellPageState extends State<ShellPage> with TickerProviderStateMixin {
     final floating = settings.navStyle == XushiNavStyle.floating;
 
     final bottomInset = MediaQuery.paddingOf(context).bottom;
-    // One continuous tinted field behind brand bar, pages and Dock:
-    // the wash used to start below the brand bar and fade to almost
-    // nothing at the bottom, so the Dock sat on a flat slab with a
-    // visible seam at the top and no hue for its lens to bend. The
-    // whole base is the captured backdrop; the Dock overlays it as a
-    // sibling, so what the glass refracts is exactly what is seen.
+    // One captured colour field behind everything, one captured
+    // content layer for the scrolling pages. Floating chrome (brand
+    // bar, Dock, sheet) sits as a sibling over both and refracts the
+    // combined backdrop; in-page controls refract the field. Glass
+    // never samples itself.
     final base = Stack(
       // The pressed Dock pill grows past the panel by design.
       clipBehavior: Clip.none,
       children: [
         Positioned.fill(
           child: BackdropLayer(
-            backdrop: _dockBackdrop,
-            child: Stack(
-              children: [
-                // Plain system grouped background: no tinted wash.
-                Positioned.fill(
-                  child: ColoredBox(
-                    color: Theme.of(context).colorScheme.surface,
-                  ),
-                ),
-                Column(
-                  children: [
-                    _BrandBar(onSettings: _openThemeCenter),
-                    Expanded(
-                      child: Padding(
-                        // The floating dock overlays the content area
-                        // and the content slides under it, so the
-                        // glass has something to refract. Only the
-                        // system bottom inset stays here; the Dock
-                        // clearance moved into the pages' scrollables
-                        // (ModulePage). The fixed dock reserves its
-                        // own height plus the inset.
-                        padding: EdgeInsets.only(
-                          bottom: floating ? bottomInset : 64 + bottomInset,
-                        ),
-                        child: XushiTabView(
-                          index: _tab,
-                          animation: settings.tabAnimation,
-                          children: [
-                            const DaysPage(),
-                            const FocusPage(),
-                            StudyPage(onNewTask: _openSheet),
-                            const SchedulePage(),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
+            backdrop: _backdrops.field,
+            child: LiquidBackground(level: settings.glassLevel),
           ),
         ),
+        Column(
+          children: [
+            _BrandBar(onSettings: _openThemeCenter),
+            Expanded(
+              child: BackdropLayer(
+                backdrop: _backdrops.content,
+                child: Padding(
+                  // The floating dock overlays the content area and
+                  // the content slides under it, so the glass has
+                  // something to refract. Only the system bottom
+                  // inset stays here; the Dock clearance moved into
+                  // the pages' scrollables (ModulePage). The fixed
+                  // dock reserves its own height plus the inset.
+                  padding: EdgeInsets.only(
+                    bottom: floating
+                        ? bottomInset
+                        : DockTokens.height + bottomInset,
+                  ),
+                  child: XushiTabView(
+                    index: _tab,
+                    animation: settings.tabAnimation,
+                    children: [
+                      const DaysPage(),
+                      const FocusPage(),
+                      StudyPage(onNewTask: _openSheet),
+                      const SchedulePage(),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
         Positioned(
-          left: floating ? 20 : 0,
-          right: floating ? 20 : 0,
-          bottom: bottomInset + (floating ? 20 : 0),
+          left: floating ? DockTokens.sideMargin : 0,
+          right: floating ? DockTokens.sideMargin : 0,
+          bottom: bottomInset + (floating ? DockTokens.bottomMargin : 0),
           child: NavigationDock(
             items: xushiDockItems,
             selectedIndex: _tab,
             onSelect: (i) => setState(() => _tab = i),
             glassLevel: settings.glassLevel,
-            backdrop: _dockBackdrop,
+            backdrop: _backdrops.combined,
             floating: floating,
           ),
         ),
@@ -160,7 +159,7 @@ class _ShellPageState extends State<ShellPage> with TickerProviderStateMixin {
       // Pages use Material widgets (ListTile, chips, checkboxes) but
       // the shell has no Scaffold — provide the Material context here.
       child: Material(
-        color: Theme.of(context).colorScheme.surface,
+        color: Colors.transparent,
         child: Stack(
           children: [
             PageStack(base: base, controller: _pages),
@@ -207,39 +206,46 @@ class _BrandBar extends StatelessWidget {
     return SafeArea(
       bottom: false,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 10, 12, 6),
-        child: Row(
-          children: [
-            const BrandMark(size: 26),
-            const SizedBox(width: 9),
-            Expanded(
-              child: Wrap(
-                spacing: 10,
-                runSpacing: LayoutTokens.compactGap,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  Text(
-                    '序时',
-                    style: theme.textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w600,
-                    ),
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+        child: LiquidGlassPanel(
+          capsule: true,
+          prominent: true,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 6, 6, 6),
+            child: Row(
+              children: [
+                const BrandMark(size: 26),
+                const SizedBox(width: 9),
+                Expanded(
+                  child: Wrap(
+                    spacing: 10,
+                    runSpacing: LayoutTokens.compactGap,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Text(
+                        '序时',
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      Text(
+                        'SEQUETRA',
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                          letterSpacing: 1.2,
+                        ),
+                      ),
+                    ],
                   ),
-                  Text(
-                    'SEQUETRA',
-                    style: theme.textTheme.labelSmall?.copyWith(
-                      color: scheme.onSurfaceVariant,
-                      letterSpacing: 1.2,
-                    ),
-                  ),
-                ],
-              ),
+                ),
+                IconButton(
+                  onPressed: onSettings,
+                  icon: const Icon(Icons.tune_outlined),
+                  tooltip: '主题设计',
+                ),
+              ],
             ),
-            IconButton(
-              onPressed: onSettings,
-              icon: const Icon(Icons.tune_outlined),
-              tooltip: '主题设计',
-            ),
-          ],
+          ),
         ),
       ),
     );
@@ -351,7 +357,7 @@ class _SheetQuickAddState extends State<_SheetQuickAdd> {
         ),
         const SizedBox(height: LayoutTokens.relatedGap),
         Material(
-          color: theme.colorScheme.surfaceContainerLow,
+          color: theme.colorScheme.surfaceContainerLow.withValues(alpha: 0.72),
           borderRadius: BorderRadius.circular(LayoutTokens.cardRadius),
           clipBehavior: Clip.antiAlias,
           child: Column(children: children),
@@ -365,7 +371,7 @@ class _SheetQuickAddState extends State<_SheetQuickAdd> {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     return Material(
-      color: scheme.surface,
+      color: Colors.transparent,
       child: LayoutBuilder(
         builder: (context, constraints) {
           final inset =
@@ -517,15 +523,14 @@ class _SheetQuickAddState extends State<_SheetQuickAdd> {
                   ],
                   LayoutBuilder(
                     builder: (context, constraints) {
-                      final save = FilledButton(
-                        onPressed: _saving ? null : _save,
-                        style: FilledButton.styleFrom(
-                          minimumSize: const Size(
-                            0,
-                            LayoutTokens.controlMinHeight,
-                          ),
+                      final save = LiquidGlassButton(
+                        tinted: true,
+                        minimumSize: const Size(
+                          0,
+                          LayoutTokens.controlMinHeight,
                         ),
                         child: Text(_saving ? '保存中…' : '保存任务'),
+                        onPressed: _saving ? null : _save,
                       );
                       final cancel = TextButton(
                         onPressed: _saving ? null : widget.onCancel,

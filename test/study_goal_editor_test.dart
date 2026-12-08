@@ -11,6 +11,7 @@ import 'package:xushi/data/services.dart';
 import 'package:xushi/pages/study_page.dart';
 import 'package:xushi/theme/scheme_factory.dart';
 import 'package:xushi/theme/theme_settings.dart';
+import 'package:xushi/ui/global_glass.dart';
 
 const _channel = MethodChannel('plugins.flutter.io/shared_preferences');
 const _goalKey = 'flutter.seq.study.goal';
@@ -107,9 +108,9 @@ Finder get _field =>
 Finder _button(String text) => find.descendant(
     of: _dialog,
     matching: find.byWidgetPredicate((widget) =>
-        widget is ButtonStyleButton &&
-        widget.child is Text &&
-        (widget.child as Text).data == text));
+        (widget is ButtonStyleButton || widget is LiquidGlassButton) &&
+        (widget as dynamic).child is Text &&
+        ((widget as dynamic).child as Text).data == text));
 
 Future<void> _open(WidgetTester tester) async {
   await tester.tap(find.byTooltip('编辑目标'));
@@ -253,7 +254,7 @@ void main() {
     expect(_button('保存中…'), findsOneWidget);
     expect(tester.widget<TextField>(_field).readOnly, isTrue);
     expect(tester.widget<ButtonStyleButton>(_button('取消')).onPressed, isNull);
-    expect(tester.widget<ButtonStyleButton>(_button('保存中…')).onPressed, isNull);
+    expect(tester.widget<LiquidGlassButton>(_button('保存中…')).onPressed, isNull);
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     expect(_dialog, findsOneWidget);
@@ -317,7 +318,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
     await _reach(tester, _button('保存中…'));
-    expect(tester.widget<ButtonStyleButton>(_button('保存中…')).onPressed, isNull);
+    expect(tester.widget<LiquidGlassButton>(_button('保存中…')).onPressed, isNull);
     expect(disk.data, before);
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
@@ -355,8 +356,10 @@ void main() {
       final dialogMaterial = find
           .descendant(of: find.byType(Dialog), matching: find.byType(Material))
           .first;
-      expect(tester.widget<Material>(dialogMaterial).color,
-          scheme.surfaceContainerLow);
+      expect(
+          tester.widget<Material>(dialogMaterial).color,
+          scheme.surfaceContainerLow
+              .withValues(alpha: mode == 'light' ? 0.9 : 0.85));
       await tester.tap(_button('取消'));
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);

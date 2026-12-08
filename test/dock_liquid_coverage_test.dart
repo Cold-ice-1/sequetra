@@ -72,7 +72,8 @@ void main() {
       final lens = tester.getRect(find.byKey(const ValueKey('dock-lens')));
       expect(lens.left, greaterThanOrEqualTo(bar.left - 1));
       expect(lens.right, lessThanOrEqualTo(bar.right + 1));
-      expect(lens.center.dx, closeTo(bar.left + 350, 4));
+      expect(lens.center.dx,
+          closeTo(tester.getRect(find.byKey(const ValueKey('dock-item-3'))).center.dx, 4));
       for (final item in items) {
         expect(find.bySemanticsLabel(item.label), findsOneWidget);
       }

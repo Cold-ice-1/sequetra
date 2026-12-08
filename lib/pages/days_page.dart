@@ -6,6 +6,7 @@ import '../data/repos.dart';
 import '../data/services.dart';
 import '../motion/motion.dart';
 import '../theme/design_tokens.dart';
+import '../ui/global_glass.dart';
 import 'page_widgets.dart';
 
 /// Important days with real persistence: countdown hero for the
@@ -29,9 +30,8 @@ class DaysPage extends StatelessWidget {
               eyebrow: 'DAYS · 重要日',
               title: '重要日',
               description: '每一个值得记住的日子。',
-              action: IconButton.filledTonal(
+              action: LiquidAddButton(
                 onPressed: () => _edit(context, repo, null),
-                icon: const Icon(Icons.add),
                 tooltip: '新建重要日',
               ),
             ),
@@ -188,7 +188,7 @@ class _DayDetails extends StatelessWidget {
               Container(
                 padding: const EdgeInsets.all(LayoutTokens.cardInset),
                 decoration: BoxDecoration(
-                  color: theme.colorScheme.surfaceContainerLow,
+                  color: groupedSurfaceOf(context),
                   borderRadius: BorderRadius.circular(LayoutTokens.cardRadius),
                 ),
                 child: Column(
@@ -219,12 +219,11 @@ class _DayDetails extends StatelessWidget {
               const SizedBox(height: LayoutTokens.sectionGap),
               LayoutBuilder(
                 builder: (context, constraints) {
-                  final edit = FilledButton(
+                  final edit = LiquidGlassButton(
+                    tinted: true,
+                    minimumSize: const Size(0, LayoutTokens.controlMinHeight),
+                    child: Text('编辑重要日'),
                     onPressed: () => Navigator.of(context).pop(true),
-                    style: FilledButton.styleFrom(
-                      minimumSize: const Size(0, LayoutTokens.controlMinHeight),
-                    ),
-                    child: const Text('编辑重要日'),
                   );
                   if (constraints.maxWidth <
                           LayoutTokens.headingInlineMinWidth ||
@@ -500,7 +499,7 @@ class _DayRowState extends State<_DayRow> with AutomaticKeepAliveClientMixin {
     final next = day.nextOccurrence(now);
     return Card(
       elevation: 0,
-      color: scheme.surfaceContainerLow,
+      color: groupedSurfaceOf(context),
       margin: const EdgeInsets.only(bottom: LayoutTokens.relatedGap),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(LayoutTokens.cardRadius),
@@ -706,7 +705,7 @@ class _DayEditorState extends State<_DayEditor> {
         ),
         const SizedBox(height: LayoutTokens.relatedGap),
         Material(
-          color: theme.colorScheme.surfaceContainerLow,
+          color: groupedSurfaceOf(context),
           borderRadius: BorderRadius.circular(LayoutTokens.cardRadius),
           clipBehavior: Clip.antiAlias,
           child: Column(children: children),
@@ -844,12 +843,11 @@ class _DayEditorState extends State<_DayEditor> {
         ],
         LayoutBuilder(
           builder: (context, constraints) {
-            final save = FilledButton(
-              onPressed: _saving || _missing ? null : _save,
-              style: FilledButton.styleFrom(
-                minimumSize: const Size(0, LayoutTokens.controlMinHeight),
-              ),
+            final save = LiquidGlassButton(
+              tinted: true,
+              minimumSize: const Size(0, LayoutTokens.controlMinHeight),
               child: Text(_saving ? '保存中…' : '保存'),
+              onPressed: _saving || _missing ? null : _save,
             );
             final cancel = TextButton(
               onPressed: _saving ? null : () => Navigator.pop(context),

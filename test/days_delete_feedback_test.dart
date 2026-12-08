@@ -9,6 +9,7 @@ import 'package:xushi/data/models.dart';
 import 'package:xushi/data/repos.dart';
 import 'package:xushi/data/services.dart';
 import 'package:xushi/pages/days_page.dart';
+import 'package:xushi/ui/global_glass.dart';
 
 const _channel = MethodChannel('plugins.flutter.io/shared_preferences');
 const _daysKey = 'flutter.seq.days.v1';
@@ -113,9 +114,9 @@ Finder _sheet(Finder matching) =>
     find.descendant(of: find.byType(BottomSheet), matching: matching);
 Finder get _field => _sheet(find.byType(TextField));
 Finder _button(String label) => _sheet(find.byWidgetPredicate((widget) =>
-    widget is ButtonStyleButton &&
-    widget.child is Text &&
-    (widget.child as Text).data == label));
+    (widget is ButtonStyleButton || widget is LiquidGlassButton) &&
+    (widget as dynamic).child is Text &&
+    ((widget as dynamic).child as Text).data == label));
 Finder _toggle(String label) =>
     _sheet(find.widgetWithText(SwitchListTile, label));
 

@@ -109,9 +109,7 @@ class SchemeFactory {
       surfaceDim: dark ? Colors.black : const Color(0xFFF2F2F7),
       surfaceBright: dark ? const Color(0xFF2C2C2E) : Colors.white,
       surfaceContainerLowest: dark ? Colors.black : Colors.white,
-      surfaceContainerLow: dark
-          ? const Color(0xFF1C1C1E)
-          : Colors.white,
+      surfaceContainerLow: dark ? const Color(0xFF1C1C1E) : Colors.white,
       surfaceContainer: dark
           ? const Color(0xFF1C1C1E)
           : const Color(0xFFF2F2F7),
@@ -126,9 +124,7 @@ class SchemeFactory {
           ? const Color(0x99EBEBF5)
           : const Color(0x993C3C43),
       outline: dark ? const Color(0xFF545458) : const Color(0xFFC6C6C8),
-      outlineVariant: dark
-          ? const Color(0xA6545458)
-          : const Color(0x4A3C3C43),
+      outlineVariant: dark ? const Color(0xA6545458) : const Color(0x4A3C3C43),
       surfaceTint: Colors.transparent,
     );
     if (dark && pureBlack) {
@@ -210,7 +206,8 @@ class SchemeFactory {
           )
           .apply(bodyColor: scheme.onSurface, displayColor: scheme.onSurface),
       cardTheme: CardThemeData(
-        color: scheme.surfaceContainerLow,
+        // Translucent grouped surface over the colour field.
+        color: scheme.surfaceContainerLow.withValues(alpha: dark ? 0.72 : 0.78),
         elevation: 0,
         shadowColor: Colors.transparent,
         surfaceTintColor: Colors.transparent,
@@ -260,8 +257,8 @@ class SchemeFactory {
         ),
       ),
       chipTheme: base.chipTheme.copyWith(
-        backgroundColor: scheme.surfaceContainerLow,
-        selectedColor: scheme.primaryContainer,
+        backgroundColor: scheme.surfaceContainerLow.withValues(alpha: 0.7),
+        selectedColor: scheme.primaryContainer.withValues(alpha: 0.85),
         side: BorderSide.none,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
         labelStyle: TextStyle(
@@ -289,9 +286,7 @@ class SchemeFactory {
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: dark
-            ? const Color(0xFF2C2C2E)
-            : const Color(0x1F767680),
+        fillColor: dark ? const Color(0xFF2C2C2E) : const Color(0x1F767680),
         contentPadding: const EdgeInsets.symmetric(
           horizontal: 16,
           vertical: 14,
@@ -332,7 +327,9 @@ class SchemeFactory {
         space: 1,
       ),
       bottomSheetTheme: BottomSheetThemeData(
-        backgroundColor: scheme.surfaceContainerLow,
+        backgroundColor: scheme.surfaceContainerLow.withValues(
+          alpha: dark ? 0.82 : 0.86,
+        ),
         surfaceTintColor: Colors.transparent,
         shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
@@ -341,7 +338,9 @@ class SchemeFactory {
         dragHandleColor: scheme.outlineVariant,
       ),
       dialogTheme: DialogThemeData(
-        backgroundColor: scheme.surfaceContainerLow,
+        backgroundColor: scheme.surfaceContainerLow.withValues(
+          alpha: dark ? 0.85 : 0.9,
+        ),
         surfaceTintColor: Colors.transparent,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
       ),

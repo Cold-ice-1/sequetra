@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:xushi/data/repos.dart';
 import 'package:xushi/data/services.dart';
 import 'package:xushi/pages/focus_page.dart';
+import 'package:xushi/ui/global_glass.dart';
 
 Map<String, dynamic> _session({bool expired = true}) => {
       'phase': 0,
@@ -107,7 +108,7 @@ void main() {
       expect(find.text('短休息'), findsOneWidget);
       expect(find.text('05:00'), findsOneWidget);
       expect(find.text('3 / 4'), findsOneWidget);
-      expect(tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
+      expect(tester.widget<LiquidGlassButton>(find.byType(LiquidGlassButton)).onPressed,
           isNotNull);
       final restored = FocusRepo(prefs)..load();
       expect(restored.today.sessions, 1);
@@ -138,7 +139,7 @@ void main() {
     await tester.pump();
     expect(find.text('专注记录尚未完成保存，请重试。'), findsOneWidget);
     expect(find.text('重试保存专注记录'), findsOneWidget);
-    expect(tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
+    expect(tester.widget<LiquidGlassButton>(find.byType(LiquidGlassButton)).onPressed,
         isNull);
     expect(tester.takeException(), isNull);
   });

@@ -52,10 +52,8 @@ Future<(ValueNotifier<int>, List<int>)> _mount(WidgetTester tester) async {
   return (selection, calls);
 }
 
-Offset _cell(WidgetTester tester, int i) {
-  final rect = tester.getRect(find.byType(NavigationDock));
-  return Offset(rect.left + (i + .5) * rect.width / 4, rect.center.dy);
-}
+Offset _cell(WidgetTester tester, int i) =>
+    tester.getRect(find.byKey(ValueKey('dock-item-$i'))).center;
 
 double _page(WidgetTester tester) =>
     tester.widget<PageView>(find.byType(PageView)).controller!.page!;

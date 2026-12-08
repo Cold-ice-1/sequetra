@@ -21,28 +21,91 @@ class DockItem {
 /// all derive from these numbers, so what the user sees is exactly what
 /// they can touch — by construction, not by calibration.
 class DockGeometry {
-  const DockGeometry({required this.width, required this.count});
+  const DockGeometry({required this.width, required this.count, this.weights});
 
   final double width;
   final int count;
 
+  /// Per-cell width weights; null means equal cells. The committed
+  /// selected cell carries [DockTokens.selectedCellWeight] so the
+  /// selection pill is the wide oval of the reference bar, and the
+  /// weights animate between selections (see _LiquidDockBarState).
+  final List<double>? weights;
+
+  /// Mean cell width (velocity normalisation, legacy callers).
   double get cellWidth => width / count;
 
-  /// Index of the cell that *contains* [dx] — the same cell the Row lays
-  /// out at that position.
-  int indexForDx(double dx) =>
-      (dx / cellWidth).floor().clamp(0, count - 1).toInt();
+  List<double> get cellWidths {
+    final w = weights;
+    if (w == null || w.length != count) {
+      return List.filled(count, cellWidth);
+    }
+    final total = w.fold<double>(0, (a, b) => a + b);
+    return [for (final x in w) width * x / total];
+  }
 
-  /// Continuous lens position (in index space) whose center sits exactly
-  /// under [dx].
-  double fractionalForDx(double dx) =>
-      ((dx - cellWidth / 2) / cellWidth).clamp(0.0, (count - 1).toDouble());
+  double cellLeft(int i) {
+    final widths = cellWidths;
+    var left = 0.0;
+    for (var j = 0; j < i; j++) {
+      left += widths[j];
+    }
+    return left;
+  }
 
-  /// Lens rect (visual) for a continuous position: the pill nearly
-  /// fills the panel height with small margins, per the reference
-  /// look (large light-blue selection capsule).
-  Rect lensRectFor(double pos, double height) =>
-      Rect.fromLTWH(pos * cellWidth + 4, 4, cellWidth - 8, height - 8);
+  Rect cellRect(int i, double height) =>
+      Rect.fromLTWH(cellLeft(i), 0, cellWidths[i], height);
+
+  double cellCenter(int i) => cellLeft(i) + cellWidths[i] / 2;
+
+  /// Index of the cell that *contains* [dx] — the same cell the glyph
+  /// layout places at that position.
+  int indexForDx(double dx) {
+    final widths = cellWidths;
+    var left = 0.0;
+    for (var i = 0; i < count; i++) {
+      if (dx < left + widths[i] || i == count - 1) return i;
+      left += widths[i];
+    }
+    return count - 1;
+  }
+
+  /// Continuous lens position (in index space) whose centre sits
+  /// exactly under [dx], piecewise between cell centres.
+  double fractionalForDx(double dx) {
+    if (dx <= cellCenter(0)) return 0;
+    if (dx >= cellCenter(count - 1)) return (count - 1).toDouble();
+    for (var i = 0; i < count - 1; i++) {
+      final a = cellCenter(i);
+      final b = cellCenter(i + 1);
+      if (dx <= b) return i + (dx - a) / (b - a);
+    }
+    return (count - 1).toDouble();
+  }
+
+  /// Lens rect (visual) for a continuous position: centre and width
+  /// interpolate between the neighbouring cells, inset by
+  /// [DockTokens.pillInset] so the pill nearly fills the panel height.
+  Rect lensRectFor(double pos, double height) {
+    final clamped = pos.clamp(0.0, (count - 1).toDouble());
+    final i = clamped.floor().clamp(0, count - 1);
+    final j = math.min(i + 1, count - 1);
+    final f = clamped - i;
+    final widths = cellWidths;
+    final center = cellCenter(i) + (cellCenter(j) - cellCenter(i)) * f;
+    final w = widths[i] + (widths[j] - widths[i]) * f;
+    return Rect.fromCenter(
+      center: Offset(center, height / 2),
+      width: w - 2 * DockTokens.pillInset,
+      height: height - 2 * DockTokens.pillInset,
+    );
+  }
+
+  /// Weights with [selected] expanded.
+  static List<double> weightsFor(int count, int selected) => [
+    for (var i = 0; i < count; i++)
+      i == selected ? DockTokens.selectedCellWeight : 1.0,
+  ];
 }
 
 enum _DockPhase { idle, pressed, dragging, cancelled, settling }
@@ -434,7 +497,7 @@ class DockLiquidLens extends StatelessWidget {
       return DecoratedBox(
         decoration: BoxDecoration(
           color: scheme.primaryContainer,
-          borderRadius: BorderRadius.circular(28),
+          borderRadius: BorderRadius.circular(999),
           boxShadow: [
             BoxShadow(
               color: Colors.black.withValues(
@@ -520,7 +583,7 @@ class _AccentGlyphPainter extends CustomPainter {
       text: TextSpan(
         text: String.fromCharCode(item.icon.codePoint),
         style: TextStyle(
-          fontSize: 21,
+          fontSize: DockTokens.iconSize,
           fontFamily: item.icon.fontFamily,
           package: item.icon.fontPackage,
           color: color,
@@ -532,7 +595,7 @@ class _AccentGlyphPainter extends CustomPainter {
       text: TextSpan(
         text: item.label,
         style: TextStyle(
-          fontSize: 11,
+          fontSize: DockTokens.labelSize,
           fontWeight: FontWeight.w600,
           color: color,
         ),
@@ -541,7 +604,8 @@ class _AccentGlyphPainter extends CustomPainter {
       maxLines: 1,
       ellipsis: '…',
     )..layout(maxWidth: size.width);
-    final totalHeight = iconPainter.height + 2 + labelPainter.height;
+    final totalHeight =
+        iconPainter.height + DockTokens.glyphGap + labelPainter.height;
     final top = (size.height - totalHeight) / 2;
     iconPainter.paint(
       canvas,
@@ -551,7 +615,7 @@ class _AccentGlyphPainter extends CustomPainter {
       canvas,
       Offset(
         (size.width - labelPainter.width) / 2,
-        top + iconPainter.height + 2,
+        top + iconPainter.height + DockTokens.glyphGap,
       ),
     );
   }
@@ -700,7 +764,7 @@ class NavigationDock extends StatelessWidget {
     required this.glassLevel,
     this.backdrop,
     this.floating = true,
-    this.height = 64,
+    this.height = DockTokens.height,
   });
 
   final List<DockItem> items;
@@ -777,6 +841,42 @@ class _LiquidDockBarState extends State<_LiquidDockBar>
     value: 0,
   );
 
+  /// Cell-width layout animation: the committed selected cell is
+  /// expanded (reference-bar proportion); weights interpolate from
+  /// the snapshot taken when the selection last changed.
+  late final AnimationController _layout = AnimationController(
+    vsync: this,
+    duration: DockTokens.layoutDuration,
+  );
+  late List<double> _weightsFrom = DockGeometry.weightsFor(
+    widget.items.length,
+    widget.selectedIndex,
+  );
+  late List<double> _weightsTo = _weightsFrom;
+
+  List<double> get _weights {
+    final t = Curves.easeOutCubic.transform(_layout.value);
+    return [
+      for (var i = 0; i < _weightsTo.length; i++)
+        _weightsFrom[i] + (_weightsTo[i] - _weightsFrom[i]) * t,
+    ];
+  }
+
+  void _animateLayoutTo(int selected) {
+    _weightsFrom = _weights;
+    _weightsTo = DockGeometry.weightsFor(widget.items.length, selected);
+    _layout.forward(from: 0);
+  }
+
+  /// Target of the in-flight position settle, so a parent rebuild
+  /// echoing our own commit does not restart the spring (the
+  /// double-tap jump), and the phase can return to idle.
+  double? _settleTarget;
+
+  /// Last commit not yet echoed back through [widget.selectedIndex];
+  /// a second tap before the parent rebuilds must not re-commit.
+  int? _pendingCommit;
+
   /// Captured accent-tinted tab row the selection pill magnifies.
   /// Its content only changes with theme/labels, so the capture is
   /// taken once and held, never per frame.
@@ -811,6 +911,8 @@ class _LiquidDockBarState extends State<_LiquidDockBar>
     _elevation.reverse();
     _velocityCells = 0;
     _accelerationCells = 0;
+    _relaxJelly();
+    _glowCenter = null;
     _settleTo(widget.selectedIndex.toDouble());
     // Keep the owner until Up/Cancel; a second finger cannot revive selection.
     _phase = _DockPhase.cancelled;
@@ -820,9 +922,16 @@ class _LiquidDockBarState extends State<_LiquidDockBar>
   @override
   void didUpdateWidget(_LiquidDockBar oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (widget.selectedIndex == _pendingCommit) _pendingCommit = null;
+    if (widget.selectedIndex == oldWidget.selectedIndex) return;
+    _animateLayoutTo(widget.selectedIndex);
+    // Our own commit already started a settle to this target; do not
+    // restart it with the travel spring (double-tap jump). Only an
+    // external change to a different target travels.
     if (_activePointer == null &&
-        widget.selectedIndex != oldWidget.selectedIndex) {
+        _settleTarget != widget.selectedIndex.toDouble()) {
       _phase = _DockPhase.settling;
+      _settleTarget = widget.selectedIndex.toDouble();
       _position.animateWith(
         SpringSimulation(
           MotionSprings.dockTravel,
@@ -842,20 +951,46 @@ class _LiquidDockBarState extends State<_LiquidDockBar>
     _press.dispose();
     _elevation.dispose();
     _jelly.dispose();
+    _layout.dispose();
     _tabsBackdrop.dispose();
     super.dispose();
   }
 
   void _settleTo(double target) {
     _phase = _DockPhase.settling;
-    _position.animateWith(
-      SpringSimulation(
-        MotionSprings.dockSettle,
-        _position.value,
-        target,
-        _velocityCells.clamp(-_maxSpringVelocity, _maxSpringVelocity),
-      ),
-    );
+    _settleTarget = target;
+    _position
+        .animateWith(
+          SpringSimulation(
+            MotionSprings.dockSettle,
+            _position.value,
+            target,
+            _velocityCells.clamp(-_maxSpringVelocity, _maxSpringVelocity),
+          ),
+        )
+        .whenCompleteOrCancel(() {
+          // Only the settle that is still current may idle the dock;
+          // an interrupted spring leaves the phase to its successor.
+          if (mounted &&
+              _activePointer == null &&
+              _settleTarget == target &&
+              _phase == _DockPhase.settling) {
+            _phase = _DockPhase.idle;
+            _settleTarget = null;
+          }
+        });
+  }
+
+  /// Jelly deformation must always relax to zero at rest. Previously
+  /// the stretch spring kept its last drag target forever, so after a
+  /// fast drag (or a double tap following one) the lens stayed
+  /// stretched/compressed until the next drag.
+  void _relaxJelly() {
+    if (_jelly.value.abs() < DockJelly.settleTolerance) {
+      _jelly.value = 0;
+      return;
+    }
+    _jelly.animateWith(_DockSpring.jelly.toSimulation(_jelly.value, 0, 0));
   }
 
   void _driveJelly() {
@@ -873,10 +1008,31 @@ class _LiquidDockBarState extends State<_LiquidDockBar>
     );
   }
 
-  void _onDown(PointerDownEvent e, DockGeometry g) {
+  double _dockWidth = 0;
+
+  /// Geometry at event time. The Listener closures are built once per
+  /// layout, but cell weights animate between selections; capturing
+  /// the build-time geometry made hit testing use stale cell widths
+  /// after a selection change.
+  DockGeometry get _eventGeometry => DockGeometry(
+    width: _dockWidth,
+    count: widget.items.length,
+    weights: _weights,
+  );
+
+  void _onDown(PointerDownEvent e) {
+    final g = _eventGeometry;
     if (_activePointer != null) return; // one owner pointer only
     _activePointer = e.pointer;
     _position.stop();
+    // Freeze the cell layout under the finger: if the expansion
+    // animation kept running, cell centres would drift and the lens
+    // would move without the finger moving.
+    _weightsFrom = _weights;
+    _weightsTo = _weightsFrom;
+    _layout.stop();
+    _layout.value = 0;
+    _settleTarget = null;
     _phase = _DockPhase.pressed;
     _downPosition = e.position;
     _lastDx = e.localPosition.dx;
@@ -893,7 +1049,8 @@ class _LiquidDockBarState extends State<_LiquidDockBar>
     setState(() {});
   }
 
-  void _onMove(PointerMoveEvent e, DockGeometry g) {
+  void _onMove(PointerMoveEvent e) {
+    final g = _eventGeometry;
     if (e.pointer != _activePointer || _phase == _DockPhase.cancelled) return;
     if (_phase == _DockPhase.pressed && _isVerticalIntent(e.position)) {
       _cancelSelection();
@@ -941,7 +1098,8 @@ class _LiquidDockBarState extends State<_LiquidDockBar>
     }
   }
 
-  void _onUp(PointerUpEvent e, DockGeometry g) {
+  void _onUp(PointerUpEvent e) {
+    final g = _eventGeometry;
     if (e.pointer != _activePointer) return;
     if (_phase == _DockPhase.pressed && _isVerticalIntent(e.position)) {
       _cancelSelection();
@@ -953,6 +1111,7 @@ class _LiquidDockBarState extends State<_LiquidDockBar>
     _activePointer = null;
     _press.reverse();
     _elevation.reverse();
+    _glowCenter = null;
     // Up may have a newer position than the last move; the dock may also
     // have resized. Resolve the final hit and lens using the current geometry.
     // Commit is the cell under the release position — the fling velocity
@@ -963,9 +1122,14 @@ class _LiquidDockBarState extends State<_LiquidDockBar>
       _position.value = g.fractionalForDx(e.localPosition.dx);
     }
     final commit = g.indexForDx(e.localPosition.dx);
+    _relaxJelly();
+    _animateLayoutTo(commit);
     _settleTo(commit.toDouble());
+    _velocityCells = 0;
+    _accelerationCells = 0;
     setState(() {});
-    if (commit != widget.selectedIndex) {
+    if (commit != widget.selectedIndex && commit != _pendingCommit) {
+      _pendingCommit = commit;
       HapticFeedback.selectionClick();
       widget.onSelect(commit);
     }
@@ -973,12 +1137,20 @@ class _LiquidDockBarState extends State<_LiquidDockBar>
 
   void _onCancel(PointerEvent e) {
     if (e.pointer != _activePointer) return;
+    final alreadyCancelled = _phase == _DockPhase.cancelled;
     _activePointer = null;
     _press.reverse();
     _elevation.reverse();
+    _glowCenter = null;
     _velocityCells = 0;
     _accelerationCells = 0;
-    _settleTo(widget.selectedIndex.toDouble());
+    _relaxJelly();
+    _animateLayoutTo(widget.selectedIndex);
+    // _cancelSelection already started this settle; restarting it on
+    // the Up/Cancel that follows was a visible double-settle.
+    if (!alreadyCancelled) {
+      _settleTo(widget.selectedIndex.toDouble());
+    }
     setState(() {});
   }
 
@@ -993,10 +1165,7 @@ class _LiquidDockBarState extends State<_LiquidDockBar>
     final disableAnimations = MediaQuery.disableAnimationsOf(context);
     return LayoutBuilder(
       builder: (context, constraints) {
-        final g = DockGeometry(
-          width: constraints.maxWidth,
-          count: widget.items.length,
-        );
+        _dockWidth = constraints.maxWidth;
         final content = SizedBox(
           height: widget.height,
           child: RawGestureDetector(
@@ -1035,9 +1204,9 @@ class _LiquidDockBarState extends State<_LiquidDockBar>
                 // (most of each cell's area) were swallowed entirely — a real
                 // cause of "I tapped it and nothing happened".
                 behavior: HitTestBehavior.opaque,
-                onPointerDown: (e) => _onDown(e, g),
-                onPointerMove: (e) => _onMove(e, g),
-                onPointerUp: (e) => _onUp(e, g),
+                onPointerDown: _onDown,
+                onPointerMove: _onMove,
+                onPointerUp: _onUp,
                 onPointerCancel: _onCancel,
                 child: RepaintBoundary(
                   child: AnimatedBuilder(
@@ -1046,8 +1215,14 @@ class _LiquidDockBarState extends State<_LiquidDockBar>
                       _press,
                       _elevation,
                       _jelly,
+                      _layout,
                     ]),
                     builder: (context, _) {
+                      final g = DockGeometry(
+                        width: constraints.maxWidth,
+                        count: widget.items.length,
+                        weights: _weights,
+                      );
                       final pos = _position.value;
                       final press = Curves.easeOut.transform(_press.value);
                       final elevation = Curves.easeOut.transform(
@@ -1073,7 +1248,9 @@ class _LiquidDockBarState extends State<_LiquidDockBar>
                       );
                       // The floating surface has rounded corners; a small inset
                       // keeps the scaled lens inside that contour as it settles.
-                      final edgeInset = widget.floating ? 5.0 : 0.0;
+                      final edgeInset = widget.floating
+                          ? DockTokens.pillInset
+                          : 0.0;
                       // Preserve the lens centre, including spring
                       // overshoot past the end cell, and shrink the
                       // deformed width near an edge instead of shifting
@@ -1145,13 +1322,21 @@ class _LiquidDockBarState extends State<_LiquidDockBar>
                                   child: _Invisible(
                                     child: BackdropLayer(
                                       backdrop: _tabsBackdrop,
-                                      child: Row(
+                                      child: Stack(
                                         children: [
-                                          for (final item in widget.items)
-                                            Expanded(
+                                          for (
+                                            var i = 0;
+                                            i < widget.items.length;
+                                            i++
+                                          )
+                                            Positioned.fromRect(
+                                              rect: g.cellRect(
+                                                i,
+                                                widget.height,
+                                              ),
                                               child: CustomPaint(
                                                 painter: _AccentGlyphPainter(
-                                                  item: item,
+                                                  item: widget.items[i],
                                                   color: style.accentColor,
                                                   textDirection:
                                                       Directionality.of(
@@ -1170,12 +1355,11 @@ class _LiquidDockBarState extends State<_LiquidDockBar>
                             ),
                           // Desktop hover wash.
                           if (_hoverPosition != null && _hoverOpacity > 0)
-                            Positioned(
-                              left: (_hoverPosition!.dx - g.cellWidth / 2)
-                                  .clamp(0.0, g.width - g.cellWidth),
-                              top: 0,
-                              width: g.cellWidth,
-                              height: widget.height,
+                            Positioned.fromRect(
+                              rect: g.cellRect(
+                                g.indexForDx(_hoverPosition!.dx),
+                                widget.height,
+                              ),
                               child: _HoverHighlight(opacity: _hoverOpacity),
                             ),
                           // Always-present selected lens. It follows the
@@ -1197,7 +1381,7 @@ class _LiquidDockBarState extends State<_LiquidDockBar>
                             ),
                           ),
                           // Glyph row owns semantics and hit geometry.
-                          _glyphRow(pos, press, scheme, interactive: true),
+                          _glyphRow(g, pos, press, scheme, interactive: true),
                           // Painted touch glow above the lens/glyphs.
                           if (!disableAnimations &&
                               _glowCenter != null &&
@@ -1231,15 +1415,17 @@ class _LiquidDockBarState extends State<_LiquidDockBar>
   }
 
   Widget _glyphRow(
+    DockGeometry g,
     double pos,
     double press,
     ColorScheme scheme, {
     bool interactive = false,
   }) {
-    return Row(
+    return Stack(
       children: [
         for (var i = 0; i < widget.items.length; i++)
-          Expanded(
+          Positioned.fromRect(
+            rect: g.cellRect(i, widget.height),
             child: Semantics(
               excludeSemantics: true,
               button: true,
@@ -1302,14 +1488,14 @@ class _DockGlyph extends StatelessWidget {
       children: [
         Transform.scale(
           scale: scale,
-          child: Icon(item.icon, size: 21, color: color),
+          child: Icon(item.icon, size: DockTokens.iconSize, color: color),
         ),
-        const SizedBox(height: 2),
+        const SizedBox(height: DockTokens.glyphGap),
         Text(
           item.label,
           style: textTheme.labelMedium?.copyWith(
             color: color,
-            fontSize: 11,
+            fontSize: DockTokens.labelSize,
             fontWeight: proximity > 0.5 ? FontWeight.w600 : FontWeight.w500,
           ),
           maxLines: 1,

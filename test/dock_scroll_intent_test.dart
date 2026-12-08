@@ -121,11 +121,10 @@ ScrollPosition _outerPosition(WidgetTester tester) => tester
         find.ancestor(of: _previewDock, matching: find.byType(Scrollable)))
     .position;
 
-Offset _cellCenter(WidgetTester tester, int index) {
-  final rect = tester.getRect(_previewDock);
-  final count = tester.widget<NavigationDock>(_previewDock).items.length;
-  return Offset(rect.left + (index + 0.5) * rect.width / count, rect.center.dy);
-}
+Offset _cellCenter(WidgetTester tester, int index) => tester
+    .getRect(find.descendant(
+        of: _previewDock, matching: find.byKey(ValueKey('dock-item-$index'))))
+    .center;
 
 void _expectSelected(WidgetTester tester, int index) {
   expect(tester.widget<NavigationDock>(_previewDock).selectedIndex, index);
@@ -160,7 +159,7 @@ void main() {
         'lensCenter=$lensCenter; expectedCenter=${target.dx}');
     expect(tester.takeException(), isNull);
     expect(selected, 2);
-    expect(lensCenter, closeTo(target.dx, 1));
+    expect(lensCenter, closeTo(_cellCenter(tester, 2).dx, 1));
     expect(position.pixels, closeTo(before, 0.01),
         reason: 'An established horizontal dock drag must own its gesture.');
   });
@@ -382,6 +381,7 @@ void main() {
     final drag = await tester.startGesture(_cellCenter(tester, 3));
     await drag.moveTo(_cellCenter(tester, 1),
         timeStamp: const Duration(milliseconds: 100));
+    await tester.pump();
     await tester.pump();
     expect(tester.widget<NavigationDock>(_previewDock).selectedIndex, 3);
     expect(tester.getRect(_previewLens).center.dx,

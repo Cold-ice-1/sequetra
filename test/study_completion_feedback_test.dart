@@ -9,6 +9,7 @@ import 'package:xushi/data/models.dart';
 import 'package:xushi/data/repos.dart';
 import 'package:xushi/data/services.dart';
 import 'package:xushi/pages/study_page.dart';
+import 'package:xushi/ui/global_glass.dart';
 
 const _channel = MethodChannel('plugins.flutter.io/shared_preferences');
 const _studyKey = 'flutter.seq.study.v1';
@@ -115,9 +116,9 @@ Finder _sheet(Finder matching) =>
 Finder _field(String label) => _sheet(find.byWidgetPredicate(
     (widget) => widget is TextField && widget.decoration?.labelText == label));
 Finder _button(String label) => _sheet(find.byWidgetPredicate((widget) =>
-    widget is ButtonStyleButton &&
-    widget.child is Text &&
-    (widget.child as Text).data == label));
+    (widget is ButtonStyleButton || widget is LiquidGlassButton) &&
+    (widget as dynamic).child is Text &&
+    ((widget as dynamic).child as Text).data == label));
 Future<void> _reach(WidgetTester tester, Finder target) async {
   final scroll = find.byType(BottomSheet).evaluate().isNotEmpty
       ? _sheet(find.byType(Scrollable)).first

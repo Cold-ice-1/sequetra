@@ -10,6 +10,7 @@ import 'package:xushi/pages/days_page.dart';
 import 'package:xushi/pages/page_widgets.dart';
 import 'package:xushi/theme/scheme_factory.dart';
 import 'package:xushi/theme/theme_settings.dart';
+import 'package:xushi/ui/global_glass.dart';
 
 void _phone(WidgetTester tester, {Size size = const Size(320, 568)}) {
   tester.view.devicePixelRatio = 1;
@@ -45,17 +46,19 @@ Future<SharedPreferences> _showDays(
     services.schedule.dispose();
     services.focus.dispose();
   });
-  await tester.pumpWidget(MaterialApp(
-    theme: theme,
-    builder: (context, child) => MediaQuery(
-      data: MediaQuery.of(context)
-          .copyWith(textScaler: TextScaler.linear(textScale)),
-      child: child!,
+  await tester.pumpWidget(
+    MaterialApp(
+      theme: theme,
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(context)
+            .copyWith(textScaler: TextScaler.linear(textScale)),
+        child: child!,
+      ),
+      home: Scaffold(
+        body: ServicesScope(services: services, child: const DaysPage()),
+      ),
     ),
-    home: Scaffold(
-      body: ServicesScope(services: services, child: const DaysPage()),
-    ),
-  ));
+  );
   await tester.pumpAndSettle();
   return SharedPreferences.getInstance();
 }
@@ -66,7 +69,7 @@ Finder _inSheet(Finder matching) =>
 Finder _toggle(String label) =>
     _inSheet(find.widgetWithText(SwitchListTile, label));
 
-Finder get _save => _inSheet(find.widgetWithText(FilledButton, '保存'));
+Finder get _save => _inSheet(find.widgetWithText(LiquidGlassButton, '保存'));
 Finder get _cancel => _inSheet(find.widgetWithText(TextButton, '取消'));
 
 Future<void> _openExisting(WidgetTester tester, String title) async {
@@ -119,96 +122,104 @@ Future<void> _enterPickedDate(WidgetTester tester, DateTime date) async {
 }
 
 TextStyle _renderedStyle(WidgetTester tester, Finder text) => tester
-    .widget<RichText>(find.descendant(
-      of: text,
-      matching: find.byType(RichText),
-    ))
+    .widget<RichText>(
+      find.descendant(of: text, matching: find.byType(RichText)),
+    )
     .text
     .style!;
 
 void main() {
-  testWidgets('small phone reaches fields, save and cancel above the keyboard',
-      (tester) async {
-    _phone(tester);
-    final prefs = await _showDays(tester, textScale: 2);
-    await _openNew(tester);
-    await tester.enterText(find.byType(TextField), '大字体纪念日');
-    await _keyboard(tester, 280);
-    await _reach(tester, _inSheet(find.text('日期')));
-    await _tap(tester, _toggle('每年重复'));
-    await _tap(tester, _toggle('按农历重复'));
-    await _reach(tester, _save);
-    expect(tester.getRect(_save).bottom, lessThanOrEqualTo(568 - 280));
-    await _tap(tester, _save);
-    await _keyboard(tester, 0);
-    final saved = _reload(prefs).items.single;
-    expect(saved.title, '大字体纪念日');
-    expect(saved.yearlyRepeat, isTrue);
-    expect(saved.lunarRepeat, isTrue);
-    expect(find.byType(BottomSheet), findsNothing);
+  testWidgets(
+    'small phone reaches fields, save and cancel above the keyboard',
+    (tester) async {
+      _phone(tester);
+      final prefs = await _showDays(tester, textScale: 2);
+      await _openNew(tester);
+      await tester.enterText(find.byType(TextField), '大字体纪念日');
+      await _keyboard(tester, 280);
+      await _reach(tester, _inSheet(find.text('日期')));
+      await _tap(tester, _toggle('每年重复'));
+      await _tap(tester, _toggle('按农历重复'));
+      await _reach(tester, _save);
+      expect(tester.getRect(_save).bottom, lessThanOrEqualTo(568 - 280));
+      await _tap(tester, _save);
+      await _keyboard(tester, 0);
+      final saved = _reload(prefs).items.single;
+      expect(saved.title, '大字体纪念日');
+      expect(saved.yearlyRepeat, isTrue);
+      expect(saved.lunarRepeat, isTrue);
+      expect(find.byType(BottomSheet), findsNothing);
 
-    final originalJson = prefs.getString('seq.days.v1');
-    await _openNew(tester);
-    await _keyboard(tester, 280);
-    await _reach(tester, _inSheet(find.byType(TextField)));
-    await _reach(tester, _cancel);
-    expect(tester.getRect(_cancel).bottom, lessThanOrEqualTo(568 - 280));
-    await _tap(tester, _cancel);
-    await _keyboard(tester, 0);
-    expect(find.byType(BottomSheet), findsNothing);
-    expect(prefs.getString('seq.days.v1'), originalJson);
-  });
+      final originalJson = prefs.getString('seq.days.v1');
+      await _openNew(tester);
+      await _keyboard(tester, 280);
+      await _reach(tester, _inSheet(find.byType(TextField)));
+      await _reach(tester, _cancel);
+      expect(tester.getRect(_cancel).bottom, lessThanOrEqualTo(568 - 280));
+      await _tap(tester, _cancel);
+      await _keyboard(tester, 0);
+      expect(find.byType(BottomSheet), findsNothing);
+      expect(prefs.getString('seq.days.v1'), originalJson);
+    },
+  );
 
-  testWidgets('date picker cancellation and selection preserve its date range',
-      (tester) async {
-    _phone(tester, size: const Size(600, 900));
-    final day = ImportantDay(
-      id: 'date-fixture',
-      title: '日期编辑',
-      date: DateTime(2025, 1, 29),
-    );
-    final prefs = await _showDays(tester, days: [day]);
-    await _openExisting(tester, day.title);
-    final originalJson = prefs.getString('seq.days.v1');
-    await _tap(tester, _inSheet(find.text('日期')));
-    final dialog = find.byType(DatePickerDialog);
-    final picker = tester.widget<DatePickerDialog>(dialog);
-    expect(picker.initialDate, day.date);
-    expect(picker.firstDate, DateTime(1920));
-    expect(picker.lastDate, DateTime(2100));
-    await _enterPickedDate(tester, DateTime(2000, 2, 29));
-    await tester.tap(find.descendant(
-      of: dialog,
-      matching: find.text(
-        MaterialLocalizations.of(tester.element(dialog)).cancelButtonLabel,
-      ),
-    ));
-    await tester.pumpAndSettle();
-    expect(_inSheet(find.textContaining(fmtDate(day.date))), findsOneWidget);
-    expect(prefs.getString('seq.days.v1'), originalJson);
+  testWidgets(
+    'date picker cancellation and selection preserve its date range',
+    (tester) async {
+      _phone(tester, size: const Size(600, 900));
+      final day = ImportantDay(
+        id: 'date-fixture',
+        title: '日期编辑',
+        date: DateTime(2025, 1, 29),
+      );
+      final prefs = await _showDays(tester, days: [day]);
+      await _openExisting(tester, day.title);
+      final originalJson = prefs.getString('seq.days.v1');
+      await _tap(tester, _inSheet(find.text('日期')));
+      final dialog = find.byType(DatePickerDialog);
+      final picker = tester.widget<DatePickerDialog>(dialog);
+      expect(picker.initialDate, day.date);
+      expect(picker.firstDate, DateTime(1920));
+      expect(picker.lastDate, DateTime(2100));
+      await _enterPickedDate(tester, DateTime(2000, 2, 29));
+      await tester.tap(
+        find.descendant(
+          of: dialog,
+          matching: find.text(
+            MaterialLocalizations.of(tester.element(dialog)).cancelButtonLabel,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(_inSheet(find.textContaining(fmtDate(day.date))), findsOneWidget);
+      expect(prefs.getString('seq.days.v1'), originalJson);
 
-    await _tap(tester, _inSheet(find.text('日期')));
-    expect(tester.widget<DatePickerDialog>(dialog).initialDate, day.date);
-    final selected = DateTime(2099, 12, 31);
-    await _enterPickedDate(tester, selected);
-    await tester.tap(find.descendant(
-      of: dialog,
-      matching: find.text(
-        MaterialLocalizations.of(tester.element(dialog)).okButtonLabel,
-      ),
-    ));
-    await tester.pumpAndSettle();
-    expect(_inSheet(find.textContaining(fmtDate(selected))), findsOneWidget);
-    expect(prefs.getString('seq.days.v1'), originalJson);
-    await _tap(tester, _save);
-    final saved = _reload(prefs).items.single;
-    expect(saved.id, day.id);
-    expect(saved.date, selected);
-    expect(tester.takeException(), isNull);
-  });
+      await _tap(tester, _inSheet(find.text('日期')));
+      expect(tester.widget<DatePickerDialog>(dialog).initialDate, day.date);
+      final selected = DateTime(2099, 12, 31);
+      await _enterPickedDate(tester, selected);
+      await tester.tap(
+        find.descendant(
+          of: dialog,
+          matching: find.text(
+            MaterialLocalizations.of(tester.element(dialog)).okButtonLabel,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(_inSheet(find.textContaining(fmtDate(selected))), findsOneWidget);
+      expect(prefs.getString('seq.days.v1'), originalJson);
+      await _tap(tester, _save);
+      final saved = _reload(prefs).items.single;
+      expect(saved.id, day.id);
+      expect(saved.date, selected);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
-  testWidgets('yearly recurrence gates lunar persistence and solar defaults',
-      (tester) async {
+  testWidgets('yearly recurrence gates lunar persistence and solar defaults', (
+    tester,
+  ) async {
     _phone(tester);
     final prefs = await _showDays(tester);
     await _openNew(tester);
@@ -229,46 +240,51 @@ void main() {
     await tester.enterText(find.byType(TextField), '公历周年');
     await _tap(tester, _toggle('每年重复'));
     await _tap(tester, _save);
-    final yearly =
-        _reload(prefs).items.singleWhere((day) => day.title == '公历周年');
+    final yearly = _reload(prefs).items
+        .singleWhere((day) => day.title == '公历周年');
     expect(yearly.yearlyRepeat, isTrue);
     expect(yearly.lunarRepeat, isFalse);
   });
 
-  testWidgets('cancel leaves raw preferences intact and editing keeps identity',
-      (tester) async {
-    _phone(tester);
-    final day = ImportantDay(
-      id: 'existing-day',
-      title: '原来的纪念日',
-      date: DateTime(2025, 1, 29),
-      yearlyRepeat: true,
-      lunarRepeat: true,
-    );
-    final prefs = await _showDays(tester, days: [day]);
-    final originalJson = prefs.getString('seq.days.v1');
-    await _openExisting(tester, day.title);
-    await tester.enterText(find.byType(TextField), '不会保存的名称');
-    await _tap(tester, _toggle('每年重复'));
-    await _tap(tester, _cancel);
-    expect(prefs.getString('seq.days.v1'), originalJson);
+  testWidgets(
+    'cancel leaves raw preferences intact and editing keeps identity',
+    (tester) async {
+      _phone(tester);
+      final day = ImportantDay(
+        id: 'existing-day',
+        title: '原来的纪念日',
+        date: DateTime(2025, 1, 29),
+        yearlyRepeat: true,
+        lunarRepeat: true,
+      );
+      final prefs = await _showDays(tester, days: [day]);
+      final originalJson = prefs.getString('seq.days.v1');
+      await _openExisting(tester, day.title);
+      await tester.enterText(find.byType(TextField), '不会保存的名称');
+      await _tap(tester, _toggle('每年重复'));
+      await _tap(tester, _cancel);
+      expect(prefs.getString('seq.days.v1'), originalJson);
 
-    await _openExisting(tester, day.title);
-    expect(tester.widget<TextField>(find.byType(TextField)).controller!.text,
-        day.title);
-    expect(tester.widget<SwitchListTile>(_toggle('每年重复')).value, isTrue);
-    expect(tester.widget<SwitchListTile>(_toggle('按农历重复')).value, isTrue);
-    await tester.enterText(find.byType(TextField), '  更新后的纪念日  ');
-    await _tap(tester, _save);
-    expect(_reload(prefs).items.single.toJson(), {
-      ...day.toJson(),
-      'title': '更新后的纪念日',
-    });
-    expect(find.byType(BottomSheet), findsNothing);
-  });
+      await _openExisting(tester, day.title);
+      expect(
+        tester.widget<TextField>(find.byType(TextField)).controller!.text,
+        day.title,
+      );
+      expect(tester.widget<SwitchListTile>(_toggle('每年重复')).value, isTrue);
+      expect(tester.widget<SwitchListTile>(_toggle('按农历重复')).value, isTrue);
+      await tester.enterText(find.byType(TextField), '  更新后的纪念日  ');
+      await _tap(tester, _save);
+      expect(_reload(prefs).items.single.toJson(), {
+        ...day.toJson(),
+        'title': '更新后的纪念日',
+      });
+      expect(find.byType(BottomSheet), findsNothing);
+    },
+  );
 
-  testWidgets('blank names show an error without saving and can be corrected',
-      (tester) async {
+  testWidgets('blank names show an error without saving and can be corrected', (
+    tester,
+  ) async {
     _phone(tester);
     final prefs = await _showDays(tester, textScale: 2);
     final originalJson = prefs.getString('seq.days.v1');
@@ -283,14 +299,13 @@ void main() {
     expect(errorRect.top, greaterThanOrEqualTo(24));
     expect(errorRect.bottom, lessThanOrEqualTo(568 - 280));
     expect(
-        tester
-            .widget<EditableText>(find.byType(EditableText))
-            .focusNode
-            .hasFocus,
-        isTrue);
+      tester.widget<EditableText>(find.byType(EditableText)).focusNode.hasFocus,
+      isTrue,
+    );
     expect(
-        tester.widget<TextField>(find.byType(TextField)).decoration!.errorText,
-        '请输入名称');
+      tester.widget<TextField>(find.byType(TextField)).decoration!.errorText,
+      '请输入名称',
+    );
     await tester.enterText(find.byType(TextField), '  有效名称  ');
     await tester.pumpAndSettle();
     expect(find.text('请输入名称'), findsNothing);
@@ -301,8 +316,9 @@ void main() {
   });
 
   for (final mode in ['light', 'dark', 'black']) {
-    testWidgets('editor inherits $mode theme colors and selected typography',
-        (tester) async {
+    testWidgets('editor inherits $mode theme colors and selected typography', (
+      tester,
+    ) async {
       _phone(tester, size: const Size(600, 900));
       final scheme = SchemeFactory.generate(
         seedArgb: xushiDefaultSeed,
@@ -320,7 +336,7 @@ void main() {
         expect(style.color, scheme.onSurface);
       }
       for (final item in [
-        (text: '保存', color: scheme.onPrimary),
+        (text: '保存', color: scheme.onPrimaryContainer),
         (text: '取消', color: scheme.primary),
       ]) {
         final style = _renderedStyle(tester, _inSheet(find.text(item.text)));

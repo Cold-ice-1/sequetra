@@ -5,6 +5,7 @@ import '../data/repos.dart';
 import '../data/services.dart';
 import '../motion/motion.dart';
 import '../theme/design_tokens.dart';
+import '../ui/global_glass.dart';
 import 'page_widgets.dart';
 
 /// Study plan with real tasks: goal + progress, tasks with subtasks,
@@ -37,11 +38,7 @@ class StudyPage extends StatelessWidget {
               eyebrow: 'STUDY · 学习计划',
               title: '学习计划',
               description: '把目标拆成今天能完成的任务。',
-              action: IconButton.filledTonal(
-                onPressed: onNewTask,
-                icon: const Icon(Icons.add),
-                tooltip: '新建任务',
-              ),
+              action: LiquidAddButton(onPressed: onNewTask, tooltip: '新建任务'),
             ),
             const SizedBox(height: LayoutTokens.sectionGap),
             // The goal card is glass now: same content, sampled from
@@ -304,12 +301,11 @@ class _GoalEditorDialogState extends State<_GoalEditorDialog> {
             ),
             child: const Text('取消'),
           ),
-          FilledButton(
-            onPressed: _saving ? null : _save,
-            style: FilledButton.styleFrom(
-              minimumSize: const Size(0, LayoutTokens.controlMinHeight),
-            ),
+          LiquidGlassButton(
+            tinted: true,
+            minimumSize: const Size(0, LayoutTokens.controlMinHeight),
             child: Text(_saving ? '保存中…' : '保存'),
+            onPressed: _saving ? null : _save,
           ),
         ],
       ),
@@ -459,7 +455,7 @@ class _TaskCardState extends State<_TaskCard>
     );
     return Card(
       elevation: 0,
-      color: scheme.surfaceContainerLow,
+      color: groupedSurfaceOf(context),
       margin: const EdgeInsets.only(bottom: LayoutTokens.relatedGap),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(LayoutTokens.cardRadius),
@@ -722,7 +718,7 @@ class _TaskEditorState extends State<_TaskEditor> {
         ),
         const SizedBox(height: LayoutTokens.relatedGap),
         Material(
-          color: theme.colorScheme.surfaceContainerLow,
+          color: groupedSurfaceOf(context),
           borderRadius: BorderRadius.circular(LayoutTokens.cardRadius),
           clipBehavior: Clip.antiAlias,
           child: Column(
@@ -925,12 +921,11 @@ class _TaskEditorState extends State<_TaskEditor> {
         ],
         LayoutBuilder(
           builder: (context, constraints) {
-            final save = FilledButton(
-              onPressed: _saving || _missing ? null : _save,
-              style: FilledButton.styleFrom(
-                minimumSize: const Size(0, LayoutTokens.controlMinHeight),
-              ),
+            final save = LiquidGlassButton(
+              tinted: true,
+              minimumSize: const Size(0, LayoutTokens.controlMinHeight),
               child: Text(_saving ? '保存中…' : '保存'),
+              onPressed: _saving || _missing ? null : _save,
             );
             final cancel = TextButton(
               onPressed: _saving ? null : () => Navigator.pop(context),

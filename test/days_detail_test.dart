@@ -11,6 +11,7 @@ import 'package:xushi/pages/days_page.dart';
 import 'package:xushi/pages/page_widgets.dart';
 import 'package:xushi/theme/scheme_factory.dart';
 import 'package:xushi/theme/theme_settings.dart';
+import 'package:xushi/ui/global_glass.dart';
 
 Future<(SharedPreferences, Services)> _mount(
   WidgetTester tester,
@@ -55,9 +56,9 @@ Future<(SharedPreferences, Services)> _mount(
 Finder _sheet(Finder matching) =>
     find.descendant(of: find.byType(BottomSheet), matching: matching);
 Finder _button(String label) => _sheet(find.byWidgetPredicate((widget) =>
-    widget is ButtonStyleButton &&
-    widget.child is Text &&
-    (widget.child as Text).data == label));
+    (widget is ButtonStyleButton || widget is LiquidGlassButton) &&
+    (widget as dynamic).child is Text &&
+    ((widget as dynamic).child as Text).data == label));
 
 Future<void> _reach(WidgetTester tester, Finder target) async {
   final sheet = find.byType(BottomSheet);

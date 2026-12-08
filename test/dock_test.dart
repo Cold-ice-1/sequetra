@@ -68,10 +68,8 @@ void main() {
 
   Rect dockRect(WidgetTester tester) =>
       tester.getRect(find.byType(NavigationDock));
-  Offset cellCenter(WidgetTester tester, int i) {
-    final r = dockRect(tester);
-    return Offset(r.left + (i + 0.5) * r.width / 4, r.center.dy);
-  }
+  Offset cellCenter(WidgetTester tester, int i) =>
+      tester.getRect(find.byKey(ValueKey('dock-item-$i'))).center;
 
   Future<void> pumpDock(WidgetTester tester) async {
     tester.view.physicalSize = const Size(400, 220);
@@ -99,13 +97,13 @@ void main() {
   ) async {
     await pumpDock(tester);
     final r = dockRect(tester);
-    final cellW = r.width / 4;
+    final border = tester.getRect(find.byKey(const ValueKey('dock-item-0'))).right;
     // 1 px inside cell 0's right edge -> cell 0 (already selected: no call)
-    await tester.tapAt(Offset(r.left + cellW - 1, r.center.dy));
+    await tester.tapAt(Offset(border - 1, r.center.dy));
     await tester.pump(const Duration(milliseconds: 30));
     expect(selected.value, 0);
     // 1 px past the border -> cell 1
-    await tester.tapAt(Offset(r.left + cellW + 1, r.center.dy));
+    await tester.tapAt(Offset(border + 1, r.center.dy));
     await tester.pump(const Duration(milliseconds: 30));
     expect(selected.value, 1);
   });

@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../motion/motion.dart';
 import '../theme/design_tokens.dart';
 import '../theme/theme_settings.dart';
+import '../ui/global_glass.dart';
 
 /// One scrolling surface for each module. Content slides under the
 /// floating Dock; this widget reserves the Dock clearance at the end of
@@ -157,11 +158,20 @@ class GlassCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    // Clean grouped surface: flat fill, no glass rim, no border.
+    // Content-layer grouped surface: translucent so the colour field
+    // shows through and coordinates with the glass chrome, but not
+    // itself glass (HIG: glass is the control layer only).
+    final fill = fallbackColor ?? scheme.surfaceContainerLow;
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: fallbackColor ?? scheme.surfaceContainerLow,
+        color: fill.withValues(
+          alpha: scheme.brightness == Brightness.dark ? 0.72 : 0.78,
+        ),
         borderRadius: BorderRadius.circular(radius),
+        border: Border.all(
+          color: scheme.outlineVariant.withValues(alpha: 0.35),
+          width: 0.6,
+        ),
       ),
       child: Padding(padding: padding, child: child),
     );
@@ -302,7 +312,8 @@ class EmptyState extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: LayoutTokens.actionGap),
-              FilledButton.tonal(
+              LiquidGlassButton(
+                tinted: true,
                 onPressed: onAction,
                 child: Text(actionLabel, textAlign: TextAlign.center),
               ),
@@ -322,21 +333,30 @@ Future<T?> showEditorSheet<T>(BuildContext context, Widget child) {
     isScrollControlled: true,
     useSafeArea: true,
     showDragHandle: true,
+    backgroundColor: Colors.transparent,
     clipBehavior: Clip.antiAlias,
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
     ),
-    builder: (context) => Padding(
-      // Keep the scroll viewport above the keyboard, so the last field and
-      // save action remain reachable without dismissing it.
-      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
-      child: SingleChildScrollView(
-        primary: false,
-        child: SafeArea(
-          top: false,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(24, 4, 24, 24),
-            child: child,
+    builder: (context) => LiquidGlassPanel(
+      radius: 28,
+      topOnly: true,
+      prominent: true,
+      overContent: true,
+      child: Padding(
+        // Keep the scroll viewport above the keyboard, so the last field and
+        // save action remain reachable without dismissing it.
+        padding: EdgeInsets.only(
+          bottom: MediaQuery.viewInsetsOf(context).bottom,
+        ),
+        child: SingleChildScrollView(
+          primary: false,
+          child: SafeArea(
+            top: false,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(24, 4, 24, 24),
+              child: child,
+            ),
           ),
         ),
       ),

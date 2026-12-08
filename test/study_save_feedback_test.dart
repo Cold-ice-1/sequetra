@@ -9,6 +9,7 @@ import 'package:xushi/data/models.dart';
 import 'package:xushi/data/repos.dart';
 import 'package:xushi/data/services.dart';
 import 'package:xushi/pages/study_page.dart';
+import 'package:xushi/ui/global_glass.dart';
 
 const _channel = MethodChannel('plugins.flutter.io/shared_preferences');
 const _studyKey = 'flutter.seq.study.v1';
@@ -106,9 +107,9 @@ Finder _field(String label) => _sheet(find.byWidgetPredicate(
     (widget) => widget is TextField && widget.decoration?.labelText == label));
 Finder get _title => _field('任务名称');
 Finder _button(String label) => _sheet(find.byWidgetPredicate((widget) =>
-    widget is ButtonStyleButton &&
-    widget.child is Text &&
-    (widget.child as Text).data == label));
+    (widget is ButtonStyleButton || widget is LiquidGlassButton) &&
+    (widget as dynamic).child is Text &&
+    ((widget as dynamic).child as Text).data == label));
 Finder _repeat(String label) => _sheet(find.widgetWithText(ChoiceChip, label));
 
 Future<void> _reach(WidgetTester tester, Finder target) async {
@@ -248,7 +249,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(BottomSheet), findsOneWidget);
     expect(_button('保存中…'), findsOneWidget);
-    expect(tester.widget<ButtonStyleButton>(_button('保存中…')).onPressed, isNull);
+    expect(tester.widget<LiquidGlassButton>(_button('保存中…')).onPressed, isNull);
     expect(tester.widget<ButtonStyleButton>(_button('取消')).onPressed, isNull);
     for (final field
         in tester.widgetList<TextField>(_sheet(find.byType(TextField)))) {
@@ -509,7 +510,7 @@ void main() {
     final afterRemove = Map<String, Object>.of(disk.data);
     await _tap(tester, _button('保存'));
     expect(find.text('这条学习任务已不存在，请取消后重新打开。'), findsOneWidget);
-    expect(tester.widget<ButtonStyleButton>(_button('保存')).onPressed, isNull);
+    expect(tester.widget<LiquidGlassButton>(_button('保存')).onPressed, isNull);
     expect(tester.widget<TextField>(_title).controller!.text, '过期草稿');
     expect(disk.data, afterRemove);
     expect(disk.taskWrites, 1);

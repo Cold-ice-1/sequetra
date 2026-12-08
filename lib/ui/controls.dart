@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../motion/motion.dart';
 import '../theme/design_tokens.dart';
+import 'global_glass.dart';
 
 /// Small building blocks for the design center and module pages.
 /// no stock Material list tiles / radio buttons.
@@ -87,27 +88,18 @@ class XushiToggle extends StatelessWidget {
           height: 30,
           padding: const EdgeInsets.all(3),
           decoration: BoxDecoration(
-            color: value ? scheme.primary : scheme.surfaceContainerHighest,
+            color: value
+                ? scheme.primary.withValues(alpha: 0.85)
+                : scheme.surfaceContainerHighest.withValues(alpha: 0.7),
             borderRadius: BorderRadius.circular(16),
           ),
           child: AnimatedAlign(
             duration: MotionTokens.controlFade,
             curve: MotionTokens.fadeIn,
             alignment: value ? Alignment.centerRight : Alignment.centerLeft,
-            child: Container(
-              width: 24,
-              height: 24,
-              decoration: BoxDecoration(
-                color: value ? scheme.onPrimary : scheme.surface,
-                shape: BoxShape.circle,
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.15),
-                    blurRadius: 4,
-                    offset: const Offset(0, 1),
-                  ),
-                ],
-              ),
+            child: const LiquidGlassPanel(
+              capsule: true,
+              child: SizedBox(width: 24, height: 24),
             ),
           ),
         ),

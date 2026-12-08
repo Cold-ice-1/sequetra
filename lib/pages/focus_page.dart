@@ -7,6 +7,7 @@ import '../data/repos.dart';
 import '../data/services.dart';
 import '../motion/motion.dart';
 import '../theme/design_tokens.dart';
+import '../ui/global_glass.dart';
 import 'page_widgets.dart';
 
 enum _Phase { focus, shortBreak, longBreak }
@@ -397,12 +398,12 @@ class _FocusPageState extends State<FocusPage> {
             runSpacing: LayoutTokens.compactGap,
             children: [
               for (final phase in _Phase.values)
-                ChoiceChip(
-                  label: Text(switch (phase) {
+                LiquidChip(
+                  label: switch (phase) {
                     _Phase.focus => '专注 ${repo.focusMinutes}',
                     _Phase.shortBreak => '短休 ${repo.shortBreakMinutes}',
                     _Phase.longBreak => '长休 ${repo.longBreakMinutes}',
-                  }),
+                  },
                   selected: _phase == phase,
                   onSelected: _run == _Run.idle
                       ? (_) => _switchPhase(phase, repo)
@@ -416,23 +417,20 @@ class _FocusPageState extends State<FocusPage> {
             spacing: LayoutTokens.relatedGap,
             runSpacing: LayoutTokens.relatedGap,
             children: [
-              FilledButton.icon(
+              LiquidGlassButton(
+                tinted: true,
+                minimumSize: const Size(130, LayoutTokens.controlMinHeight),
                 onPressed: _failedSettlement != null
                     ? null
                     : _run == _Run.running
                     ? _pause
                     : (_remaining > Duration.zero ? _start : null),
-                icon: Icon(
-                  _run == _Run.running ? Icons.pause : Icons.play_arrow,
-                ),
-                label: Text(switch (_run) {
+                icon: _run == _Run.running ? Icons.pause : Icons.play_arrow,
+                child: Text(switch (_run) {
                   _Run.running => '暂停',
                   _Run.paused => '继续',
                   _Run.idle => '开始',
                 }),
-                style: FilledButton.styleFrom(
-                  minimumSize: const Size(130, LayoutTokens.controlMinHeight),
-                ),
               ),
               OutlinedButton.icon(
                 onPressed: () => _reset(repo),
@@ -447,7 +445,7 @@ class _FocusPageState extends State<FocusPage> {
           const SizedBox(height: LayoutTokens.sectionGap),
           Card(
             elevation: 0,
-            color: scheme.surfaceContainerLow,
+            color: groupedSurfaceOf(context),
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(LayoutTokens.cardRadius),
             ),

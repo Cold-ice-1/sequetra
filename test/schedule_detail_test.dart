@@ -10,6 +10,7 @@ import 'package:xushi/pages/page_widgets.dart';
 import 'package:xushi/pages/schedule_page.dart';
 import 'package:xushi/theme/scheme_factory.dart';
 import 'package:xushi/theme/theme_settings.dart';
+import 'package:xushi/ui/global_glass.dart';
 
 DateTime _day([int offset = 0]) {
   final now = DateTime.now();
@@ -61,9 +62,9 @@ Future<(SharedPreferences, Services)> _mount(
 Finder _sheet(Finder matching) =>
     find.descendant(of: find.byType(BottomSheet), matching: matching);
 Finder _button(String label) => _sheet(find.byWidgetPredicate((widget) =>
-    widget is ButtonStyleButton &&
-    widget.child is Text &&
-    (widget.child as Text).data == label));
+    (widget is ButtonStyleButton || widget is LiquidGlassButton) &&
+    (widget as dynamic).child is Text &&
+    ((widget as dynamic).child as Text).data == label));
 Finder _field(String label) => _sheet(find.byWidgetPredicate(
     (widget) => widget is TextField && widget.decoration?.labelText == label));
 Finder _entry(String id) => find.descendant(

@@ -9,6 +9,7 @@ import '../theme/design_tokens.dart';
 import '../theme/theme_settings.dart';
 import '../theme/theme_store.dart';
 import '../ui/controls.dart';
+import '../ui/global_glass.dart';
 import '../ui/glass_adapter.dart';
 import '../ui/liquid_glass.dart';
 import '../ui/navigation_dock.dart';
@@ -43,81 +44,89 @@ class ThemeCenterPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    return Material(
-      color: scheme.surface,
-      child: SafeArea(
-        child: AnimatedBuilder(
-          animation: store,
-          builder: (context, _) {
-            final brightness = _brightness(context);
-            final page = ModulePage(
-              children: [
-                // Keep the preview and this finite set of settings mounted
-                // while scrolling, rather than resetting them off screen.
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+    return Stack(
+      children: [
+        Positioned.fill(child: LiquidBackground(level: s.glassLevel)),
+        Material(
+          color: Colors.transparent,
+          child: SafeArea(
+            child: AnimatedBuilder(
+              animation: store,
+              builder: (context, _) {
+                final brightness = _brightness(context);
+                final page = ModulePage(
                   children: [
-                    Row(
+                    // Keep the preview and this finite set of settings mounted
+                    // while scrolling, rather than resetting them off screen.
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        IconButton(
-                          onPressed: onBack,
-                          icon: const Icon(Icons.arrow_back_ios_new, size: 19),
-                          tooltip: '返回',
+                        Row(
+                          children: [
+                            IconButton(
+                              onPressed: onBack,
+                              icon: const Icon(
+                                Icons.arrow_back_ios_new,
+                                size: 19,
+                              ),
+                              tooltip: '返回',
+                            ),
+                            Text('设置', style: theme.textTheme.titleMedium),
+                          ],
                         ),
-                        Text('设置', style: theme.textTheme.titleMedium),
+                        const SizedBox(height: 6),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 4),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Semantics(
+                                header: true,
+                                child: Text(
+                                  '主题设计',
+                                  style: theme.textTheme.headlineMedium,
+                                ),
+                              ),
+                              const SizedBox(height: 6),
+                              Text(
+                                '颜色、材质与布局，随你喜欢。',
+                                style: theme.textTheme.bodyMedium?.copyWith(
+                                  color: scheme.onSurfaceVariant,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 20),
+                        _LivePreview(store: store),
+                        _modeSection(context, brightness),
+                        _pureBlackSection(context, brightness),
+                        _accentSection(context, brightness),
+                        _styleSection(context, brightness),
+                        _navSection(context),
+                        _tabAnimSection(context),
+                        _glassSection(context),
+                        _fontSection(context),
+                        _textScaleSection(context),
+                        _perfSection(context),
                       ],
                     ),
-                    const SizedBox(height: 6),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 4),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Semantics(
-                            header: true,
-                            child: Text(
-                              '主题设计',
-                              style: theme.textTheme.headlineMedium,
-                            ),
-                          ),
-                          const SizedBox(height: 6),
-                          Text(
-                            '颜色、材质与布局，随你喜欢。',
-                            style: theme.textTheme.bodyMedium?.copyWith(
-                              color: scheme.onSurfaceVariant,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 20),
-                    _LivePreview(store: store),
-                    _modeSection(context, brightness),
-                    _pureBlackSection(context, brightness),
-                    _accentSection(context, brightness),
-                    _styleSection(context, brightness),
-                    _navSection(context),
-                    _tabAnimSection(context),
-                    _glassSection(context),
-                    _fontSection(context),
-                    _textScaleSection(context),
-                    _perfSection(context),
                   ],
-                ),
-              ],
-            );
-            return Column(
-              children: [
-                Expanded(child: page),
-                // Keep write failures reachable even when the changed option
-                // is far down the list. The store owns status across visits.
-                if (store.saveStatus != ThemeSaveStatus.saved)
-                  _ThemeSaveFeedback(store: store),
-              ],
-            );
-          },
+                );
+                return Column(
+                  children: [
+                    Expanded(child: page),
+                    // Keep write failures reachable even when the changed option
+                    // is far down the list. The store owns status across visits.
+                    if (store.saveStatus != ThemeSaveStatus.saved)
+                      _ThemeSaveFeedback(store: store),
+                  ],
+                );
+              },
+            ),
+          ),
         ),
-      ),
+      ],
     );
   }
 

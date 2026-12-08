@@ -108,3 +108,24 @@ abstract final class GlassTokens {
     ];
   }
 }
+
+/// Dock geometry, measured against the user's reference bar: a 62-high
+/// capsule inset 16 from the screen edges and 14 above the bottom
+/// inset, the selected cell expanded so the selection pill is a wide
+/// oval (about 2.2:1) instead of a near-circle, pill inset 4 inside
+/// its cell, 24px glyph over an 11px label.
+abstract final class DockTokens {
+  static const height = 62.0;
+  static const sideMargin = 16.0;
+  static const bottomMargin = 14.0;
+  static const pillInset = 4.0;
+
+  /// Width weight of the selected cell relative to an unselected one.
+  static const selectedCellWeight = 1.42;
+  static const iconSize = 24.0;
+  static const labelSize = 11.0;
+  static const glyphGap = 2.0;
+
+  /// Layout expansion animation when the committed selection changes.
+  static const layoutDuration = Duration(milliseconds: 300);
+}

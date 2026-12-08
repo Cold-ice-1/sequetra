@@ -43,10 +43,8 @@ Future<(ValueNotifier<int>, List<int>)> _mount(WidgetTester tester) async {
   return (selection, calls);
 }
 
-Offset _point(WidgetTester tester, double x) {
-  final rect = tester.getRect(find.byType(NavigationDock));
-  return Offset(rect.left + x, rect.center.dy);
-}
+Offset _cell(WidgetTester tester, int i) =>
+    tester.getRect(find.byKey(ValueKey('dock-item-$i'))).center;
 
 double _center(WidgetTester tester) =>
     tester.getRect(find.byKey(const ValueKey('dock-lens'))).center.dx;
@@ -55,7 +53,7 @@ void main() {
   testWidgets('delayed parent acknowledgment preserves a continuous settle',
       (tester) async {
     final (selection, calls) = await _mount(tester);
-    await tester.tapAt(_point(tester, 350));
+    await tester.tapAt(_cell(tester, 3));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 32));
     final beforeAck = _center(tester);
@@ -64,17 +62,17 @@ void main() {
     expect(_center(tester), closeTo(beforeAck, .01));
     await tester.pump(const Duration(milliseconds: 16));
     expect(_center(tester), greaterThan(beforeAck));
-    expect(_center(tester), lessThan(_point(tester, 350).dx + 20));
+    expect(_center(tester), lessThan(_cell(tester, 3).dx + 20));
     await tester.pumpAndSettle();
     expect(calls, [3]);
-    expect(_center(tester), closeTo(_point(tester, 350).dx, 1));
+    expect(_center(tester), closeTo(_cell(tester, 3).dx, 1));
     expect(tester.takeException(), isNull);
   });
 
   testWidgets('external retarget interrupts without jumping to the new tab',
       (tester) async {
     final (selection, calls) = await _mount(tester);
-    await tester.tapAt(_point(tester, 350));
+    await tester.tapAt(_cell(tester, 3));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 32));
     selection.value = 3;
@@ -87,7 +85,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(selection.value, 1);
     expect(calls, [3]);
-    expect(_center(tester), closeTo(_point(tester, 150).dx, 1));
+    expect(_center(tester), closeTo(_cell(tester, 1).dx, 1));
     expect(tester.takeException(), isNull);
   });
 
@@ -96,7 +94,7 @@ void main() {
         'same-target acknowledgment stays continuous at ${step}ms steps',
         (tester) async {
       final (selection, calls) = await _mount(tester);
-      await tester.tapAt(_point(tester, 350));
+      await tester.tapAt(_cell(tester, 3));
       await tester.pump();
       await tester.pump(Duration(milliseconds: step * 2));
       final before = _center(tester);
@@ -106,10 +104,10 @@ void main() {
       await tester.pump(Duration(milliseconds: step));
       final after = _center(tester);
       expect(after, greaterThan(before));
-      expect(after, lessThan(_point(tester, 350).dx));
+      expect(after, lessThan(_cell(tester, 3).dx));
       await tester.pumpAndSettle();
       expect(calls, [3]);
-      expect(_center(tester), closeTo(_point(tester, 350).dx, 1));
+      expect(_center(tester), closeTo(_cell(tester, 3).dx, 1));
       expect(tester.takeException(), isNull);
     });
   }

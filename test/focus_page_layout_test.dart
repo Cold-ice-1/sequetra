@@ -7,6 +7,7 @@ import 'package:xushi/data/services.dart';
 import 'package:xushi/pages/focus_page.dart';
 import 'package:xushi/theme/scheme_factory.dart';
 import 'package:xushi/theme/theme_settings.dart';
+import 'package:xushi/ui/global_glass.dart';
 
 void _phone(WidgetTester tester, {Size size = const Size(320, 568)}) {
   tester.view.devicePixelRatio = 1;
@@ -179,7 +180,7 @@ void main() {
     final prefs = await _showFocus(tester);
 
     void expectPhasesEnabled(bool enabled) {
-      final chips = tester.widgetList<ChoiceChip>(find.byType(ChoiceChip));
+      final chips = tester.widgetList<LiquidChip>(find.byType(LiquidChip));
       expect(chips, hasLength(3));
       expect(
           chips.every((chip) => (chip.onSelected != null) == enabled), isTrue);
@@ -235,7 +236,7 @@ void main() {
     await press('短休 5');
     expect(
         tester
-            .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, '短休 5'))
+            .widget<LiquidChip>(find.widgetWithText(LiquidChip, '短休 5'))
             .selected,
         isTrue);
     expect(tester.getSemantics(_timer('准备开始')).label, '短休息，剩余 5 分钟 0 秒，准备开始');

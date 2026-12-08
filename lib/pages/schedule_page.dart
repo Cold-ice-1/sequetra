@@ -5,6 +5,7 @@ import '../data/repos.dart';
 import '../data/services.dart';
 import '../motion/motion.dart';
 import '../theme/design_tokens.dart';
+import '../ui/global_glass.dart';
 import 'page_widgets.dart';
 
 /// Schedule with real events: a two-week day strip + the selected
@@ -73,9 +74,8 @@ class _SchedulePageState extends State<SchedulePage> {
               description:
                   '${_day.year}年${_day.month}月${_day.day}日 · '
                   '${['周一', '周二', '周三', '周四', '周五', '周六', '周日'][_day.weekday - 1]}',
-              action: IconButton.filledTonal(
+              action: LiquidAddButton(
                 onPressed: () => _edit(context, repo, null),
-                icon: const Icon(Icons.add),
                 tooltip: '新建日程',
               ),
             ),
@@ -249,7 +249,7 @@ class _EventDetails extends StatelessWidget {
               Container(
                 padding: const EdgeInsets.all(LayoutTokens.cardInset),
                 decoration: BoxDecoration(
-                  color: scheme.surfaceContainerLow,
+                  color: groupedSurfaceOf(context),
                   borderRadius: BorderRadius.circular(LayoutTokens.cardRadius),
                 ),
                 child: Text(
@@ -264,12 +264,11 @@ class _EventDetails extends StatelessWidget {
               const SizedBox(height: LayoutTokens.sectionGap),
               LayoutBuilder(
                 builder: (context, constraints) {
-                  final edit = FilledButton(
+                  final edit = LiquidGlassButton(
+                    tinted: true,
+                    minimumSize: const Size(0, LayoutTokens.controlMinHeight),
+                    child: Text('编辑日程'),
                     onPressed: () => Navigator.of(context).pop(true),
-                    style: FilledButton.styleFrom(
-                      minimumSize: const Size(0, LayoutTokens.controlMinHeight),
-                    ),
-                    child: const Text('编辑日程'),
                   );
                   if (constraints.maxWidth <
                           LayoutTokens.headingInlineMinWidth ||
@@ -446,7 +445,7 @@ class _EventCardState extends State<_EventCard> {
     final event = widget.event;
     return Card(
       elevation: 0,
-      color: scheme.surfaceContainerLow,
+      color: groupedSurfaceOf(context),
       margin: const EdgeInsets.only(bottom: LayoutTokens.relatedGap),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(LayoutTokens.cardRadius),
@@ -677,7 +676,7 @@ class _EventEditorState extends State<_EventEditor> {
         ),
         const SizedBox(height: LayoutTokens.relatedGap),
         Material(
-          color: theme.colorScheme.surfaceContainerLow,
+          color: groupedSurfaceOf(context),
           borderRadius: BorderRadius.circular(LayoutTokens.cardRadius),
           clipBehavior: Clip.antiAlias,
           child: Column(
@@ -865,12 +864,11 @@ class _EventEditorState extends State<_EventEditor> {
         ],
         LayoutBuilder(
           builder: (context, constraints) {
-            final save = FilledButton(
-              onPressed: _saving || _missing || _invalidRange ? null : _save,
-              style: FilledButton.styleFrom(
-                minimumSize: const Size(0, LayoutTokens.controlMinHeight),
-              ),
+            final save = LiquidGlassButton(
+              tinted: true,
+              minimumSize: const Size(0, LayoutTokens.controlMinHeight),
               child: Text(_saving ? '保存中…' : '保存'),
+              onPressed: _saving || _missing || _invalidRange ? null : _save,
             );
             final cancel = TextButton(
               onPressed: _saving ? null : () => Navigator.pop(context),

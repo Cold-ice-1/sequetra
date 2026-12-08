@@ -11,6 +11,7 @@ import 'package:xushi/pages/days_page.dart';
 import 'package:xushi/pages/page_widgets.dart';
 import 'package:xushi/theme/scheme_factory.dart';
 import 'package:xushi/theme/theme_settings.dart';
+import 'package:xushi/ui/global_glass.dart';
 
 void _phone(WidgetTester tester, {Size size = const Size(320, 568)}) {
   tester.view.devicePixelRatio = 1;
@@ -37,18 +38,19 @@ Future<SharedPreferences> _showDays(
     services.schedule.dispose();
     services.focus.dispose();
   });
-  await tester.pumpWidget(MaterialApp(
-    theme: theme,
-    builder: (context, child) => MediaQuery(
-      data: MediaQuery.of(context).copyWith(
-        textScaler: TextScaler.linear(textScale),
+  await tester.pumpWidget(
+    MaterialApp(
+      theme: theme,
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(context)
+            .copyWith(textScaler: TextScaler.linear(textScale)),
+        child: child!,
       ),
-      child: child!,
+      home: Scaffold(
+        body: ServicesScope(services: services, child: const DaysPage()),
+      ),
     ),
-    home: Scaffold(
-      body: ServicesScope(services: services, child: const DaysPage()),
-    ),
-  ));
+  );
   await tester.pumpAndSettle();
   return SharedPreferences.getInstance();
 }
@@ -65,15 +67,11 @@ Future<void> _reach(WidgetTester tester, Finder target) async {
   expect(tester.takeException(), isNull);
 }
 
-Finder _row(String title) => find.ancestor(
-      of: find.text(title),
-      matching: find.byType(Card),
-    );
+Finder _row(String title) =>
+    find.ancestor(of: find.text(title), matching: find.byType(Card));
 
-Finder _rowText(String title, String text) => find.descendant(
-      of: _row(title),
-      matching: find.text(text),
-    );
+Finder _rowText(String title, String text) =>
+    find.descendant(of: _row(title), matching: find.text(text));
 
 DaysRepo _reload(SharedPreferences prefs) {
   final repo = DaysRepo(prefs)..load();
@@ -82,16 +80,16 @@ DaysRepo _reload(SharedPreferences prefs) {
 }
 
 TextStyle _renderedStyle(WidgetTester tester, Finder text) => tester
-    .widget<RichText>(find.descendant(
-      of: text,
-      matching: find.byType(RichText),
-    ))
+    .widget<RichText>(
+      find.descendant(of: text, matching: find.byType(RichText)),
+    )
     .text
     .style!;
 
 void main() {
-  testWidgets('small phone keeps long cards reachable at twice the text size',
-      (tester) async {
+  testWidgets('small phone keeps long cards reachable at twice the text size', (
+    tester,
+  ) async {
     _phone(tester);
     final day = ImportantDay(
       id: 'far-future',
@@ -121,10 +119,12 @@ void main() {
         date: today.add(Duration(days: scenario.offset)),
       );
       await _showDays(tester, [day]);
-      final heroLabel = find.byWidgetPredicate((widget) =>
-          widget is Semantics &&
-          widget.properties.label == scenario.label &&
-          widget.excludeSemantics);
+      final heroLabel = find.byWidgetPredicate(
+        (widget) =>
+            widget is Semantics &&
+            widget.properties.label == scenario.label &&
+            widget.excludeSemantics,
+      );
       expect(heroLabel, findsOneWidget);
       expect(
         tester
@@ -140,8 +140,9 @@ void main() {
     });
   }
 
-  testWidgets('hero skips a past one-time day for the nearest future day',
-      (tester) async {
+  testWidgets('hero skips a past one-time day for the nearest future day', (
+    tester,
+  ) async {
     _phone(tester, size: const Size(600, 900));
     final today = DateUtils.dateOnly(DateTime.now());
     final past = ImportantDay(
@@ -154,10 +155,12 @@ void main() {
     );
     await _showDays(tester, [past, future]);
     // The hero is the future day: its countdown reads '还有 10 天'.
-    final heroLabel = find.byWidgetPredicate((widget) =>
-        widget is Semantics &&
-        widget.properties.label == '还有 10 天' &&
-        widget.excludeSemantics);
+    final heroLabel = find.byWidgetPredicate(
+      (widget) =>
+          widget is Semantics &&
+          widget.properties.label == '还有 10 天' &&
+          widget.excludeSemantics,
+    );
     expect(heroLabel, findsOneWidget);
     // The future day shows twice (hero + list row); the past one-time
     // day shows only in the list.
@@ -166,8 +169,9 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('list edits preserve identity and recurrence and cancellation',
-      (tester) async {
+  testWidgets('list edits preserve identity and recurrence and cancellation', (
+    tester,
+  ) async {
     _phone(tester);
     final day = ImportantDay(
       id: 'editable-day',
@@ -196,26 +200,24 @@ void main() {
     expect(_reload(prefs).items.single.toJson(), original);
 
     await openEditor();
-    expect(tester.widget<TextField>(find.byType(TextField)).controller!.text,
-        day.title);
+    expect(
+      tester.widget<TextField>(find.byType(TextField)).controller!.text,
+      day.title,
+    );
     expect(
       tester
-          .widget<SwitchListTile>(
-            find.widgetWithText(SwitchListTile, '每年重复'),
-          )
+          .widget<SwitchListTile>(find.widgetWithText(SwitchListTile, '每年重复'))
           .value,
       isTrue,
     );
     expect(
       tester
-          .widget<SwitchListTile>(
-            find.widgetWithText(SwitchListTile, '按农历重复'),
-          )
+          .widget<SwitchListTile>(find.widgetWithText(SwitchListTile, '按农历重复'))
           .value,
       isTrue,
     );
     await tester.enterText(find.byType(TextField), '更新后的纪念日');
-    final save = find.widgetWithText(FilledButton, '保存');
+    final save = find.widgetWithText(LiquidGlassButton, '保存');
     await tester.ensureVisible(save);
     await tester.tap(save);
     await tester.pumpAndSettle();
@@ -228,8 +230,9 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('delete removes only its row and never opens the editor',
-      (tester) async {
+  testWidgets('delete removes only its row and never opens the editor', (
+    tester,
+  ) async {
     _phone(tester, size: const Size(600, 900));
     final kept = ImportantDay(
       id: 'keep-day',
@@ -259,8 +262,9 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('recurring dates, lunar labels and row order follow the model',
-      (tester) async {
+  testWidgets('recurring dates, lunar labels and row order follow the model', (
+    tester,
+  ) async {
     _phone(tester, size: const Size(600, 1600));
     final today = DateUtils.dateOnly(DateTime.now());
     final days = [
@@ -288,10 +292,12 @@ void main() {
     final sorted = _reload(prefs).sorted(today);
     final rowTitles = find.byType(Card).evaluate().map((element) {
       return tester
-          .widgetList<Text>(find.descendant(
-            of: find.byWidget(element.widget),
-            matching: find.byType(Text),
-          ))
+          .widgetList<Text>(
+            find.descendant(
+              of: find.byWidget(element.widget),
+              matching: find.byType(Text),
+            ),
+          )
           .first
           .data;
     });
@@ -303,8 +309,9 @@ void main() {
       expect(
         find.descendant(
           of: _row(day.title),
-          matching:
-              find.textContaining('农历${LunarCalendar.fromSolar(next)!.label}'),
+          matching: find.textContaining(
+            '农历${LunarCalendar.fromSolar(next)!.label}',
+          ),
         ),
         findsOneWidget,
       );
@@ -320,14 +327,17 @@ void main() {
         );
       }
     }
-    expect(_reload(prefs).items.map((day) => day.toJson()),
-        days.map((day) => day.toJson()));
+    expect(
+      _reload(prefs).items.map((day) => day.toJson()),
+      days.map((day) => day.toJson()),
+    );
     expect(tester.takeException(), isNull);
   });
 
   for (final mode in ['light', 'dark', 'black']) {
-    testWidgets('cards inherit $mode theme colors and the selected font',
-        (tester) async {
+    testWidgets('cards inherit $mode theme colors and the selected font', (
+      tester,
+    ) async {
       _phone(tester, size: const Size(600, 900));
       final scheme = SchemeFactory.generate(
         seedArgb: xushiDefaultSeed,
@@ -339,11 +349,9 @@ void main() {
         title: '主题纪念日',
         date: DateUtils.dateOnly(DateTime.now()).add(const Duration(days: 17)),
       );
-      await _showDays(
-        tester,
-        [day],
-        theme: SchemeFactory.themeData(scheme, 'serif'),
-      );
+      await _showDays(tester, [
+        day,
+      ], theme: SchemeFactory.themeData(scheme, 'serif'));
       for (final text in [
         find.text(day.title).first,
         find.text(fmtDate(day.date)).first,
@@ -362,12 +370,15 @@ void main() {
         expect(style.color, item.color);
         expect(style.fontFamily, 'serif');
       }
-      expect(tester.widget<Card>(_row(day.title)).color,
-          scheme.surfaceContainerLow);
+      expect(
+        tester.widget<Card>(_row(day.title)).color,
+        scheme.surfaceContainerLow,
+      );
       if (mode == 'black') {
         expect(
-            Theme.of(tester.element(_row(day.title))).scaffoldBackgroundColor,
-            Colors.black);
+          Theme.of(tester.element(_row(day.title))).scaffoldBackgroundColor,
+          Colors.black,
+        );
       }
       expect(tester.takeException(), isNull);
     });

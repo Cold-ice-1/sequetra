@@ -10,6 +10,7 @@ import 'package:xushi/data/repos.dart';
 import 'package:xushi/data/services.dart';
 import 'package:xushi/pages/schedule_page.dart';
 import 'package:xushi/pages/page_widgets.dart';
+import 'package:xushi/ui/global_glass.dart';
 
 const _channel = MethodChannel('plugins.flutter.io/shared_preferences');
 const _scheduleKey = 'flutter.seq.schedule.v1';
@@ -110,9 +111,9 @@ Finder _field(String label) => _sheet(find.byWidgetPredicate(
 Finder get _title => _field('标题');
 Finder get _note => _field('备注（选填）');
 Finder _button(String label) => _sheet(find.byWidgetPredicate((widget) =>
-    widget is ButtonStyleButton &&
-    widget.child is Text &&
-    (widget.child as Text).data == label));
+    (widget is ButtonStyleButton || widget is LiquidGlassButton) &&
+    (widget as dynamic).child is Text &&
+    ((widget as dynamic).child as Text).data == label));
 Future<void> _reach(WidgetTester tester, Finder target) async {
   final scroll = find.byType(BottomSheet).evaluate().isNotEmpty
       ? _sheet(find.byType(Scrollable)).first
@@ -276,7 +277,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(BottomSheet), findsOneWidget);
     expect(_button('保存中…'), findsOneWidget);
-    expect(tester.widget<ButtonStyleButton>(_button('保存中…')).onPressed, isNull);
+    expect(tester.widget<LiquidGlassButton>(_button('保存中…')).onPressed, isNull);
     expect(tester.widget<ButtonStyleButton>(_button('取消')).onPressed, isNull);
     for (final field
         in tester.widgetList<TextField>(_sheet(find.byType(TextField)))) {
@@ -411,7 +412,7 @@ void main() {
     final afterRemove = Map<String, Object>.of(disk.data);
     await _tap(tester, _button('保存'));
     expect(find.text('这条日程已不存在，请取消后重新打开。'), findsOneWidget);
-    expect(tester.widget<ButtonStyleButton>(_button('保存')).onPressed, isNull);
+    expect(tester.widget<LiquidGlassButton>(_button('保存')).onPressed, isNull);
     expect(tester.widget<TextField>(_title).controller!.text, '过期草稿');
     expect(disk.data, afterRemove);
     expect(disk.eventWrites, 1);

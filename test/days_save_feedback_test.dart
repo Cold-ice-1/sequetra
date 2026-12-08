@@ -9,6 +9,7 @@ import 'package:xushi/data/models.dart';
 import 'package:xushi/data/repos.dart';
 import 'package:xushi/data/services.dart';
 import 'package:xushi/pages/days_page.dart';
+import 'package:xushi/ui/global_glass.dart';
 
 const _channel = MethodChannel('plugins.flutter.io/shared_preferences');
 const _daysKey = 'flutter.seq.days.v1';
@@ -99,9 +100,9 @@ Finder _sheet(Finder matching) =>
     find.descendant(of: find.byType(BottomSheet), matching: matching);
 Finder get _field => _sheet(find.byType(TextField));
 Finder _button(String label) => _sheet(find.byWidgetPredicate((widget) =>
-    widget is ButtonStyleButton &&
-    widget.child is Text &&
-    (widget.child as Text).data == label));
+    (widget is ButtonStyleButton || widget is LiquidGlassButton) &&
+    (widget as dynamic).child is Text &&
+    ((widget as dynamic).child as Text).data == label));
 Finder _toggle(String label) =>
     _sheet(find.widgetWithText(SwitchListTile, label));
 
@@ -215,7 +216,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(BottomSheet), findsOneWidget);
     expect(_button('保存中…'), findsOneWidget);
-    expect(tester.widget<ButtonStyleButton>(_button('保存中…')).onPressed, isNull);
+    expect(tester.widget<LiquidGlassButton>(_button('保存中…')).onPressed, isNull);
     expect(tester.widget<ButtonStyleButton>(_button('取消')).onPressed, isNull);
     expect(tester.widget<TextField>(_field).readOnly, isTrue);
     for (final toggle in tester
@@ -323,7 +324,7 @@ void main() {
     final afterRemove = Map<String, Object>.of(disk.data);
     await _tap(tester, _button('保存'));
     expect(find.text('这条重要日已不存在，请取消后重新打开。'), findsOneWidget);
-    expect(tester.widget<ButtonStyleButton>(_button('保存')).onPressed, isNull);
+    expect(tester.widget<LiquidGlassButton>(_button('保存')).onPressed, isNull);
     expect(tester.widget<TextField>(_field).controller!.text, '过期草稿');
     expect(disk.data, afterRemove);
     expect(disk.dayWrites, 1);

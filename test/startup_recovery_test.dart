@@ -18,7 +18,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('清除全部本地数据？'), findsOneWidget);
     await tester.tap(find.text('清除并重新开始'));
-    await tester.pumpAndSettle();
+    // The shell's ambient liquid background drifts continuously, so
+    // pumpAndSettle would never settle; pump fixed frames instead.
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
     expect(find.text('启动时遇到问题'), findsNothing);
     // Back on the shell: the brand bar is visible again.
     expect(find.text('序时'), findsOneWidget);
