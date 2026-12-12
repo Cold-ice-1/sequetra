@@ -9,7 +9,8 @@ import 'theme/theme_settings.dart';
 import 'theme/theme_store.dart';
 import 'pages/plan_page.dart';
 import 'pages/today_page.dart';
-import 'pages/page_widgets.dart' show fmtDate;
+import 'pages/page_widgets.dart'
+    show fmtDate, kTitleMaxLength, lengthCounter, validateTitle;
 import 'pages/focus_page.dart';
 import 'pages/schedule_page.dart';
 import 'pages/theme_center.dart';
@@ -126,9 +127,7 @@ class _ShellPageState extends State<ShellPage> with TickerProviderStateMixin {
                         index: _tab,
                         animation: settings.tabAnimation,
                         children: [
-                          TodayPage(
-                            onGoTab: (i) => setState(() => _tab = i),
-                          ),
+                          TodayPage(onGoTab: (i) => setState(() => _tab = i)),
                           PlanPage(onNewTask: _openSheet),
                           const SchedulePage(),
                           const FocusPage(),
@@ -257,17 +256,19 @@ class _BrandBar extends StatelessWidget {
     return SafeArea(
       bottom: false,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+        padding: const EdgeInsets.fromLTRB(16, 4, 16, 2),
         child: LiquidGlassPanel(
-          capsule: true,
+          // Slim rounded bar, not a tall capsule: the chrome should
+          // frame the content, not compete with it.
+          radius: 16,
           prominent: true,
           refract: true,
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 6, 6, 6),
+            padding: const EdgeInsets.fromLTRB(12, 2, 4, 2),
             child: Row(
               children: [
-                const BrandMark(size: 26),
-                const SizedBox(width: 9),
+                const BrandMark(size: 22),
+                const SizedBox(width: 8),
                 Expanded(
                   child: Text(
                     '序时',
@@ -278,11 +279,15 @@ class _BrandBar extends StatelessWidget {
                 ),
                 TextButton.icon(
                   onPressed: onSettings,
-                  icon: const Icon(Icons.tune_outlined, size: 18),
+                  // SF-style monochrome gear, kept quiet next to the brand.
+                  icon: const Icon(Icons.settings_outlined, size: 17),
                   label: const Text('设置'),
                   style: TextButton.styleFrom(
-                    foregroundColor: scheme.onSurface,
-                    minimumSize: const Size(0, 40),
+                    foregroundColor: scheme.onSurfaceVariant,
+                    minimumSize: const Size(0, 36),
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                    visualDensity: VisualDensity.compact,
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                   ),
                 ),
               ],
@@ -317,7 +322,7 @@ class _SheetQuickAddState extends State<_SheetQuickAdd> {
   final _titleKey = GlobalKey();
   final _errorKey = GlobalKey();
   DateTime? _due;
-  bool _nameMissing = false;
+  String? _titleError;
   bool _saving = false;
   bool _saveFailed = false;
 
@@ -344,8 +349,13 @@ class _SheetQuickAddState extends State<_SheetQuickAdd> {
   Future<void> _save() async {
     if (_saving) return;
     final title = _title.text.trim();
-    if (title.isEmpty) {
-      setState(() => _nameMissing = true);
+    final error = validateTitle(
+      _title.text,
+      emptyMessage: '请输入任务名称',
+      tooLongMessage: '任务名称最多 $kTitleMaxLength 个字',
+    );
+    if (error != null) {
+      setState(() => _titleError = error);
       _titleFocus.requestFocus();
       _reveal(_titleKey);
       return;
@@ -460,15 +470,24 @@ class _SheetQuickAddState extends State<_SheetQuickAdd> {
                             focusNode: _titleFocus,
                             autofocus: true,
                             readOnly: _saving,
+                            maxLength: kTitleMaxLength,
+                            buildCounter: lengthCounter,
                             onChanged: (value) {
-                              if (_nameMissing && value.trim().isNotEmpty) {
-                                setState(() => _nameMissing = false);
+                              if (_titleError != null &&
+                                  validateTitle(
+                                        value,
+                                        emptyMessage: '请输入任务名称',
+                                        tooLongMessage:
+                                            '任务名称最多 $kTitleMaxLength 个字',
+                                      ) ==
+                                      null) {
+                                setState(() => _titleError = null);
                               }
                             },
                             decoration: InputDecoration(
                               labelText: '任务名称',
                               hintText: '例如：完成每日练习',
-                              errorText: _nameMissing ? '请输入任务名称' : null,
+                              errorText: _titleError,
                               border: const OutlineInputBorder(),
                             ),
                           ),
@@ -476,6 +495,8 @@ class _SheetQuickAddState extends State<_SheetQuickAdd> {
                           TextField(
                             controller: _sub,
                             readOnly: _saving,
+                            maxLength: kTitleMaxLength,
+                            buildCounter: lengthCounter,
                             decoration: const InputDecoration(
                               labelText: '子任务（选填）',
                               hintText: '例如：先复习昨天的错题',

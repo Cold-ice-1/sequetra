@@ -20,7 +20,12 @@ class ThemeStore extends ChangeNotifier {
   }
 
   final Future<SharedPreferences> Function() _getPreferences;
-  static const String _prefsKey = 'xushi_theme_v1';
+
+  /// SharedPreferences key for the theme document. Public so backup
+  /// export/import and the data reset can preserve or restore the
+  /// theme without duplicating the literal.
+  static const String prefsKey = 'xushi_theme_v1';
+  static const String _prefsKey = prefsKey;
 
   ThemeSettings _settings = const ThemeSettings();
   ThemeSettings get settings => _settings;
@@ -105,12 +110,14 @@ class ThemeStore extends ChangeNotifier {
   }
 
   void _reportStorageError(Object error, StackTrace stack) {
-    FlutterError.reportError(FlutterErrorDetails(
-      exception: error,
-      stack: stack,
-      library: 'ThemeStore',
-      context: ErrorDescription('while accessing theme preferences'),
-    ));
+    FlutterError.reportError(
+      FlutterErrorDetails(
+        exception: error,
+        stack: stack,
+        library: 'ThemeStore',
+        context: ErrorDescription('while accessing theme preferences'),
+      ),
+    );
   }
 
   @override
@@ -137,8 +144,9 @@ class ThemeStore extends ChangeNotifier {
   int seedFor(Brightness brightness) {
     final chosen = _settings.seedColor;
     if (chosen != null) return chosen;
-    final dynamic =
-        brightness == Brightness.light ? dynamicLightSeed : dynamicDarkSeed;
+    final dynamic = brightness == Brightness.light
+        ? dynamicLightSeed
+        : dynamicDarkSeed;
     return dynamic ?? xushiDefaultSeed;
   }
 

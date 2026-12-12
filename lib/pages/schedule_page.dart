@@ -29,12 +29,23 @@ class _SchedulePageState extends State<SchedulePage> {
         _deleting.contains(original.id) ||
         !repo.items.any((event) => identical(event, original)))
       return;
+    // Capture before removal for the undo SnackBar (see days/study).
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    final index = repo.items.indexWhere((e) => e.id == original.id);
+    final snapshot = ScheduleEvent.fromJson(original.toJson());
     setState(() {
       _deleting.add(original.id);
       _failedDeletions.remove(original.id);
     });
     try {
       await repo.remove(original.id);
+      if (messenger != null) {
+        showDeleteUndoSnackBar(
+          messenger,
+          label: snapshot.title,
+          onUndo: () => repo.restore(snapshot, index),
+        );
+      }
     } catch (_) {
       if (mounted) {
         // A previously queued edit may have moved or replaced this event.
@@ -553,7 +564,7 @@ class _EventEditorState extends State<_EventEditor> {
   final _titleFocus = FocusNode();
   final _titleKey = GlobalKey();
   final _errorKey = GlobalKey();
-  bool _nameMissing = false;
+  String? _titleError;
   bool _saving = false;
   bool _saveFailed = false;
   bool _missing = false;
@@ -597,8 +608,13 @@ class _EventEditorState extends State<_EventEditor> {
   Future<void> _save() async {
     if (_saving || _missing || _invalidRange) return;
     final title = _title.text.trim();
-    if (title.isEmpty) {
-      setState(() => _nameMissing = true);
+    final error = validateTitle(
+      _title.text,
+      emptyMessage: '请输入标题',
+      tooLongMessage: '标题最多 $kTitleMaxLength 个字',
+    );
+    if (error != null) {
+      setState(() => _titleError = error);
       _titleFocus.requestFocus();
       _reveal(_titleKey);
       return;
@@ -788,15 +804,23 @@ class _EventEditorState extends State<_EventEditor> {
                   focusNode: _titleFocus,
                   autofocus: true,
                   readOnly: _saving,
+                  maxLength: kTitleMaxLength,
+                  buildCounter: lengthCounter,
                   onChanged: (value) {
-                    if (_nameMissing && value.trim().isNotEmpty) {
-                      setState(() => _nameMissing = false);
+                    if (_titleError != null &&
+                        validateTitle(
+                              value,
+                              emptyMessage: '请输入标题',
+                              tooLongMessage: '标题最多 $kTitleMaxLength 个字',
+                            ) ==
+                            null) {
+                      setState(() => _titleError = null);
                     }
                   },
                   decoration: InputDecoration(
                     labelText: '标题',
                     hintText: '例如：高等数学课',
-                    errorText: _nameMissing ? '请输入标题' : null,
+                    errorText: _titleError,
                     border: const OutlineInputBorder(),
                   ),
                 ),
@@ -804,6 +828,8 @@ class _EventEditorState extends State<_EventEditor> {
                 TextField(
                   controller: _note,
                   readOnly: _saving,
+                  maxLength: kNoteMaxLength,
+                  buildCounter: lengthCounter,
                   minLines: 2,
                   maxLines: 4,
                   keyboardType: TextInputType.multiline,

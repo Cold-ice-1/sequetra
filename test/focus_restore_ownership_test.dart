@@ -107,7 +107,7 @@ void main() {
         expect(find.text(cycle!), findsOneWidget);
         if (action == 'restart') {
           expect(next?['running'], isTrue);
-          expect(find.byIcon(Icons.pause), findsOneWidget);
+          expect(find.byIcon(Icons.pause_rounded), findsOneWidget);
         } else {
           expect(repo.session, isNull);
           expect(

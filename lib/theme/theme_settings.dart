@@ -7,25 +7,56 @@ enum XushiColorStyle { vivid, tinted, soft, monochrome }
 
 extension XushiColorStyleLabel on XushiColorStyle {
   String get label => switch (this) {
-        XushiColorStyle.vivid => '鲜明',
-        XushiColorStyle.tinted => '着色',
-        XushiColorStyle.soft => '柔淡',
-        XushiColorStyle.monochrome => '单色',
-      };
+    XushiColorStyle.vivid => '鲜明',
+    XushiColorStyle.tinted => '着色',
+    XushiColorStyle.soft => '柔淡',
+    XushiColorStyle.monochrome => '单色',
+  };
 }
 
 enum XushiNavStyle { floating, fixed }
 
+extension XushiNavStyleLabel on XushiNavStyle {
+  String get label => switch (this) {
+    XushiNavStyle.floating => '悬浮',
+    XushiNavStyle.fixed => '固定',
+  };
+}
+
 enum XushiTabAnimation { slide, fade }
 
+extension XushiTabAnimationLabel on XushiTabAnimation {
+  String get label => switch (this) {
+    XushiTabAnimation.slide => '滑动',
+    XushiTabAnimation.fade => '淡入',
+  };
+}
+
+/// Glass quality tiers. Persisted names are unchanged (`none` /
+/// `standard` / `ultra`) so settings saved by older builds keep
+/// loading; only the user-facing label for `ultra` is now Chinese.
 enum XushiGlassLevel { none, standard, ultra }
 
 extension XushiGlassLabel on XushiGlassLevel {
   String get label => switch (this) {
-        XushiGlassLevel.none => '关闭',
-        XushiGlassLevel.standard => '标准',
-        XushiGlassLevel.ultra => 'Ultra',
-      };
+    XushiGlassLevel.none => '关闭',
+    XushiGlassLevel.standard => '标准',
+    XushiGlassLevel.ultra => '极致',
+  };
+
+  String get detail => switch (this) {
+    XushiGlassLevel.none => '纯色材质，不做折射，最省电',
+    XushiGlassLevel.standard => '真折射（弱透镜，无色散）',
+    XushiGlassLevel.ultra => 'Kyant 全配方：折射 + 色散',
+  };
+}
+
+extension XushiThemeModeLabel on ThemeMode {
+  String get label => switch (this) {
+    ThemeMode.system => '跟随系统',
+    ThemeMode.light => '浅色',
+    ThemeMode.dark => '深色',
+  };
 }
 
 /// Font choices that resolve to real Android font families.
@@ -36,23 +67,50 @@ const Map<String, String?> xushiFontOptions = {
   '紧凑 Condensed': 'sans-serif-condensed',
 };
 
-/// The eight curated accent seeds (Xushi's own low-saturation palette).
+/// The curated accent palette: a blue family on the blue-white Apple
+/// base (grouped #F2F2F7 ground, white cells). Seeds saved by older
+/// builds (warm / green / pink presets, custom hex) are NOT in this
+/// list any more but remain valid [ThemeSettings.seedColor] values —
+/// decoding never rewrites a stored seed, and the settings page shows
+/// such a seed as the current colour so it can be kept or replaced.
 const List<int> xushiPresetColors = [
   0xFF007AFF, // 系统蓝
-  0xFFB07D4F, // 暖杏
-  0xFF2F7FC4, // 清蓝
-  0xFFA98F2D, // 米黄
-  0xFF3E8E7E, // 雾青
-  0xFF5E9450, // 春绿
-  0xFFB3546E, // 浅樱
-  0xFF7A68B0, // 丁香
+  0xFF0057D9, // 深海蓝
+  0xFF32ADE6, // 天空蓝
+  0xFF64D2FF, // 浅空蓝
+  0xFF5856D6, // 靛蓝
+  0xFF3634A3, // 深靛蓝
+  0xFF0A84FF, // 亮蓝（深色外观系统蓝）
+  0xFF00A8A8, // 湖蓝
+];
+
+/// Display names parallel to [xushiPresetColors].
+const List<String> xushiPresetColorNames = [
+  '系统蓝',
+  '深海蓝',
+  '天空蓝',
+  '浅空蓝',
+  '靛蓝',
+  '深靛蓝',
+  '亮蓝',
+  '湖蓝',
 ];
 
 const int xushiDefaultSeed = 0xFF007AFF; // 系统蓝 accent
 
+/// `#RRGGBB` readout for an ARGB seed.
+String xushiSeedHex(int argb) =>
+    '#${(argb & 0xFFFFFF).toRadixString(16).padLeft(6, '0').toUpperCase()}';
+
 /// Immutable theme settings. Field set mirrors the reference design center:
 /// mode, pure black, accent management, color style, dock style, tab
 /// animation, liquid glass, font family and text scaling.
+///
+/// Decoding is deliberately forgiving, field by field: a value saved
+/// by an older build, a missing field, an unknown enum name or a
+/// field of the wrong type falls back to that field's default instead
+/// of discarding the whole document. Valid stored values — including
+/// legacy non-blue seeds — are preserved exactly.
 @immutable
 class ThemeSettings {
   const ThemeSettings({
@@ -115,40 +173,71 @@ class ThemeSettings {
   }
 
   Map<String, Object?> toJson() => {
-        'themeMode': themeMode.name,
-        'pureBlack': pureBlack,
-        'seedColor': seedColor,
-        'customColors': customColors,
-        'colorStyle': colorStyle.name,
-        'navStyle': navStyle.name,
-        'tabAnimation': tabAnimation.name,
-        'glassLevel': glassLevel.name,
-        'fontFamily': fontFamily,
-        'textScaleEnabled': textScaleEnabled,
-        'textScale': textScale,
-      };
+    'themeMode': themeMode.name,
+    'pureBlack': pureBlack,
+    'seedColor': seedColor,
+    'customColors': customColors,
+    'colorStyle': colorStyle.name,
+    'navStyle': navStyle.name,
+    'tabAnimation': tabAnimation.name,
+    'glassLevel': glassLevel.name,
+    'fontFamily': fontFamily,
+    'textScaleEnabled': textScaleEnabled,
+    'textScale': textScale,
+  };
 
   factory ThemeSettings.fromJson(Map<String, dynamic> json) {
-    T pick<T extends Enum>(List<T> values, Object? name, T fallback) => values
-        .firstWhere((v) => v.name == name, orElse: () => fallback);
+    T pick<T extends Enum>(List<T> values, Object? name, T fallback) =>
+        values.firstWhere((v) => v.name == name, orElse: () => fallback);
+
+    // A stored seed may predate the alpha byte (0xRRGGBB) or arrive as
+    // a double from another writer; normalise to opaque ARGB. Anything
+    // non-numeric means "no seed" rather than a failed decode.
+    int? seed(Object? value) {
+      if (value is! num) return null;
+      final argb = value.toInt() & 0xFFFFFFFF;
+      return (argb & 0xFF000000) == 0 ? 0xFF000000 | argb : argb;
+    }
+
+    final rawCustom = json['customColors'];
+    final custom = <int>[];
+    if (rawCustom is List) {
+      for (final entry in rawCustom) {
+        final color = seed(entry);
+        if (color != null && !custom.contains(color)) custom.add(color);
+      }
+    }
+
+    final rawScale = json['textScale'];
+    final font = json['fontFamily'];
     return ThemeSettings(
       themeMode: pick(ThemeMode.values, json['themeMode'], ThemeMode.system),
       pureBlack: json['pureBlack'] == true,
-      seedColor: (json['seedColor'] as num?)?.toInt(),
-      customColors: ((json['customColors'] as List?) ?? const [])
-          .map((e) => (e as num).toInt())
-          .toList(),
+      seedColor: seed(json['seedColor']),
+      customColors: custom,
       colorStyle: pick(
-          XushiColorStyle.values, json['colorStyle'], XushiColorStyle.tinted),
-      navStyle: pick(XushiNavStyle.values, json['navStyle'],
-          XushiNavStyle.floating),
-      tabAnimation: pick(XushiTabAnimation.values, json['tabAnimation'],
-          XushiTabAnimation.slide),
+        XushiColorStyle.values,
+        json['colorStyle'],
+        XushiColorStyle.tinted,
+      ),
+      navStyle: pick(
+        XushiNavStyle.values,
+        json['navStyle'],
+        XushiNavStyle.floating,
+      ),
+      tabAnimation: pick(
+        XushiTabAnimation.values,
+        json['tabAnimation'],
+        XushiTabAnimation.slide,
+      ),
       glassLevel: pick(
-          XushiGlassLevel.values, json['glassLevel'], XushiGlassLevel.ultra),
-      fontFamily: json['fontFamily'] as String?,
+        XushiGlassLevel.values,
+        json['glassLevel'],
+        XushiGlassLevel.ultra,
+      ),
+      fontFamily: font is String && font.isNotEmpty ? font : null,
       textScaleEnabled: json['textScaleEnabled'] == true,
-      textScale: ((json['textScale'] as num?) ?? 1.0).toDouble(),
+      textScale: rawScale is num ? rawScale.toDouble().clamp(0.8, 1.4) : 1.0,
     );
   }
 
@@ -157,9 +246,49 @@ class ThemeSettings {
   static ThemeSettings? tryDecode(String? raw) {
     if (raw == null || raw.isEmpty) return null;
     try {
-      return ThemeSettings.fromJson(jsonDecode(raw) as Map<String, dynamic>);
+      final decoded = jsonDecode(raw);
+      if (decoded is! Map<String, dynamic>) return null;
+      return ThemeSettings.fromJson(decoded);
     } catch (_) {
       return null;
     }
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is ThemeSettings &&
+      other.themeMode == themeMode &&
+      other.pureBlack == pureBlack &&
+      other.seedColor == seedColor &&
+      _listEquals(other.customColors, customColors) &&
+      other.colorStyle == colorStyle &&
+      other.navStyle == navStyle &&
+      other.tabAnimation == tabAnimation &&
+      other.glassLevel == glassLevel &&
+      other.fontFamily == fontFamily &&
+      other.textScaleEnabled == textScaleEnabled &&
+      other.textScale == textScale;
+
+  @override
+  int get hashCode => Object.hash(
+    themeMode,
+    pureBlack,
+    seedColor,
+    Object.hashAll(customColors),
+    colorStyle,
+    navStyle,
+    tabAnimation,
+    glassLevel,
+    fontFamily,
+    textScaleEnabled,
+    textScale,
+  );
+
+  static bool _listEquals(List<int> a, List<int> b) {
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (a[i] != b[i]) return false;
+    }
+    return true;
   }
 }

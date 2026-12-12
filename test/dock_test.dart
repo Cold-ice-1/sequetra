@@ -214,7 +214,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.textContaining('新年'), findsWidgets);
     // Tap the schedule dock item by its icon.
-    await tester.tap(find.byIcon(Icons.event_note_outlined));
+    await tester.tap(find.byIcon(Icons.event_note_outlined).last);
     for (var i = 0; i < 12; i++) {
       await tester.pump(const Duration(milliseconds: 100));
     }

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -7,6 +8,95 @@ import '../motion/motion.dart';
 import '../theme/design_tokens.dart';
 import '../theme/theme_settings.dart';
 import '../ui/global_glass.dart';
+
+/// iOS system blue, used explicitly for primary actions and progress
+/// so they stay vivid regardless of the (muted) theme seed primary.
+const Color kSystemBlue = Color(0xFF007AFF);
+
+/// Shared form limits: titles stay scannable, notes stay bounded.
+const int kTitleMaxLength = 60;
+const int kNoteMaxLength = 200;
+
+/// Validates a required title: empty (after trim) or over [maxLength].
+/// Returns the error message to show, or null when valid.
+String? validateTitle(
+  String raw, {
+  required String emptyMessage,
+  required String tooLongMessage,
+  int maxLength = kTitleMaxLength,
+}) {
+  final title = raw.trim();
+  if (title.isEmpty) return emptyMessage;
+  if (title.length > maxLength) return tooLongMessage;
+  return null;
+}
+
+/// Counter that only appears near the limit, so forms stay quiet
+/// until the cap actually matters.
+Widget? lengthCounter(
+  BuildContext context, {
+  required int currentLength,
+  required int? maxLength,
+  required bool isFocused,
+}) {
+  if (maxLength == null || currentLength <= maxLength - 10) return null;
+  return Text(
+    '$currentLength/$maxLength',
+    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+      color: currentLength > maxLength
+          ? Theme.of(context).colorScheme.error
+          : Theme.of(context).colorScheme.onSurfaceVariant,
+    ),
+  );
+}
+
+/// Unified delete feedback: the item is already removed; offer a
+/// 5-second undo above the Dock instead of a blocking confirm.
+/// Capture [messenger] before the async delete, since the row that
+/// owned the context leaves the tree once the item is gone.
+void showDeleteUndoSnackBar(
+  ScaffoldMessengerState messenger, {
+  required String label,
+  required Future<void> Function() onUndo,
+}) {
+  messenger.removeCurrentSnackBar();
+  messenger.showSnackBar(
+    SnackBar(
+      content: Text(
+        '已删除「$label」',
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+      ),
+      duration: const Duration(seconds: 5),
+      // Action SnackBars persist by default; the undo window must
+      // actually close after 5 seconds.
+      persist: false,
+      behavior: SnackBarBehavior.floating,
+      // Float clear of the bottom Dock so the undo action stays tappable.
+      margin: const EdgeInsets.fromLTRB(16, 0, 16, 104),
+      action: SnackBarAction(
+        label: '撤销',
+        textColor: const Color(0xFF7FB8FF),
+        onPressed: () {
+          unawaited(() async {
+            try {
+              await onUndo();
+            } catch (_) {
+              messenger.removeCurrentSnackBar();
+              messenger.showSnackBar(
+                const SnackBar(
+                  content: Text('撤销失败，请重试。'),
+                  behavior: SnackBarBehavior.floating,
+                  margin: EdgeInsets.fromLTRB(16, 0, 16, 104),
+                ),
+              );
+            }
+          }());
+        },
+      ),
+    ),
+  );
+}
 
 /// One scrolling surface for each module. Content slides under the
 /// floating Dock; this widget reserves the Dock clearance at the end of
@@ -33,7 +123,12 @@ class ModulePage extends StatelessWidget {
           inset,
           LayoutTokens.pageTopInset,
           inset,
-          LayoutTokens.pageBottomInset + LayoutTokens.floatingDockClearance,
+          // Extra section gap on top of the Dock clearance: the last
+          // item (e.g. focus settings) must scroll fully clear of the
+          // floating Dock, not just touch its top edge.
+          LayoutTokens.pageBottomInset +
+              LayoutTokens.floatingDockClearance +
+              LayoutTokens.sectionGap,
         ),
         children: [
           for (var i = 0; i < children.length; i++)
@@ -382,9 +477,7 @@ class EmptyState extends StatelessWidget {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     return Padding(
-      padding: const EdgeInsets.symmetric(
-        vertical: LayoutTokens.emptyStateVerticalInset,
-      ),
+      padding: const EdgeInsets.symmetric(vertical: 20),
       child: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(
@@ -393,17 +486,13 @@ class EmptyState extends StatelessWidget {
           child: Column(
             children: [
               Container(
-                width: 72,
-                height: 72,
+                width: 56,
+                height: 56,
                 decoration: BoxDecoration(
                   color: scheme.surfaceContainerHigh,
                   shape: BoxShape.circle,
                 ),
-                child: Icon(
-                  icon,
-                  size: LayoutTokens.emptyStateIconSize,
-                  color: scheme.onSurfaceVariant,
-                ),
+                child: Icon(icon, size: 26, color: scheme.onSurfaceVariant),
               ),
               const SizedBox(height: LayoutTokens.relatedGap),
               Text(
@@ -419,7 +508,7 @@ class EmptyState extends StatelessWidget {
                   color: scheme.onSurfaceVariant,
                 ),
               ),
-              const SizedBox(height: LayoutTokens.actionGap),
+              const SizedBox(height: LayoutTokens.relatedGap),
               LiquidGlassButton(
                 tinted: true,
                 onPressed: onAction,

@@ -66,7 +66,22 @@ class DaysPage extends StatelessWidget {
                       repo.items.where((item) => item.id == day.id).firstOrNull,
                   onTap: () => _edit(context, repo, day),
                   onDetails: () => _showDetails(context, repo, day.id),
-                  onDelete: () => repo.remove(day.id),
+                  onDelete: () async {
+                    // Capture before removal: the row leaves the tree
+                    // once the item is gone, but undo needs the
+                    // messenger, snapshot and original position.
+                    final messenger = ScaffoldMessenger.maybeOf(context);
+                    final index = repo.items.indexWhere((e) => e.id == day.id);
+                    final snapshot = ImportantDay.fromJson(day.toJson());
+                    await repo.remove(day.id);
+                    if (messenger != null) {
+                      showDeleteUndoSnackBar(
+                        messenger,
+                        label: snapshot.title,
+                        onUndo: () => repo.restore(snapshot, index),
+                      );
+                    }
+                  },
                 ),
             ],
             const SizedBox(height: 8),
@@ -663,7 +678,7 @@ class _DayEditorState extends State<_DayEditor> {
   final _titleFocus = FocusNode();
   final _titleKey = GlobalKey();
   final _errorKey = GlobalKey();
-  bool _nameMissing = false;
+  String? _titleError;
   bool _saving = false;
   bool _saveFailed = false;
   bool _missing = false;
@@ -693,8 +708,13 @@ class _DayEditorState extends State<_DayEditor> {
   Future<void> _save() async {
     if (_saving || _missing) return;
     final title = _title.text.trim();
-    if (title.isEmpty) {
-      setState(() => _nameMissing = true);
+    final error = validateTitle(
+      _title.text,
+      emptyMessage: '请输入名称',
+      tooLongMessage: '名称最多 $kTitleMaxLength 个字',
+    );
+    if (error != null) {
+      setState(() => _titleError = error);
       _titleFocus.requestFocus();
       _reveal(_titleKey);
       return;
@@ -799,15 +819,23 @@ class _DayEditorState extends State<_DayEditor> {
               focusNode: _titleFocus,
               autofocus: true,
               readOnly: _saving,
+              maxLength: kTitleMaxLength,
+              buildCounter: lengthCounter,
               onChanged: (value) {
-                if (_nameMissing && value.trim().isNotEmpty) {
-                  setState(() => _nameMissing = false);
+                if (_titleError != null &&
+                    validateTitle(
+                          value,
+                          emptyMessage: '请输入名称',
+                          tooLongMessage: '名称最多 $kTitleMaxLength 个字',
+                        ) ==
+                        null) {
+                  setState(() => _titleError = null);
                 }
               },
               decoration: InputDecoration(
                 labelText: '名称',
                 hintText: '例如：妈妈生日',
-                errorText: _nameMissing ? '请输入名称' : null,
+                errorText: _titleError,
                 border: const OutlineInputBorder(),
               ),
             ),

@@ -5,26 +5,18 @@ import 'package:xushi/main.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  testWidgets('corrupt days data offers reset and returns to the shell',
+  testWidgets('corrupt days data is quarantined and shell still starts',
       (tester) async {
     SharedPreferences.setMockInitialValues({
       'seq.days.v1': 'not-json{{{',
     });
     await tester.pumpWidget(const XushiLabApp());
-    await tester.pumpAndSettle();
-    expect(find.text('启动时遇到问题'), findsOneWidget);
-    expect(find.text('清除数据并重新开始'), findsOneWidget);
-    await tester.tap(find.text('清除数据并重新开始'));
-    await tester.pumpAndSettle();
-    expect(find.text('清除全部本地数据？'), findsOneWidget);
-    await tester.tap(find.text('清除并重新开始'));
-    // The shell's ambient liquid background drifts continuously, so
-    // pumpAndSettle would never settle; pump fixed frames instead.
-    await tester.pump();
     await tester.pump(const Duration(milliseconds: 600));
+    // Degraded, not bricked: shell is up, no startup-error page.
     expect(find.text('启动时遇到问题'), findsNothing);
-    // Back on the shell: the brand bar is visible again.
     expect(find.text('序时'), findsOneWidget);
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getString('seq.quarantine.v1.seq.days.v1'), contains('not-json{{{'));
     expect(tester.takeException(), isNull);
   });
 }

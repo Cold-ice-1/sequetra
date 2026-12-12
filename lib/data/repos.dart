@@ -14,7 +14,7 @@ final _focusSettlementContextKey = Object();
 /// session. Preserve the journal and session until the ambiguity is resolved.
 class FocusSettlementRecoveryAmbiguous extends StateError {
   FocusSettlementRecoveryAmbiguous()
-      : super('Focus settlement ownership is ambiguous; data retained');
+    : super('Focus settlement ownership is ambiguous; data retained');
 }
 
 // SharedPreferences updates its cache before a platform write completes. Keep
@@ -74,7 +74,8 @@ abstract class JsonRepo<T> extends ChangeNotifier {
       _loadFailed = true;
       // Do not include the JSON payload in diagnostics.
       throw StateError(
-          'Cannot decode $key (${error.runtimeType}); data retained');
+        'Cannot decode $key (${error.runtimeType}); data retained',
+      );
     }
   }
 
@@ -85,7 +86,9 @@ abstract class JsonRepo<T> extends ChangeNotifier {
   }
 
   Future<void> _writeItems(List<T> next) => _checkWrite(
-      key, prefs.setString(key, jsonEncode(next.map(encode).toList())));
+    key,
+    prefs.setString(key, jsonEncode(next.map(encode).toList())),
+  );
 
   Future<void> save() async {
     await _queueFor(prefs).run(() async {
@@ -107,6 +110,15 @@ abstract class JsonRepo<T> extends ChangeNotifier {
           ..clear()
           ..addAll(next);
         notifyListeners();
+      });
+
+  /// Re-inserts a deleted item at its original position (delete undo).
+  /// No-op when an item with the same id is already present, so a
+  /// double undo or a re-added record can never duplicate it.
+  Future<void> _restoreAt(T item, int index, String Function(T) idOf) =>
+      _changeItems((next) {
+        if (next.any((e) => idOf(e) == idOf(item))) return;
+        next.insert(index.clamp(0, next.length), item);
       });
 
   Future<void> _seedIfFirstRun(String marker, T Function() sample) =>
@@ -164,13 +176,18 @@ class DaysRepo extends JsonRepo<ImportantDay> {
   Future<void> remove(String id) =>
       _changeItems((next) => next.removeWhere((e) => e.id == id));
 
+  /// Undo for [remove]: restores a snapshot at its original index.
+  Future<void> restore(ImportantDay day, int index) =>
+      _restoreAt(ImportantDay.fromJson(day.toJson()), index, (e) => e.id);
+
   Future<void> seedIfFirstRun() => _seedIfFirstRun(
-      'seq.days.seeded',
-      () => ImportantDay(
-            title: '新年',
-            date: DateTime(DateTime.now().year + 1, 1, 1),
-            yearlyRepeat: true,
-          ));
+    'seq.days.seeded',
+    () => ImportantDay(
+      title: '新年',
+      date: DateTime(DateTime.now().year + 1, 1, 1),
+      yearlyRepeat: true,
+    ),
+  );
 }
 
 class StudyRepo extends JsonRepo<StudyTask> {
@@ -201,12 +218,14 @@ class StudyRepo extends JsonRepo<StudyTask> {
   }
 
   Future<void> setGoal(String title) => _queueFor(prefs).run(() async {
-        _ensureLoaded();
-        await _checkWrite(
-            'seq.study.goal', prefs.setString('seq.study.goal', title));
-        goalTitle = title;
-        notifyListeners();
-      });
+    _ensureLoaded();
+    await _checkWrite(
+      'seq.study.goal',
+      prefs.setString('seq.study.goal', title),
+    );
+    goalTitle = title;
+    notifyListeners();
+  });
 
   int get doneCount => items.where((e) => e.done).length;
 
@@ -236,8 +255,14 @@ class StudyRepo extends JsonRepo<StudyTask> {
   Future<void> remove(String id) =>
       _changeItems((next) => next.removeWhere((e) => e.id == id));
 
+  /// Undo for [remove]: restores a snapshot at its original index.
+  Future<void> restore(StudyTask task, int index) =>
+      _restoreAt(StudyTask.fromJson(task.toJson()), index, (e) => e.id);
+
   Future<void> seedIfFirstRun() => _seedIfFirstRun(
-      'seq.study.seeded', () => StudyTask(title: '示例任务：点右上角完成它，再长按删除'));
+    'seq.study.seeded',
+    () => StudyTask(title: '示例任务：点圆圈完成它'),
+  );
 }
 
 class ScheduleRepo extends JsonRepo<ScheduleEvent> {
@@ -249,10 +274,12 @@ class ScheduleRepo extends JsonRepo<ScheduleEvent> {
 
   List<ScheduleEvent> forDay(DateTime day) {
     final list = items
-        .where((e) =>
-            e.date.year == day.year &&
-            e.date.month == day.month &&
-            e.date.day == day.day)
+        .where(
+          (e) =>
+              e.date.year == day.year &&
+              e.date.month == day.month &&
+              e.date.day == day.day,
+        )
         .toList();
     list.sort((a, b) => a.startMinutes.compareTo(b.startMinutes));
     return list;
@@ -272,6 +299,10 @@ class ScheduleRepo extends JsonRepo<ScheduleEvent> {
 
   Future<void> remove(String id) =>
       _changeItems((next) => next.removeWhere((e) => e.id == id));
+
+  /// Undo for [remove]: restores a snapshot at its original index.
+  Future<void> restore(ScheduleEvent event, int index) =>
+      _restoreAt(ScheduleEvent.fromJson(event.toJson()), index, (e) => e.id);
 }
 
 /// Focus history + settings, keyed by day.
@@ -289,8 +320,12 @@ class FocusRepo extends ChangeNotifier {
       _historyStates[prefs] ??= _FocusHistoryState();
 
   static Map<String, FocusDay> _copyHistory(Map<String, FocusDay> source) =>
-      source.map((key, day) => MapEntry(
-          key, FocusDay(sessions: day.sessions, minutes: day.minutes)));
+      source.map(
+        (key, day) => MapEntry(
+          key,
+          FocusDay(sessions: day.sessions, minutes: day.minutes),
+        ),
+      );
 
   Map<String, FocusDay> get days => _historyState.visible;
 
@@ -349,7 +384,8 @@ class FocusRepo extends ChangeNotifier {
       return prefs.getString(_focusJournalKey);
     } catch (error) {
       throw StateError(
-          'Cannot read focus settlement checkpoint (${error.runtimeType})');
+        'Cannot read focus settlement checkpoint (${error.runtimeType})',
+      );
     }
   }
 
@@ -357,26 +393,32 @@ class FocusRepo extends ChangeNotifier {
     final state = _sessionState;
     state.writesPending++;
     final operation = state.tail.then<T>((_) => action());
-    state.tail =
-        operation.then<void>((_) {}, onError: (Object _, StackTrace __) {});
+    state.tail = operation.then<void>(
+      (_) {},
+      onError: (Object _, StackTrace __) {},
+    );
     try {
       return await operation;
     } catch (error) {
       if (error is FocusSettlementRecoveryAmbiguous) rethrow;
       throw StateError(
-          'Cannot process focus settlement checkpoint (${error.runtimeType})');
+        'Cannot process focus settlement checkpoint (${error.runtimeType})',
+      );
     } finally {
       state.writesPending--;
     }
   }
 
-  Future<void> _writeFocusJournal(String? raw,
-      {String? requiredHistory}) async {
+  Future<void> _writeFocusJournal(
+    String? raw, {
+    String? requiredHistory,
+  }) async {
     final state = _sessionState;
     if (raw == null) {
       if (requiredHistory == null) {
         throw StateError(
-            'Cannot remove a focus checkpoint without its history');
+          'Cannot remove a focus checkpoint without its history',
+        );
       }
       _verifyCheckpointHistory(requiredHistory);
     }
@@ -395,8 +437,10 @@ class FocusRepo extends ChangeNotifier {
   Future<void> _ensureFocusJournalConfirmed() async {
     final state = _sessionState;
     if (state.journalUncertain) {
-      await _writeFocusJournal(state.attemptedJournalRaw,
-          requiredHistory: state.attemptedJournalHistory);
+      await _writeFocusJournal(
+        state.attemptedJournalRaw,
+        requiredHistory: state.attemptedJournalHistory,
+      );
     }
   }
 
@@ -405,7 +449,8 @@ class FocusRepo extends ChangeNotifier {
     try {
       if (!state.cacheUncertain &&
           state.committedRaw == expected &&
-          prefs.getString('seq.focus.days') == expected) return;
+          prefs.getString('seq.focus.days') == expected)
+        return;
     } catch (_) {
       // A failed read is treated as a conflict, without exposing its payload.
     }
@@ -430,33 +475,34 @@ class FocusRepo extends ChangeNotifier {
       });
 
   Future<FocusSettlementJournal> _prepareFocusJournal(
-          _FocusSettlementContext context,
-          String? before,
-          String day,
-          int minutes) =>
-      _sessionOperation(() async {
-        await _ensureFocusJournalConfirmed();
-        final existing = _readFocusJournal();
-        if (existing != null) return FocusSettlementJournal.decode(existing);
-        final state = _sessionState;
-        final current = prefs.getString('seq.focus.session');
-        final replaced = current != context.sessionRaw ||
-            state.changeRevision != context.changeRevision;
-        var journal = FocusSettlementJournal.prepare(
-          session: context.sessionRaw,
-          before: before,
-          day: day,
-          minutes: minutes,
-          superseded: replaced,
-        );
-        if (replaced &&
-            state.confirmedChangeRevision == state.changeRevision &&
-            current == state.observedRaw) {
-          journal = journal.confirmReplacement(current);
-        }
-        await _writeFocusJournal(journal.encode());
-        return journal;
-      });
+    _FocusSettlementContext context,
+    String? before,
+    String day,
+    int minutes,
+  ) => _sessionOperation(() async {
+    await _ensureFocusJournalConfirmed();
+    final existing = _readFocusJournal();
+    if (existing != null) return FocusSettlementJournal.decode(existing);
+    final state = _sessionState;
+    final current = prefs.getString('seq.focus.session');
+    final replaced =
+        current != context.sessionRaw ||
+        state.changeRevision != context.changeRevision;
+    var journal = FocusSettlementJournal.prepare(
+      session: context.sessionRaw,
+      before: before,
+      day: day,
+      minutes: minutes,
+      superseded: replaced,
+    );
+    if (replaced &&
+        state.confirmedChangeRevision == state.changeRevision &&
+        current == state.observedRaw) {
+      journal = journal.confirmReplacement(current);
+    }
+    await _writeFocusJournal(journal.encode());
+    return journal;
+  });
 
   void load() => _load(reloadSession: true);
 
@@ -493,7 +539,8 @@ class FocusRepo extends ChangeNotifier {
           ? <String, dynamic>{}
           : jsonDecode(confirmedRaw) as Map<String, dynamic>;
       final decoded = map.map(
-          (k, v) => MapEntry(k, FocusDay.fromJson(v as Map<String, dynamic>)));
+        (k, v) => MapEntry(k, FocusDay.fromJson(v as Map<String, dynamic>)),
+      );
       if (reloadSession) loadSession();
       // Commit memory only after every field and record has decoded successfully.
       days
@@ -519,7 +566,8 @@ class FocusRepo extends ChangeNotifier {
         _historyState.failureRevision++;
       }
       throw StateError(
-          'Cannot decode focus preferences (${error.runtimeType}); data retained');
+        'Cannot decode focus preferences (${error.runtimeType}); data retained',
+      );
     }
   }
 
@@ -595,10 +643,17 @@ class FocusRepo extends ChangeNotifier {
       day.sessions++;
       day.minutes += minutes;
       final encoded = FocusSettlementJournal.incrementHistory(
-          historyState.committedRaw, key, minutes);
+        historyState.committedRaw,
+        key,
+        minutes,
+      );
       if (context != null) {
         final journal = await _prepareFocusJournal(
-            context, historyState.committedRaw, key, minutes);
+          context,
+          historyState.committedRaw,
+          key,
+          minutes,
+        );
         if (journal.session != context.sessionRaw || journal.after != encoded) {
           throw StateError('Focus settlement journal changed; data retained');
         }
@@ -609,12 +664,16 @@ class FocusRepo extends ChangeNotifier {
   }
 
   Future<void> _commitFocusHistory(
-      Map<String, FocusDay> next, String encoded) async {
+    Map<String, FocusDay> next,
+    String encoded,
+  ) async {
     final historyState = _historyState;
     historyState.writePending = true;
     try {
       await _checkWrite(
-          'seq.focus.days', prefs.setString('seq.focus.days', encoded));
+        'seq.focus.days',
+        prefs.setString('seq.focus.days', encoded),
+      );
     } catch (error) {
       historyState.cacheUncertain = true;
       historyState.failedRaw = encoded;
@@ -638,29 +697,33 @@ class FocusRepo extends ChangeNotifier {
     if (state.committedRaw != journal.before ||
         (state.cacheUncertain && state.failedRaw != journal.after)) {
       throw StateError(
-          'Focus history conflicts with settlement journal; data retained');
+        'Focus history conflicts with settlement journal; data retained',
+      );
     }
     final decoded = jsonDecode(journal.after) as Map<String, dynamic>;
-    final next = decoded.map((key, value) =>
-        MapEntry(key, FocusDay.fromJson(value as Map<String, dynamic>)));
+    final next = decoded.map(
+      (key, value) =>
+          MapEntry(key, FocusDay.fromJson(value as Map<String, dynamic>)),
+    );
     await _commitFocusHistory(next, journal.after);
   }
 
   Future<void> _discardReplacedJournal(
-          FocusSettlementJournal expected, _FocusSettlementContext context) =>
-      _sessionOperation(() async {
-        await _ensureFocusJournalConfirmed();
-        if (!context.repo.canRetrySettlement(context.session) ||
-            prefs.getString('seq.focus.session') != context.sessionRaw) {
-          throw StateError('Focus session changed during journal recovery');
-        }
-        final current = _readFocusJournal();
-        if (current != expected.encode()) {
-          throw StateError('Focus settlement journal changed during recovery');
-        }
-        _verifyCheckpointHistory(expected.after);
-        await _writeFocusJournal(null, requiredHistory: expected.after);
-      });
+    FocusSettlementJournal expected,
+    _FocusSettlementContext context,
+  ) => _sessionOperation(() async {
+    await _ensureFocusJournalConfirmed();
+    if (!context.repo.canRetrySettlement(context.session) ||
+        prefs.getString('seq.focus.session') != context.sessionRaw) {
+      throw StateError('Focus session changed during journal recovery');
+    }
+    final current = _readFocusJournal();
+    if (current != expected.encode()) {
+      throw StateError('Focus settlement journal changed during recovery');
+    }
+    _verifyCheckpointHistory(expected.after);
+    await _writeFocusJournal(null, requiredHistory: expected.after);
+  });
 
   /// Completes a durable history increment after an interrupted settlement.
   /// An active original session is left for the page to settle and advance.
@@ -684,7 +747,8 @@ class FocusRepo extends ChangeNotifier {
           await _ensureFocusJournalConfirmed();
           if (_readFocusJournal() != raw) {
             throw StateError(
-                'Focus settlement journal changed during recovery');
+              'Focus settlement journal changed during recovery',
+            );
           }
           await _writeFocusJournal(raw);
           final revision = _sessionState.intentRevision;
@@ -711,7 +775,8 @@ class FocusRepo extends ChangeNotifier {
     } catch (error) {
       if (error is FocusSettlementRecoveryAmbiguous) rethrow;
       throw StateError(
-          'Cannot recover focus settlement (${error.runtimeType}); data retained');
+        'Cannot recover focus settlement (${error.runtimeType}); data retained',
+      );
     }
   }
 
@@ -781,22 +846,27 @@ class FocusRepo extends ChangeNotifier {
   /// False means the session was superseded; errors propagate to every waiter.
   /// Checkpoint recovery protects interrupted writes on a single active writer;
   /// it does not provide simultaneous multi-process locking.
-  Future<bool> settleSession(Map<String, dynamic>? completedSession,
-      {int? minutes}) {
+  Future<bool> settleSession(
+    Map<String, dynamic>? completedSession, {
+    int? minutes,
+  }) {
     if (completedSession == null) return Future<bool>.value(false);
     final settlement = _settlements[completedSession] ??= _FocusSettlement();
     final pending = settlement.pending;
     if (pending != null) return pending;
-    final attempt =
-        _settleSession(completedSession, minutes, settlement).whenComplete(() {
-      settlement.pending = null;
-    });
+    final attempt = _settleSession(completedSession, minutes, settlement)
+        .whenComplete(() {
+          settlement.pending = null;
+        });
     settlement.pending = attempt;
     return attempt;
   }
 
-  Future<bool> _settleSession(Map<String, dynamic> completedSession,
-      int? minutes, _FocusSettlement settlement) async {
+  Future<bool> _settleSession(
+    Map<String, dynamic> completedSession,
+    int? minutes,
+    _FocusSettlement settlement,
+  ) async {
     _ensureSessionLoaded();
     // The preferences cache is updated by writers outside this repository too.
     // First let our own queued session writes finish so their cache reflects
@@ -825,10 +895,16 @@ class FocusRepo extends ChangeNotifier {
         if (raw == null) {
           throw StateError('Cannot checkpoint an absent focus session');
         }
-        final context =
-            _FocusSettlementContext(this, completedSession, raw, settlement);
-        await runZoned(() => recordSession(minutes),
-            zoneValues: {_focusSettlementContextKey: context});
+        final context = _FocusSettlementContext(
+          this,
+          completedSession,
+          raw,
+          settlement,
+        );
+        await runZoned(
+          () => recordSession(minutes),
+          zoneValues: {_focusSettlementContextKey: context},
+        );
         if (settlement.journalHistory == null) {
           throw StateError('Focus settlement history was not checkpointed');
         }
@@ -848,7 +924,9 @@ class FocusRepo extends ChangeNotifier {
     final stillOwned = _ownsPendingClear(settlement);
     if (stillOwned && settlement.journalSession != null) {
       await _removeFocusJournal(
-          settlement.journalSession!, settlement.journalHistory!);
+        settlement.journalSession!,
+        settlement.journalHistory!,
+      );
     }
     settlement.clearRevision = null;
     if (identical(_pendingClearSession, completedSession)) {
@@ -895,13 +973,16 @@ class FocusRepo extends ChangeNotifier {
         state.confirmedChangeRevision = change;
       return canRetrySettlement(snapshot);
     });
-    state.tail =
-        write.then<void>((_) {}, onError: (Object _, StackTrace __) {});
+    state.tail = write.then<void>(
+      (_) {},
+      onError: (Object _, StackTrace __) {},
+    );
     try {
       return await write;
     } catch (error) {
       throw StateError(
-          'Cannot confirm seq.focus.session (${error.runtimeType})');
+        'Cannot confirm seq.focus.session (${error.runtimeType})',
+      );
     } finally {
       state.writesPending--;
     }
@@ -919,15 +1000,17 @@ class FocusRepo extends ChangeNotifier {
     state.intentRevision++;
     state.changeRevision++;
     throw StateError(
-        'Focus session changed outside the repository; data retained');
+      'Focus session changed outside the repository; data retained',
+    );
   }
 
   void loadSession() {
     final state = _sessionState;
     try {
       final raw = prefs.getString('seq.focus.session');
-      final decoded =
-          raw == null ? null : jsonDecode(raw) as Map<String, dynamic>;
+      final decoded = raw == null
+          ? null
+          : jsonDecode(raw) as Map<String, dynamic>;
       if (decoded != null) {
         // Preserve the page's legacy defaults, nullable fields and phase clamp.
         for (final key in ['phase', 'cycle', 'remainingMs', 'endAtMs']) {
@@ -961,7 +1044,8 @@ class FocusRepo extends ChangeNotifier {
       state.loadFailed = true;
       state.failureRevision++;
       throw StateError(
-          'Cannot decode seq.focus.session (${error.runtimeType}); data retained');
+        'Cannot decode seq.focus.session (${error.runtimeType}); data retained',
+      );
     }
   }
 
@@ -979,7 +1063,8 @@ class FocusRepo extends ChangeNotifier {
       final revision = state.failureRevision;
       final encoded = next == null ? null : jsonEncode(next);
       final pending = _pendingClearSession;
-      final guardedClear = encoded == null &&
+      final guardedClear =
+          encoded == null &&
           pending != null &&
           _settlements[pending]?.clearRevision == state.intentRevision + 1;
       final expectedBeforeClear = state.observedRaw;
@@ -1013,8 +1098,8 @@ class FocusRepo extends ChangeNotifier {
         if (!guardedClear) {
           final rawJournal = _readFocusJournal();
           if (rawJournal != null) {
-            supersededJournal =
-                FocusSettlementJournal.decode(rawJournal).markSuperseded();
+            supersededJournal = FocusSettlementJournal.decode(rawJournal)
+                .markSuperseded();
             await _writeFocusJournal(supersededJournal.encode());
           }
         }
@@ -1034,8 +1119,10 @@ class FocusRepo extends ChangeNotifier {
         }
       });
       // Recover only the queue; the original failure still belongs to its caller.
-      state.tail =
-          write.then<void>((_) {}, onError: (Object _, StackTrace __) {});
+      state.tail = write.then<void>(
+        (_) {},
+        onError: (Object _, StackTrace __) {},
+      );
       try {
         await write;
       } finally {
@@ -1092,7 +1179,7 @@ class _FocusSettlement {
 
 class _FocusSettlementContext {
   _FocusSettlementContext(this.repo, this.session, this.sessionRaw, this.state)
-      : changeRevision = repo._sessionState.changeRevision;
+    : changeRevision = repo._sessionState.changeRevision;
   final FocusRepo repo;
   final Map<String, dynamic> session;
   final String sessionRaw;

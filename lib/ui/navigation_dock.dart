@@ -5,6 +5,7 @@ import 'package:fluid_glass/fluid_glass.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/physics.dart';
+import 'package:flutter/scheduler.dart' show Ticker;
 import 'package:flutter/services.dart';
 
 import '../motion/motion.dart';
@@ -344,14 +345,18 @@ class DockLiquidStyle {
       containerColor: containerBase.withValues(alpha: alpha),
       // Accent-tinted translucent pill surface: visible as glass at
       // rest, never the flat grey of Kyant's black-alpha surface.
+      // Clearer surface: the resident lens must be seen bending the
+      // backdrop, not hidden under an opaque tint. Same lens caps
+      // (10/14) and dispersion as before — only the paint values
+      // change, so the strong-optics budget is untouched.
       pillSurfaceColor: Color.lerp(
         scheme.primaryContainer,
         scheme.primary,
         dark ? 0.30 : 0.10,
-      )!.withValues(alpha: ultra ? 0.74 : 0.82),
+      )!.withValues(alpha: ultra ? 0.62 : 0.72),
       // Resident rest lens: the pill refracts before any press, then
-      // grows to full strength while pressed.
-      pillRestLensFactor: ultra ? 0.55 : 0.35,
+      // grows to full strength while pressed/travelling.
+      pillRestLensFactor: ultra ? 0.72 : 0.50,
       accentColor: vividAccent(scheme),
       glowPeak: ultra
           ? GlassTokens.dockGlowPeakUltra
@@ -481,7 +486,7 @@ class DockLiquidLens extends StatelessWidget {
   /// Tint alpha factor for a clarity in 0..1 (pure, for tests):
   /// full accent tint at rest, clearing as the lens travels.
   static double tintAlphaFactor(double clarity) =>
-      1 - 0.72 * clarity.clamp(0.0, 1.0);
+      1 - 0.85 * clarity.clamp(0.0, 1.0);
 
   /// Travel clarity for a fractional pill position (pure): 0 on a
   /// cell, 1 midway between cells, so the travelling lens reads as
@@ -530,9 +535,12 @@ class DockLiquidLens extends StatelessWidget {
         ),
       );
     }
+    // Travelling reaches full lens strength (with dispersion at
+    // ultra), not 90% of it: the moving pill is where the liquid
+    // read matters most.
     final progress = math.max(
       elevation.clamp(0.0, 1.0),
-      clarity.clamp(0.0, 1.0) * 0.9,
+      clarity.clamp(0.0, 1.0),
     );
     final lensFactor =
         style.pillRestLensFactor + (1 - style.pillRestLensFactor) * progress;
@@ -550,13 +558,15 @@ class DockLiquidLens extends StatelessWidget {
           scope.padding = style.panelBlur;
         }
       },
+      // Standing highlight rim: visible at rest, full while pressed
+      // or travelling. Paint values only — no extra backdrop sample.
       highlight: () =>
-          Highlight.standard.copyWith(alpha: 0.60 + 0.40 * progress),
+          Highlight.standard.copyWith(alpha: 0.85 + 0.15 * progress),
       shadow: () =>
-          GlassShadow.standard.copyWith(alpha: 0.40 + 0.60 * progress),
+          GlassShadow.standard.copyWith(alpha: 0.50 + 0.50 * progress),
       innerShadow: () => GlassInnerShadow(
-        radius: 4 + 4 * progress,
-        alpha: 0.45 + 0.55 * progress,
+        radius: 5 + 3 * progress,
+        alpha: 0.60 + 0.40 * progress,
       ),
       quality: GlassQuality.liquid,
       receivesLight: false,
@@ -577,8 +587,23 @@ class DockLiquidLens extends StatelessWidget {
           rect,
           Paint()
             ..color = style.accentColor.withValues(
-              alpha: 0.06 + 0.04 * progress,
+              alpha: 0.05 - 0.03 * progress,
             ),
+        );
+        // Painted rim light inside the capsule edge, so the lens
+        // contour reads even over a plain backdrop where refraction
+        // alone has nothing to bend.
+        final rimRect = rect.deflate(0.75);
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(rimRect, Radius.circular(rimRect.height / 2)),
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1.5
+            ..color = Color.lerp(
+              Colors.white,
+              style.accentColor,
+              0.30,
+            )!.withValues(alpha: 0.38 + 0.42 * progress),
         );
       },
       isolateSurface: false,
@@ -794,10 +819,71 @@ class _LiquidDockBarState extends State<_LiquidDockBar>
     ];
   }
 
+  static bool _weightsEqual(List<double> a, List<double> b) {
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if ((a[i] - b[i]).abs() > 0.0001) return false;
+    }
+    return true;
+  }
+
   void _animateLayoutTo(int selected) {
+    final target = DockGeometry.weightsFor(widget.items.length, selected);
+    // Already heading to (or resting at) this layout: restarting the
+    // controller would stall cell widths for a frame and re-run the
+    // full duration for the remaining delta — the double-tap stall.
+    if (_weightsEqual(_weightsTo, target)) return;
     _weightsFrom = _weights;
-    _weightsTo = DockGeometry.weightsFor(widget.items.length, selected);
-    _layout.forward(from: 0);
+    _weightsTo = target;
+    var delta = 0.0;
+    for (var i = 0; i < target.length; i++) {
+      delta = math.max(delta, (_weightsTo[i] - _weightsFrom[i]).abs());
+    }
+    if (delta < 0.001) {
+      _layout.stop();
+      _weightsFrom = target;
+      _layout.value = 0;
+      return;
+    }
+    // Duration scales with the remaining expansion so a mid-flight
+    // retarget keeps roughly the same layout speed instead of
+    // stretching a small remainder over the full duration.
+    final scale = (delta / (DockTokens.selectedCellWeight - 1)).clamp(
+      0.35,
+      1.0,
+    );
+    _layout.stop();
+    _layout.value = 0;
+    _layout.animateTo(1, duration: DockTokens.layoutDuration * scale);
+  }
+
+  /// Freeze the cell layout under a grabbing finger, but only when it
+  /// is actually moving; touching an idle controller just notifies.
+  void _freezeLayout() {
+    if (!_layout.isAnimating) return;
+    _weightsFrom = _weights;
+    _weightsTo = _weightsFrom;
+    _layout.stop();
+    _layout.value = 0;
+  }
+
+  // Press/elevation direction changes are continuous in value, but
+  // re-forwarding a controller that is already heading that way
+  // restarts its ticker for nothing. Only turn controllers around.
+  static void _forward(AnimationController c) {
+    if (c.status == AnimationStatus.forward ||
+        c.status == AnimationStatus.completed) {
+      return;
+    }
+    c.forward();
+  }
+
+  static void _reverse(AnimationController c) {
+    if (c.status == AnimationStatus.reverse ||
+        c.status == AnimationStatus.dismissed) {
+      return;
+    }
+    c.reverse();
   }
 
   /// Target of the in-flight position settle, so a parent rebuild
@@ -808,6 +894,39 @@ class _LiquidDockBarState extends State<_LiquidDockBar>
   /// Last commit not yet echoed back through [widget.selectedIndex];
   /// a second tap before the parent rebuilds must not re-commit.
   int? _pendingCommit;
+
+  // Position spring, stepped by hand instead of
+  // AnimationController.animateWith: animateWith restarts its ticker
+  // on every redirect, so the first frame after a retarget shows no
+  // movement at all and the spring velocity is whatever the caller
+  // seeds (previously zero on tap release). Stepping the simulation
+  // through a persistent ticker keeps travel continuous and
+  // interruptible: a redirect swaps the simulation, seeded with the
+  // live velocity, and the next frame advances a full step. The
+  // ticker also runs as a pure clock while a finger holds the lens,
+  // so releasing a quick tap retargets without a dead frame; it
+  // stops at rest, so a settled dock schedules no frames.
+  late final Ticker _positionTicker = createTicker(_tickPosition);
+  SpringSimulation? _positionSim;
+  double _positionVelocity = 0;
+  Duration? _tickerElapsed;
+  Duration? _simStartElapsed;
+  Duration? _clockKeeperSince;
+
+  /// Velocity of the travel a grabbing finger interrupted, kept so a
+  /// quick tap on another tab resumes with it instead of from zero.
+  double _grabbedVelocity = 0;
+
+  /// A press on the cell the lens is already committed to, while
+  /// position/layout/press are still animating: absorbed without
+  /// stopping or restarting anything (double-tap). It becomes a real
+  /// grab only if the finger drags past the touch slop.
+  bool _passivePress = false;
+  Duration _downStamp = Duration.zero;
+
+  /// Target of the in-flight jelly spring, so repeated relax/drive
+  /// calls toward the same target do not restart its ticker.
+  double? _jellyTarget;
 
   _DockPhase _phase = _DockPhase.idle;
   int? _activePointer;
@@ -834,13 +953,16 @@ class _LiquidDockBarState extends State<_LiquidDockBar>
 
   void _cancelSelection() {
     if (_activePointer == null || _phase == _DockPhase.cancelled) return;
-    _press.reverse();
-    _elevation.reverse();
+    final seed = _phase == _DockPhase.dragging
+        ? _velocityCells
+        : (_passivePress ? _positionVelocity : _grabbedVelocity);
+    _reverse(_press);
+    _reverse(_elevation);
     _velocityCells = 0;
     _accelerationCells = 0;
     _relaxJelly();
     _glowCenter = null;
-    _settleTo(widget.selectedIndex.toDouble());
+    _settleTo(widget.selectedIndex.toDouble(), velocity: seed);
     // Keep the owner until Up/Cancel; a second finger cannot revive selection.
     _phase = _DockPhase.cancelled;
     setState(() {});
@@ -859,13 +981,10 @@ class _LiquidDockBarState extends State<_LiquidDockBar>
         _settleTarget != widget.selectedIndex.toDouble()) {
       _phase = _DockPhase.settling;
       _settleTarget = widget.selectedIndex.toDouble();
-      _position.animateWith(
-        SpringSimulation(
-          MotionSprings.dockTravel,
-          _position.value,
-          widget.selectedIndex.toDouble(),
-          _position.velocity.clamp(-_maxSpringVelocity, _maxSpringVelocity),
-        ),
+      _startPositionSpring(
+        MotionSprings.dockTravel,
+        widget.selectedIndex.toDouble(),
+        _positionVelocity,
       );
     }
   }
@@ -874,6 +993,7 @@ class _LiquidDockBarState extends State<_LiquidDockBar>
   void dispose() {
     // An in-flight pointer retains its old hit-test path after unmounting.
     _activePointer = null;
+    _positionTicker.dispose();
     _position.dispose();
     _press.dispose();
     _elevation.dispose();
@@ -882,29 +1002,106 @@ class _LiquidDockBarState extends State<_LiquidDockBar>
     super.dispose();
   }
 
-  void _settleTo(double target) {
+  void _startPositionSpring(
+    SpringDescription spring,
+    double target,
+    double velocity,
+  ) {
+    final seed = velocity.clamp(-_maxSpringVelocity, _maxSpringVelocity);
+    _positionSim = SpringSimulation(spring, _position.value, target, seed);
+    _positionVelocity = seed.toDouble();
+    if (_positionTicker.isActive) {
+      // Redirect of a running travel (or release after a held grab):
+      // the simulation clock starts at the last tick, so the next
+      // frame advances a full step with the seeded velocity.
+      _simStartElapsed = _tickerElapsed;
+    } else {
+      _tickerElapsed = null;
+      _simStartElapsed = null;
+      _positionTicker.start();
+    }
+  }
+
+  void _stopPositionTicker() {
+    if (_positionTicker.isActive) _positionTicker.stop();
+    _tickerElapsed = null;
+    _simStartElapsed = null;
+    _clockKeeperSince = null;
+  }
+
+  void _tickPosition(Duration elapsed) {
+    _tickerElapsed = elapsed;
+    final sim = _positionSim;
+    if (sim == null) {
+      // Clock keeper while a finger holds, so a quick release
+      // retargets without a dead frame. Past the hold-decay window
+      // the grabbed velocity is gone anyway; stop scheduling frames
+      // for a deliberate long hold.
+      _clockKeeperSince ??= elapsed;
+      if (elapsed - _clockKeeperSince! > const Duration(milliseconds: 700)) {
+        _stopPositionTicker();
+      }
+      return;
+    }
+    _clockKeeperSince = null;
+    _simStartElapsed ??= elapsed;
+    final t = (elapsed - _simStartElapsed!).inMicroseconds / 1e6;
+    if (sim.isDone(t)) {
+      final target = _settleTarget;
+      _positionSim = null;
+      _positionVelocity = 0;
+      if (target != null && _position.value != target) {
+        _position.value = target;
+      }
+      if (_activePointer == null) {
+        _stopPositionTicker();
+        if (_phase == _DockPhase.settling) {
+          _phase = _DockPhase.idle;
+          _settleTarget = null;
+        }
+      }
+      return;
+    }
+    _positionVelocity = sim.dx(t);
+    _position.value = sim.x(t);
+  }
+
+  void _settleTo(double target, {double? velocity}) {
+    // Already travelling to this target: a second tap on the
+    // committed cell must not restart the spring (double-tap stall).
+    if (_settleTarget == target && _positionSim != null) {
+      if (_activePointer == null) _phase = _DockPhase.settling;
+      return;
+    }
+    final seed = (velocity ?? _velocityCells).clamp(
+      -_maxSpringVelocity,
+      _maxSpringVelocity,
+    );
+    if ((_position.value - target).abs() < 0.001 && seed.abs() < 0.01) {
+      // Already there: starting a spring would only schedule frames
+      // (and backdrop re-samples) to stay in place.
+      _positionSim = null;
+      _positionVelocity = 0;
+      _settleTarget = null;
+      if (_position.value != target) _position.value = target;
+      if (_activePointer == null) {
+        _phase = _DockPhase.idle;
+        _stopPositionTicker();
+      }
+      return;
+    }
     _phase = _DockPhase.settling;
     _settleTarget = target;
-    _position
-        .animateWith(
-          SpringSimulation(
-            MotionSprings.dockSettle,
-            _position.value,
-            target,
-            _velocityCells.clamp(-_maxSpringVelocity, _maxSpringVelocity),
-          ),
-        )
-        .whenCompleteOrCancel(() {
-          // Only the settle that is still current may idle the dock;
-          // an interrupted spring leaves the phase to its successor.
-          if (mounted &&
-              _activePointer == null &&
-              _settleTarget == target &&
-              _phase == _DockPhase.settling) {
-            _phase = _DockPhase.idle;
-            _settleTarget = null;
-          }
-        });
+    _startPositionSpring(MotionSprings.dockSettle, target, seed.toDouble());
+  }
+
+  /// A grabbed travel velocity is only fresh for a quick tap; after a
+  /// deliberate hold the lens must not fling on release.
+  double _holdDecay(Duration upStamp) {
+    final holdMs = (upStamp - _downStamp).inMilliseconds;
+    if (holdMs <= 250) return 1;
+    if (holdMs >= 600) return 0;
+    return 1 - (holdMs - 250) / 350;
   }
 
   /// Jelly deformation must always relax to zero at rest. Previously
@@ -912,10 +1109,14 @@ class _LiquidDockBarState extends State<_LiquidDockBar>
   /// fast drag (or a double tap following one) the lens stayed
   /// stretched/compressed until the next drag.
   void _relaxJelly() {
+    if (_jellyTarget == 0 && _jelly.isAnimating) return;
     if (_jelly.value.abs() < DockJelly.settleTolerance) {
+      _jellyTarget = 0;
+      if (_jelly.isAnimating) _jelly.stop();
       _jelly.value = 0;
       return;
     }
+    _jellyTarget = 0;
     _jelly.animateWith(_DockSpring.jelly.toSimulation(_jelly.value, 0, 0));
   }
 
@@ -925,6 +1126,14 @@ class _LiquidDockBarState extends State<_LiquidDockBar>
       accelerationCellsPerSec2: _accelerationCells,
     );
     if ((target - _jelly.value).abs() < DockJelly.settleTolerance) return;
+    // Move events arrive per sample; restarting the jelly spring for
+    // the same target each time only churns its ticker.
+    if (_jelly.isAnimating &&
+        _jellyTarget != null &&
+        (target - _jellyTarget!).abs() < DockJelly.settleTolerance) {
+      return;
+    }
+    _jellyTarget = target;
     _jelly.animateWith(
       _DockSpring.jelly.toSimulation(
         _jelly.value,
@@ -949,28 +1158,67 @@ class _LiquidDockBarState extends State<_LiquidDockBar>
   void _onDown(PointerDownEvent e) {
     final g = _eventGeometry;
     if (_activePointer != null) return; // one owner pointer only
+    final hit = g.indexForDx(e.localPosition.dx);
+    final committed = _pendingCommit ?? widget.selectedIndex;
+    final busy =
+        _positionSim != null ||
+        _layout.isAnimating ||
+        _press.isAnimating ||
+        _elevation.isAnimating;
+    final layoutHeadingHit =
+        !_layout.isAnimating ||
+        _weightsEqual(
+          _weightsTo,
+          DockGeometry.weightsFor(widget.items.length, hit),
+        );
+    final positionHeadingHit =
+        _settleTarget == null || _settleTarget == hit.toDouble();
+    // Double-tap absorption: pressing the cell the lens is already
+    // committed to, while travel/layout/press are still animating,
+    // must not stop the spring, freeze the layout, or re-forward
+    // press/elevation — that restart stack was the double-tap
+    // stutter. The press is tracked passively and only becomes a
+    // real grab if it drags (see _onMove). At complete rest the same
+    // press is a fresh tap and keeps its press feedback below.
+    _passivePress =
+        hit == committed && busy && layoutHeadingHit && positionHeadingHit;
     _activePointer = e.pointer;
-    _position.stop();
-    // Freeze the cell layout under the finger: if the expansion
-    // animation kept running, cell centres would drift and the lens
-    // would move without the finger moving.
-    _weightsFrom = _weights;
-    _weightsTo = _weightsFrom;
-    _layout.stop();
-    _layout.value = 0;
-    _settleTarget = null;
     _phase = _DockPhase.pressed;
     _downPosition = e.position;
+    _downStamp = e.timeStamp;
     _lastDx = e.localPosition.dx;
     _lastStamp = e.timeStamp;
     _velocityCells = 0;
     _accelerationCells = 0;
     _previousVelocityCells = 0;
-    _hitIndex = g.indexForDx(e.localPosition.dx);
-    _press.forward();
+    _hitIndex = hit;
+    if (_passivePress) {
+      setState(() {});
+      return;
+    }
+    // Real grab: keep the interrupted travel velocity for the
+    // release, freeze the lens and the cell layout under the finger
+    // (expanding cells would drift the lens without finger motion),
+    // and keep the position ticker running as a clock so the release
+    // retarget has no dead first frame.
+    _grabbedVelocity = _positionSim != null
+        ? _positionVelocity
+              .clamp(-_maxSpringVelocity, _maxSpringVelocity)
+              .toDouble()
+        : 0;
+    _positionSim = null;
+    _positionVelocity = 0;
+    _settleTarget = null;
+    if (!_positionTicker.isActive) {
+      _tickerElapsed = null;
+      _simStartElapsed = null;
+      _positionTicker.start();
+    }
+    _freezeLayout();
+    _forward(_press);
     // The lens is already present; pressing only elevates it and
     // ignites the touch glow at the finger.
-    _elevation.forward();
+    _forward(_elevation);
     _glowCenter = e.localPosition;
     setState(() {});
   }
@@ -990,15 +1238,37 @@ class _LiquidDockBarState extends State<_LiquidDockBar>
           _accelerationCells * 0.6 + ((v - _previousVelocityCells) / dt) * 0.4;
       _previousVelocityCells = _velocityCells;
       _velocityCells = _velocityCells * 0.6 + v * 0.4;
-      _driveJelly();
     }
     _lastDx = dx;
     _lastStamp = e.timeStamp;
-    _glowCenter = e.localPosition;
+    if (!_passivePress) _glowCenter = e.localPosition;
     if (_phase == _DockPhase.pressed &&
         (e.position.dx - _downPosition.dx).abs() > kTouchSlop) {
       _phase = _DockPhase.dragging;
+      if (_passivePress) {
+        // The absorbed press turned into a drag: grab now, with the
+        // same freeze/press semantics as a direct grab.
+        _passivePress = false;
+        _grabbedVelocity = _positionSim != null
+            ? _positionVelocity
+                  .clamp(-_maxSpringVelocity, _maxSpringVelocity)
+                  .toDouble()
+            : 0;
+        _positionSim = null;
+        _positionVelocity = 0;
+        _settleTarget = null;
+        if (!_positionTicker.isActive) {
+          _tickerElapsed = null;
+          _simStartElapsed = null;
+          _positionTicker.start();
+        }
+        _freezeLayout();
+        _forward(_press);
+        _forward(_elevation);
+        _glowCenter = e.localPosition;
+      }
     }
+    if (_phase == _DockPhase.dragging && dt > 0) _driveJelly();
     if (_phase == _DockPhase.dragging) {
       // Direct follow: the lens center is the finger. No simulation here.
       // Past the end cells the position rubber-bands instead of clamping
@@ -1034,9 +1304,27 @@ class _LiquidDockBarState extends State<_LiquidDockBar>
       _onCancel(e);
       return;
     }
+    final commit = g.indexForDx(e.localPosition.dx);
+    if (_passivePress &&
+        _phase == _DockPhase.pressed &&
+        (commit == widget.selectedIndex || commit == _pendingCommit)) {
+      // Absorbed double-tap released on the committed cell: travel,
+      // layout and press-reverse simply continue; nothing restarts,
+      // nothing recommits.
+      _activePointer = null;
+      _passivePress = false;
+      _grabbedVelocity = 0;
+      _phase = _positionSim != null ? _DockPhase.settling : _DockPhase.idle;
+      if (_phase == _DockPhase.idle) {
+        _settleTarget = null;
+        _stopPositionTicker();
+      }
+      setState(() {});
+      return;
+    }
     _activePointer = null;
-    _press.reverse();
-    _elevation.reverse();
+    _reverse(_press);
+    _reverse(_elevation);
     _glowCenter = null;
     // Up may have a newer position than the last move; the dock may also
     // have resized. Resolve the final hit and lens using the current geometry.
@@ -1047,12 +1335,23 @@ class _LiquidDockBarState extends State<_LiquidDockBar>
     if (_phase == _DockPhase.dragging) {
       _position.value = g.fractionalForDx(e.localPosition.dx);
     }
-    final commit = g.indexForDx(e.localPosition.dx);
+    // Seed the settle with the velocity the lens actually has: the
+    // fling while dragging, the live travel velocity for a press
+    // that never grabbed, or the interrupted travel velocity for a
+    // quick tap on another tab — never a hard zero restart.
+    final seed = _phase == _DockPhase.dragging
+        ? _velocityCells
+        : (_passivePress
+              ? _positionVelocity
+              : _grabbedVelocity * _holdDecay(e.timeStamp));
+    _passivePress = false;
     _relaxJelly();
     _animateLayoutTo(commit);
-    _settleTo(commit.toDouble());
+    _settleTo(commit.toDouble(), velocity: seed);
     _velocityCells = 0;
     _accelerationCells = 0;
+    _grabbedVelocity = 0;
+    if (commit == widget.selectedIndex) _pendingCommit = null;
     setState(() {});
     if (commit != widget.selectedIndex && commit != _pendingCommit) {
       _pendingCommit = commit;
@@ -1064,19 +1363,32 @@ class _LiquidDockBarState extends State<_LiquidDockBar>
   void _onCancel(PointerEvent e) {
     if (e.pointer != _activePointer) return;
     final alreadyCancelled = _phase == _DockPhase.cancelled;
+    final seed = _phase == _DockPhase.dragging
+        ? _velocityCells
+        : (_passivePress ? _positionVelocity : _grabbedVelocity);
     _activePointer = null;
-    _press.reverse();
-    _elevation.reverse();
+    _passivePress = false;
+    _reverse(_press);
+    _reverse(_elevation);
     _glowCenter = null;
     _velocityCells = 0;
     _accelerationCells = 0;
     _relaxJelly();
     _animateLayoutTo(widget.selectedIndex);
     // _cancelSelection already started this settle; restarting it on
-    // the Up/Cancel that follows was a visible double-settle.
+    // the Up/Cancel that follows was a visible double-settle. The
+    // guards in _settleTo/_animateLayoutTo also absorb a passive
+    // press cancelling onto the target it was already heading to.
     if (!alreadyCancelled) {
-      _settleTo(widget.selectedIndex.toDouble());
+      _settleTo(widget.selectedIndex.toDouble(), velocity: seed);
+    } else if (_positionSim == null) {
+      _phase = _DockPhase.idle;
+      _settleTarget = null;
+      _stopPositionTicker();
+    } else {
+      _phase = _DockPhase.settling;
     }
+    _grabbedVelocity = 0;
     setState(() {});
   }
 
@@ -1154,12 +1466,21 @@ class _LiquidDockBarState extends State<_LiquidDockBar>
                       final elevation = Curves.easeOut.transform(
                         _elevation.value,
                       );
+                      // Live spring velocity; while a grab holds the
+                      // lens, the interrupted velocity stands in so
+                      // stretch/clarity do not snap off at the grab
+                      // and back on at the release.
+                      final effectiveVelocity = _positionSim != null
+                          ? _positionVelocity
+                          : ((_isPressed &&
+                                    !_passivePress &&
+                                    _phase == _DockPhase.pressed)
+                                ? _grabbedVelocity
+                                : 0.0);
                       final velocityStretch = disableAnimations
                           ? 0.0
                           : 0.08 *
-                                DockJelly.saturate(
-                                  _position.velocity.abs() / 4,
-                                );
+                                DockJelly.saturate(effectiveVelocity.abs() / 4);
                       final stretch = disableAnimations
                           ? 0.0
                           : (_jelly.value + velocityStretch).clamp(
@@ -1274,7 +1595,7 @@ class _LiquidDockBarState extends State<_LiquidDockBar>
                                       : math.max(
                                           DockLiquidLens.travelClarity(pos),
                                           DockJelly.saturate(
-                                            _position.velocity.abs() / 3,
+                                            effectiveVelocity.abs() / 3,
                                           ),
                                         ),
                                 ),

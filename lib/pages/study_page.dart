@@ -80,7 +80,7 @@ class StudyPage extends StatelessWidget {
                   LinearProgressIndicator(
                     value: progress,
                     semanticsLabel: '学习总进度',
-                    color: scheme.primary,
+                    color: kSystemBlue,
                     backgroundColor: scheme.surfaceContainerHighest.withValues(
                       alpha: 0.12,
                     ),
@@ -131,7 +131,20 @@ class StudyPage extends StatelessWidget {
                       !repo.isUpdating(task.id) && repo.items.contains(task),
                   onSave: repo.update,
                   onEdit: () => _editTask(context, repo, task),
-                  onDelete: () => repo.remove(task.id),
+                  onDelete: () async {
+                    // Capture before removal for the undo SnackBar.
+                    final messenger = ScaffoldMessenger.maybeOf(context);
+                    final index = repo.items.indexWhere((e) => e.id == task.id);
+                    final snapshot = StudyTask.fromJson(task.toJson());
+                    await repo.remove(task.id);
+                    if (messenger != null) {
+                      showDeleteUndoSnackBar(
+                        messenger,
+                        label: snapshot.title,
+                        onUndo: () => repo.restore(snapshot, index),
+                      );
+                    }
+                  },
                 ),
           ],
         );
@@ -170,7 +183,7 @@ class _GoalEditorDialogState extends State<_GoalEditorDialog> {
   final _focus = FocusNode();
   final _fieldKey = GlobalKey();
   final _errorKey = GlobalKey();
-  bool _nameMissing = false;
+  String? _titleError;
   bool _saving = false;
   bool _saveFailed = false;
 
@@ -196,8 +209,13 @@ class _GoalEditorDialogState extends State<_GoalEditorDialog> {
   Future<void> _save() async {
     if (_saving) return;
     final title = _title.text.trim();
-    if (title.isEmpty) {
-      setState(() => _nameMissing = true);
+    final error = validateTitle(
+      _title.text,
+      emptyMessage: '请输入学习目标',
+      tooLongMessage: '学习目标最多 $kTitleMaxLength 个字',
+    );
+    if (error != null) {
+      setState(() => _titleError = error);
       _focus.requestFocus();
       _reveal(_fieldKey);
       return;
@@ -262,17 +280,25 @@ class _GoalEditorDialogState extends State<_GoalEditorDialog> {
               focusNode: _focus,
               autofocus: true,
               readOnly: _saving,
+              maxLength: kTitleMaxLength,
+              buildCounter: lengthCounter,
               minLines: 2,
               maxLines: 4,
               onChanged: (value) {
-                if (_nameMissing && value.trim().isNotEmpty) {
-                  setState(() => _nameMissing = false);
+                if (_titleError != null &&
+                    validateTitle(
+                          value,
+                          emptyMessage: '请输入学习目标',
+                          tooLongMessage: '学习目标最多 $kTitleMaxLength 个字',
+                        ) ==
+                        null) {
+                  setState(() => _titleError = null);
                 }
               },
               decoration: InputDecoration(
                 labelText: '目标名称',
                 hintText: '例如：本学期通过英语四级',
-                errorText: _nameMissing ? '请输入学习目标' : null,
+                errorText: _titleError,
                 border: const OutlineInputBorder(),
               ),
             ),
@@ -620,7 +646,7 @@ class _TaskEditorState extends State<_TaskEditor> {
   final _titleFocus = FocusNode();
   final _titleKey = GlobalKey();
   final _errorKey = GlobalKey();
-  bool _nameMissing = false;
+  String? _titleError;
   bool _saving = false;
   bool _saveFailed = false;
   bool _missing = false;
@@ -655,8 +681,13 @@ class _TaskEditorState extends State<_TaskEditor> {
   Future<void> _save() async {
     if (_saving || _missing) return;
     final title = _title.text.trim();
-    if (title.isEmpty) {
-      setState(() => _nameMissing = true);
+    final error = validateTitle(
+      _title.text,
+      emptyMessage: '请输入任务名称',
+      tooLongMessage: '任务名称最多 $kTitleMaxLength 个字',
+    );
+    if (error != null) {
+      setState(() => _titleError = error);
       _titleFocus.requestFocus();
       _reveal(_titleKey);
       return;
@@ -742,6 +773,8 @@ class _TaskEditorState extends State<_TaskEditor> {
           child: TextFormField(
             initialValue: sub.title,
             readOnly: _saving,
+            maxLength: kTitleMaxLength,
+            buildCounter: lengthCounter,
             onChanged: (value) => sub.title = value,
             decoration: InputDecoration(
               labelText: '子任务 $number',
@@ -789,14 +822,22 @@ class _TaskEditorState extends State<_TaskEditor> {
               focusNode: _titleFocus,
               autofocus: true,
               readOnly: _saving,
+              maxLength: kTitleMaxLength,
+              buildCounter: lengthCounter,
               onChanged: (value) {
-                if (_nameMissing && value.trim().isNotEmpty) {
-                  setState(() => _nameMissing = false);
+                if (_titleError != null &&
+                    validateTitle(
+                          value,
+                          emptyMessage: '请输入任务名称',
+                          tooLongMessage: '任务名称最多 $kTitleMaxLength 个字',
+                        ) ==
+                        null) {
+                  setState(() => _titleError = null);
                 }
               },
               decoration: InputDecoration(
                 labelText: '任务名称',
-                errorText: _nameMissing ? '请输入任务名称' : null,
+                errorText: _titleError,
                 border: const OutlineInputBorder(),
               ),
             ),

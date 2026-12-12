@@ -61,48 +61,55 @@ class _ThemeApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => AnimatedBuilder(
-        animation: store,
-        builder: (context, _) {
-          ThemeData theme(Brightness brightness) => SchemeFactory.themeData(
-              SchemeFactory.generate(
-                  seedArgb: store.seedFor(brightness),
-                  brightness: brightness,
-                  style: store.settings.colorStyle,
-                  pureBlack: store.settings.pureBlack),
-              store.settings.fontFamily);
-          return MaterialApp(
-            themeMode: store.settings.themeMode,
-            theme: theme(Brightness.light),
-            darkTheme: theme(Brightness.dark),
-            builder: (context, child) => MediaQuery(
-              data: MediaQuery.of(context)
-                  .copyWith(textScaler: TextScaler.linear(scale)),
-              child: child!,
-            ),
-            home: ServicesScope(
-              services: services,
-              child: ValueListenableBuilder<bool>(
-                valueListenable: visible,
-                builder: (context, show, _) => show
-                    ? ThemeCenterPage(
-                        store: store, onBack: () => visible.value = false)
-                    : Material(
-                        child: Center(
-                          child: TextButton(
-                            onPressed: () => visible.value = true,
-                            child: const Text('重新打开主题'),
-                          ),
-                        ),
-                      ),
-              ),
-            ),
-          );
-        },
+    animation: store,
+    builder: (context, _) {
+      ThemeData theme(Brightness brightness) => SchemeFactory.themeData(
+        SchemeFactory.generate(
+          seedArgb: store.seedFor(brightness),
+          brightness: brightness,
+          style: store.settings.colorStyle,
+          pureBlack: store.settings.pureBlack,
+        ),
+        store.settings.fontFamily,
       );
+      return MaterialApp(
+        themeMode: store.settings.themeMode,
+        theme: theme(Brightness.light),
+        darkTheme: theme(Brightness.dark),
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context)
+              .copyWith(textScaler: TextScaler.linear(scale)),
+          child: child!,
+        ),
+        home: ServicesScope(
+          services: services,
+          child: ValueListenableBuilder<bool>(
+            valueListenable: visible,
+            builder: (context, show, _) => show
+                ? ThemeCenterPage(
+                    store: store,
+                    onBack: () => visible.value = false,
+                  )
+                : Material(
+                    child: Center(
+                      child: TextButton(
+                        onPressed: () => visible.value = true,
+                        child: const Text('重新打开主题'),
+                      ),
+                    ),
+                  ),
+          ),
+        ),
+      );
+    },
+  );
 }
 
-Future<(_Disk, ThemeStore)> _mount(WidgetTester tester,
-    {Size size = const Size(600, 1000), double scale = 1}) async {
+Future<(_Disk, ThemeStore)> _mount(
+  WidgetTester tester, {
+  Size size = const Size(600, 1000),
+  double scale = 1,
+}) async {
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = size;
   tester.view.viewPadding = const FakeViewPadding(top: 24, bottom: 24);
@@ -110,8 +117,10 @@ Future<(_Disk, ThemeStore)> _mount(WidgetTester tester,
   addTearDown(tester.view.reset);
   SharedPreferences.resetStatic();
   final disk = _Disk();
-  tester.binding.defaultBinaryMessenger
-      .setMockMethodCallHandler(_channel, disk.handle);
+  tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+    _channel,
+    disk.handle,
+  );
   final services = await Services.load();
   final store = ThemeStore();
   final visible = ValueNotifier(true);
@@ -125,8 +134,10 @@ Future<(_Disk, ThemeStore)> _mount(WidgetTester tester,
     services.study.dispose();
     services.schedule.dispose();
     services.focus.dispose();
-    tester.binding.defaultBinaryMessenger
-        .setMockMethodCallHandler(_channel, null);
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      _channel,
+      null,
+    );
     SharedPreferences.resetStatic();
   });
   await tester.pumpWidget(_ThemeApp(store, services, visible, scale));
@@ -136,10 +147,13 @@ Future<(_Disk, ThemeStore)> _mount(WidgetTester tester,
   return (disk, store);
 }
 
-Finder _option(String label) => find.ancestor(
-    of: find.text(label),
-    matching: find.byWidgetPredicate(
-        (widget) => widget.runtimeType.toString() == '_OptionRow'));
+/// Segmented appearance option, by selected-state semantics.
+Finder _option(String label) => find.byWidgetPredicate(
+  (widget) =>
+      widget is Semantics &&
+      widget.properties.label == label &&
+      widget.properties.selected != null,
+);
 Finder get _retry => find.widgetWithText(TextButton, '重试保存');
 
 Future<void> _reach(WidgetTester tester, Finder target) async {
@@ -175,33 +189,38 @@ void main() {
 
   for (final throwing in [false, true]) {
     testWidgets(
-        'failed ${throwing ? 'exception' : 'false'} write keeps disk and offers retry',
-        (tester) async {
-      final (disk, store) = await _mount(tester);
-      final before = Map<String, Object>.of(disk.data);
-      disk.reject = true;
-      disk.throwing = throwing;
-      await _choose(tester, '深色');
-      await _finish(tester);
-      expect(tester.takeException(),
-          throwing ? isA<PlatformException>() : isA<StateError>());
-      expect(store.settings.themeMode, ThemeMode.dark);
-      expect(disk.data, before);
-      expect(disk.values, hasLength(1));
-      expect(find.text(_error), findsOneWidget);
-      expect(_retry, findsOneWidget);
-      disk.reject = false;
-      await tester.tap(_retry);
-      await _finish(tester);
-      expect(find.text(_error), findsNothing);
-      expect(find.text(_saving), findsNothing);
-      expect(await _reloadTheme(), store.settings.encode());
-      expect(Map<String, Object>.of(disk.data)..remove(_key),
-          Map<String, Object>.of(before)..remove(_key));
-      expect(disk.writes.every((key) => key == _key), isTrue);
-      expect(disk.values, hasLength(2));
-      expect(tester.takeException(), isNull);
-    });
+      'failed ${throwing ? 'exception' : 'false'} write keeps disk and offers retry',
+      (tester) async {
+        final (disk, store) = await _mount(tester);
+        final before = Map<String, Object>.of(disk.data);
+        disk.reject = true;
+        disk.throwing = throwing;
+        await _choose(tester, '深色');
+        await _finish(tester);
+        expect(
+          tester.takeException(),
+          throwing ? isA<PlatformException>() : isA<StateError>(),
+        );
+        expect(store.settings.themeMode, ThemeMode.dark);
+        expect(disk.data, before);
+        expect(disk.values, hasLength(1));
+        expect(find.text(_error), findsOneWidget);
+        expect(_retry, findsOneWidget);
+        disk.reject = false;
+        await tester.tap(_retry);
+        await _finish(tester);
+        expect(find.text(_error), findsNothing);
+        expect(find.text(_saving), findsNothing);
+        expect(await _reloadTheme(), store.settings.encode());
+        expect(
+          Map<String, Object>.of(disk.data)..remove(_key),
+          Map<String, Object>.of(before)..remove(_key),
+        );
+        expect(disk.writes.every((key) => key == _key), isTrue);
+        expect(disk.values, hasLength(2));
+        expect(tester.takeException(), isNull);
+      },
+    );
   }
 
   testWidgets('rapid real choices debounce to the final theme', (tester) async {
@@ -231,8 +250,9 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('duplicate retry is ignored and a later choice stays pending',
-      (tester) async {
+  testWidgets('duplicate retry is ignored and a later choice stays pending', (
+    tester,
+  ) async {
     final (disk, store) = await _mount(tester);
     disk.reject = true;
     await _choose(tester, '深色');
@@ -256,8 +276,10 @@ void main() {
     retryRelease.complete(true);
     await tester.pump();
     expect(disk.values, hasLength(3));
-    expect(ThemeSettings.tryDecode(disk.data[_key] as String)!.themeMode,
-        ThemeMode.dark);
+    expect(
+      ThemeSettings.tryDecode(disk.data[_key] as String)!.themeMode,
+      ThemeMode.dark,
+    );
     expect(find.text(_saving), findsOneWidget);
     expect(store.settings.themeMode, ThemeMode.light);
     latestRelease.complete(true);
@@ -268,82 +290,89 @@ void main() {
   });
 
   testWidgets(
-      'older write failure does not label the newer pending choice failed',
-      (tester) async {
-    final (disk, store) = await _mount(tester);
-    final first = Completer<bool>();
-    disk.release = first;
-    await _choose(tester, '深色');
-    await _finish(tester);
-    expect(disk.values, hasLength(1));
-    await _choose(tester, '自动');
-    await _finish(tester);
-    final latest = Completer<bool>();
-    disk.release = latest;
-    first.complete(false);
-    await tester.pump();
-    expect(tester.takeException(), isA<StateError>());
-    expect(disk.values, hasLength(2));
-    expect(find.text(_saving), findsOneWidget);
-    expect(find.text(_error), findsNothing);
-    expect(disk.data[_key], _original.encode());
-    latest.complete(true);
-    await _finish(tester);
-    expect(store.settings.themeMode, ThemeMode.system);
-    expect(find.text(_saving), findsNothing);
-    expect(await _reloadTheme(), store.settings.encode());
-    expect(tester.takeException(), isNull);
-  });
-
-  testWidgets('leaving the theme page retains the failure and retry on return',
-      (tester) async {
-    final (disk, store) = await _mount(tester);
-    disk.reject = true;
-    await _choose(tester, '深色');
-    await _finish(tester);
-    expect(tester.takeException(), isA<StateError>());
-    await _reach(tester, find.byTooltip('返回'));
-    await tester.tap(find.byTooltip('返回'));
-    await _finish(tester);
-    expect(find.byType(ThemeCenterPage), findsNothing);
-    expect(disk.values, hasLength(1));
-    expect(disk.data[_key], _original.encode());
-    await tester.tap(find.text('重新打开主题'));
-    await _finish(tester);
-    expect(find.text(_error), findsOneWidget);
-    expect(store.settings.themeMode, ThemeMode.dark);
-    disk.reject = false;
-    await tester.tap(_retry);
-    await _finish(tester);
-    expect(await _reloadTheme(), store.settings.encode());
-    expect(tester.takeException(), isNull);
-  });
+    'older write failure does not label the newer pending choice failed',
+    (tester) async {
+      final (disk, store) = await _mount(tester);
+      final first = Completer<bool>();
+      disk.release = first;
+      await _choose(tester, '深色');
+      await _finish(tester);
+      expect(disk.values, hasLength(1));
+      await _choose(tester, '跟随系统');
+      await _finish(tester);
+      final latest = Completer<bool>();
+      disk.release = latest;
+      first.complete(false);
+      await tester.pump();
+      expect(tester.takeException(), isA<StateError>());
+      expect(disk.values, hasLength(2));
+      expect(find.text(_saving), findsOneWidget);
+      expect(find.text(_error), findsNothing);
+      expect(disk.data[_key], _original.encode());
+      latest.complete(true);
+      await _finish(tester);
+      expect(store.settings.themeMode, ThemeMode.system);
+      expect(find.text(_saving), findsNothing);
+      expect(await _reloadTheme(), store.settings.encode());
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets(
-      'narrow double-text failure and retry stay visible while scrolling',
-      (tester) async {
-    final (disk, store) =
-        await _mount(tester, size: const Size(320, 568), scale: 2);
-    final before = Map<String, Object>.of(disk.data);
-    disk.reject = true;
-    await _choose(tester, '深色');
-    await _finish(tester);
-    expect(tester.takeException(), isA<StateError>());
-    await _reach(tester, find.text('开发者 · 帧耗时与玻璃诊断'));
-    for (final target in [find.text(_error), _retry]) {
-      expect(target.hitTestable(), findsOneWidget);
-      final rect = tester.getRect(target);
-      expect(rect.left, greaterThanOrEqualTo(0));
-      expect(rect.right, lessThanOrEqualTo(320));
-      expect(rect.top, greaterThanOrEqualTo(24));
-      expect(rect.bottom, lessThanOrEqualTo(544));
-    }
-    expect(disk.data, before);
-    disk.reject = false;
-    await tester.tap(_retry);
-    await _finish(tester);
-    expect(await _reloadTheme(), store.settings.encode());
-    expect(find.text(_error), findsNothing);
-    expect(tester.takeException(), isNull);
-  });
+    'leaving the theme page retains the failure and retry on return',
+    (tester) async {
+      final (disk, store) = await _mount(tester);
+      disk.reject = true;
+      await _choose(tester, '深色');
+      await _finish(tester);
+      expect(tester.takeException(), isA<StateError>());
+      await _reach(tester, find.byTooltip('返回'));
+      await tester.tap(find.byTooltip('返回'));
+      await _finish(tester);
+      expect(find.byType(ThemeCenterPage), findsNothing);
+      expect(disk.values, hasLength(1));
+      expect(disk.data[_key], _original.encode());
+      await tester.tap(find.text('重新打开主题'));
+      await _finish(tester);
+      expect(find.text(_error), findsOneWidget);
+      expect(store.settings.themeMode, ThemeMode.dark);
+      disk.reject = false;
+      await tester.tap(_retry);
+      await _finish(tester);
+      expect(await _reloadTheme(), store.settings.encode());
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'narrow double-text failure and retry stay visible while scrolling',
+    (tester) async {
+      final (disk, store) = await _mount(
+        tester,
+        size: const Size(320, 568),
+        scale: 2,
+      );
+      final before = Map<String, Object>.of(disk.data);
+      disk.reject = true;
+      await _choose(tester, '深色');
+      await _finish(tester);
+      expect(tester.takeException(), isA<StateError>());
+      await _reach(tester, find.text('帧耗时与玻璃诊断'));
+      for (final target in [find.text(_error), _retry]) {
+        expect(target.hitTestable(), findsOneWidget);
+        final rect = tester.getRect(target);
+        expect(rect.left, greaterThanOrEqualTo(0));
+        expect(rect.right, lessThanOrEqualTo(320));
+        expect(rect.top, greaterThanOrEqualTo(24));
+        expect(rect.bottom, lessThanOrEqualTo(544));
+      }
+      expect(disk.data, before);
+      disk.reject = false;
+      await tester.tap(_retry);
+      await _finish(tester);
+      expect(await _reloadTheme(), store.settings.encode());
+      expect(find.text(_error), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
 }

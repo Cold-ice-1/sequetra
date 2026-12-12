@@ -22,7 +22,7 @@ class _PlanPageState extends State<PlanPage> {
     return Column(
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
+          padding: const EdgeInsets.fromLTRB(20, 2, 20, 4),
           child: SegmentedButton<int>(
             segments: const [
               ButtonSegment(
@@ -38,9 +38,7 @@ class _PlanPageState extends State<PlanPage> {
             ],
             selected: {_segment},
             onSelectionChanged: (s) => setState(() => _segment = s.first),
-            style: SegmentedButton.styleFrom(
-              minimumSize: const Size(0, 48),
-            ),
+            style: SegmentedButton.styleFrom(minimumSize: const Size(0, 44)),
           ),
         ),
         Expanded(

@@ -138,7 +138,7 @@ void main() {
       expect(repo.today.sessions, 1);
       expect(repo.session, same(next));
       expect(jsonDecode(prefs.getString('seq.focus.session')!), next);
-      expect(find.byIcon(Icons.pause), findsOneWidget);
+      expect(find.byIcon(Icons.pause_rounded), findsOneWidget);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
     });

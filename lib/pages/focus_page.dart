@@ -417,27 +417,46 @@ class _FocusPageState extends State<FocusPage> {
             spacing: LayoutTokens.relatedGap,
             runSpacing: LayoutTokens.relatedGap,
             children: [
-              LiquidGlassButton(
-                tinted: true,
-                minimumSize: const Size(130, LayoutTokens.controlMinHeight),
+              FilledButton.icon(
                 onPressed: _failedSettlement != null
                     ? null
                     : _run == _Run.running
                     ? _pause
                     : (_remaining > Duration.zero ? _start : null),
-                icon: _run == _Run.running ? Icons.pause : Icons.play_arrow,
-                child: Text(switch (_run) {
+                icon: Icon(
+                  _run == _Run.running
+                      ? Icons.pause_rounded
+                      : Icons.play_arrow_rounded,
+                ),
+                label: Text(switch (_run) {
                   _Run.running => '暂停',
                   _Run.paused => '继续',
                   _Run.idle => '开始',
                 }),
+                style: FilledButton.styleFrom(
+                  // Explicit system blue, not the muted theme primary:
+                  // the primary action must read as vivid blue.
+                  backgroundColor: kSystemBlue,
+                  foregroundColor: Colors.white,
+                  disabledBackgroundColor: scheme.surfaceContainerHighest,
+                  disabledForegroundColor: scheme.onSurfaceVariant,
+                  elevation: 0,
+                  minimumSize: const Size(140, LayoutTokens.controlMinHeight),
+                  shape: const StadiumBorder(),
+                  textStyle: theme.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
               ),
               OutlinedButton.icon(
                 onPressed: () => _reset(repo),
-                icon: const Icon(Icons.restart_alt),
+                icon: const Icon(Icons.restart_alt, size: 18),
                 label: const Text('重置'),
                 style: OutlinedButton.styleFrom(
+                  foregroundColor: scheme.onSurfaceVariant,
+                  side: BorderSide(color: scheme.outlineVariant),
                   minimumSize: const Size(110, LayoutTokens.controlMinHeight),
+                  shape: const StadiumBorder(),
                 ),
               ),
             ],
@@ -547,6 +566,9 @@ class _FocusPageState extends State<FocusPage> {
               ],
             ],
           ),
+          // Bottom clearance beyond ModulePage's Dock padding, so the
+          // last stepper scrolls fully clear of the floating Dock.
+          const SizedBox(height: LayoutTokens.sectionGap),
         ],
       ),
     );
@@ -633,12 +655,18 @@ class _FocusTimer extends StatelessWidget {
                   alignment: Alignment.center,
                   children: [
                     Positioned.fill(
-                      child: CircularProgressIndicator(
-                        value: progress,
-                        strokeWidth: LayoutTokens.timerStrokeWidth,
-                        strokeCap: StrokeCap.round,
-                        color: scheme.primary,
-                        backgroundColor: scheme.surfaceContainerHighest,
+                      child: CustomPaint(
+                        painter: _DialPainter(
+                          progress: progress,
+                          arcColor: kSystemBlue,
+                          trackColor: scheme.outlineVariant.withValues(
+                            alpha: 0.45,
+                          ),
+                          tickColor: scheme.onSurfaceVariant.withValues(
+                            alpha: 0.35,
+                          ),
+                          elapsedTickColor: kSystemBlue.withValues(alpha: 0.55),
+                        ),
                       ),
                     ),
                     SizedBox(
@@ -681,12 +709,10 @@ class _FocusTimer extends StatelessWidget {
               const SizedBox(height: LayoutTokens.actionGap),
               LinearProgressIndicator(
                 value: progress,
-                minHeight: LayoutTokens.timerStrokeWidth,
-                borderRadius: BorderRadius.circular(
-                  LayoutTokens.timerStrokeWidth,
-                ),
-                color: scheme.primary,
-                backgroundColor: scheme.surfaceContainerHighest,
+                minHeight: 6,
+                borderRadius: BorderRadius.circular(6),
+                color: kSystemBlue,
+                backgroundColor: scheme.outlineVariant.withValues(alpha: 0.35),
               ),
               const SizedBox(height: LayoutTokens.relatedGap),
               Text(status, style: statusStyle, textAlign: TextAlign.center),
@@ -779,4 +805,78 @@ class _StepperRow extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Tick dial + progress arc, replacing the thick grey ring: 60 minute
+/// ticks (major every 5) inside a slim vivid-blue arc. Static paint,
+/// no backdrop sampling; repaints only when progress or colours change.
+class _DialPainter extends CustomPainter {
+  const _DialPainter({
+    required this.progress,
+    required this.arcColor,
+    required this.trackColor,
+    required this.tickColor,
+    required this.elapsedTickColor,
+  });
+
+  final double progress;
+  final Color arcColor;
+  final Color trackColor;
+  final Color tickColor;
+  final Color elapsedTickColor;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = Offset(size.width / 2, size.height / 2);
+    final radius = math.min(size.width, size.height) / 2;
+    const arcWidth = 5.0;
+    final arcRect = Rect.fromCircle(
+      center: center,
+      radius: radius - arcWidth / 2,
+    );
+    final track = Paint()
+      ..color = trackColor
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = arcWidth;
+    canvas.drawArc(arcRect, 0, math.pi * 2, false, track);
+    if (progress > 0) {
+      final arc = Paint()
+        ..color = arcColor
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = arcWidth
+        ..strokeCap = StrokeCap.round;
+      canvas.drawArc(
+        arcRect,
+        -math.pi / 2,
+        math.pi * 2 * progress.clamp(0.0, 1.0),
+        false,
+        arc,
+      );
+    }
+    // Minute ticks just inside the arc; elapsed ticks take the blue.
+    final tickOuter = radius - arcWidth - 6;
+    for (var i = 0; i < 60; i++) {
+      final major = i % 5 == 0;
+      final tickInner = tickOuter - (major ? 12 : 6);
+      final angle = -math.pi / 2 + i * math.pi * 2 / 60;
+      final dir = Offset(math.cos(angle), math.sin(angle));
+      final elapsed = i / 60 <= progress;
+      canvas.drawLine(
+        center + dir * tickInner,
+        center + dir * tickOuter,
+        Paint()
+          ..color = elapsed ? elapsedTickColor : tickColor
+          ..strokeWidth = major ? 2 : 1.2
+          ..strokeCap = StrokeCap.round,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_DialPainter old) =>
+      old.progress != progress ||
+      old.arcColor != arcColor ||
+      old.trackColor != trackColor ||
+      old.tickColor != tickColor ||
+      old.elapsedTickColor != elapsedTickColor;
 }

@@ -205,7 +205,7 @@ void main() {
         expect(next?['running'], isTrue);
         expect(repo.session, same(next));
         expect(jsonDecode(prefs.disk[_sessionKey]! as String), next);
-        expect(find.byIcon(Icons.pause), findsOneWidget);
+        expect(find.byIcon(Icons.pause_rounded), findsOneWidget);
       } else {
         expect(repo.session, isNull);
         expect(prefs.disk[_sessionKey], isNull);
