@@ -328,19 +328,19 @@ class DockLiquidStyle {
     // contrast raises opacity for legibility but never disables the
     // refraction the user explicitly selected.
     // Translucent system material over the grouped background.
-    final baseAlpha = ultra ? 0.72 : 0.82;
+    final baseAlpha = ultra ? 0.52 : 0.72;
     final alpha = highContrast ? math.min(baseAlpha + 0.18, 0.96) : baseAlpha;
     final containerBase = dark
         ? const Color(0xFF1C1C1E)
         : const Color(0xFFF9F9FB);
     return DockLiquidStyle(
       level: level,
-      panelBlur: ultra ? 4 : 3,
-      panelLensHeight: ultra ? 12 : 8,
-      panelLensAmount: ultra ? 12 : 8,
-      pillLensHeight: ultra ? 8 : 6,
-      pillLensAmount: ultra ? 10 : 8,
-      chromaticAberration: false,
+      panelBlur: ultra ? 8 : 4,
+      panelLensHeight: ultra ? 24 : 12,
+      panelLensAmount: ultra ? 24 : 12,
+      pillLensHeight: ultra ? 10 : 8,
+      pillLensAmount: ultra ? 14 : 10,
+      chromaticAberration: ultra,
       containerColor: containerBase.withValues(alpha: alpha),
       // Accent-tinted translucent pill surface: visible as glass at
       // rest, never the flat grey of Kyant's black-alpha surface.
@@ -351,7 +351,7 @@ class DockLiquidStyle {
       )!.withValues(alpha: ultra ? 0.74 : 0.82),
       // Resident rest lens: the pill refracts before any press, then
       // grows to full strength while pressed.
-      pillRestLensFactor: ultra ? 0.30 : 0.25,
+      pillRestLensFactor: ultra ? 0.55 : 0.35,
       accentColor: vividAccent(scheme),
       glowPeak: ultra
           ? GlassTokens.dockGlowPeakUltra
@@ -441,7 +441,7 @@ class DockLiquidSurface extends StatelessWidget {
         ..blur(style.panelBlur)
         ..lens(style.panelLensHeight, style.panelLensAmount),
       highlight: () => Highlight.standard.copyWith(
-        alpha: level == XushiGlassLevel.ultra ? 0.75 : 0.55,
+        alpha: level == XushiGlassLevel.ultra ? 0.92 : 0.65,
       ),
       shadow: () => GlassShadow.standard.copyWith(alpha: 0.55),
       innerShadow: () => GlassInnerShadow(radius: 6, alpha: 0.35),

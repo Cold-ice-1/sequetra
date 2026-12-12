@@ -38,7 +38,7 @@ const Map<String, String?> xushiFontOptions = {
 
 /// The eight curated accent seeds (Xushi's own low-saturation palette).
 const List<int> xushiPresetColors = [
-  0xFF4A6FA5, // 雾蓝
+  0xFF007AFF, // 系统蓝
   0xFFB07D4F, // 暖杏
   0xFF2F7FC4, // 清蓝
   0xFFA98F2D, // 米黄
@@ -48,7 +48,7 @@ const List<int> xushiPresetColors = [
   0xFF7A68B0, // 丁香
 ];
 
-const int xushiDefaultSeed = 0xFF4A6FA5;
+const int xushiDefaultSeed = 0xFF007AFF; // 系统蓝 accent
 
 /// Immutable theme settings. Field set mirrors the reference design center:
 /// mode, pure black, accent management, color style, dock style, tab

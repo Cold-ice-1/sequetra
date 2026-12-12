@@ -71,7 +71,8 @@ void main() {
     await tester.pumpWidget(const XushiLabApp());
     await tester.pump(const Duration(milliseconds: 100));
     expect(find.text('序时'), findsWidgets);
-    expect(find.text('重要日'), findsWidgets);
-    expect(find.text('学习计划'), findsWidgets);
+    expect(find.text('今天'), findsWidgets);
+    expect(find.text('计划'), findsWidgets);
+    expect(find.text('专注'), findsWidgets);
   });
 }

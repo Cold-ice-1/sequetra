@@ -105,27 +105,33 @@ class SchemeFactory {
     // background is systemGroupedBackground, grouped cells sit one
     // step above it, labels and separators use the HIG grey ramp —
     // no blue-grey tinted surfaces.
+    // Blue-white Apple style: iOS grouped ground #F2F2F7, white cards,
+    // one accent (seed-driven, default indigo). Content surfaces are
+    // solid; glass lives only in the navigation layer.
     scheme = scheme.copyWith(
-      surface: dark ? Colors.black : const Color(0xFFF2F2F7),
-      surfaceDim: dark ? Colors.black : const Color(0xFFF2F2F7),
+      surface: dark ? const Color(0xFF000000) : const Color(0xFFF2F2F7),
+      surfaceDim: dark ? const Color(0xFF000000) : const Color(0xFFF2F2F7),
       surfaceBright: dark ? const Color(0xFF2C2C2E) : Colors.white,
-      surfaceContainerLowest: dark ? Colors.black : Colors.white,
-      surfaceContainerLow: dark ? const Color(0xFF1C1C1E) : Colors.white,
+      surfaceContainerLowest: dark ? const Color(0xFF000000) : Colors.white,
+      surfaceContainerLow: dark
+          ? const Color(0xFF1C1C1E)
+          : Colors.white,
       surfaceContainer: dark
           ? const Color(0xFF1C1C1E)
-          : const Color(0xFFF2F2F7),
+          : const Color(0xFFE5E5EA),
       surfaceContainerHigh: dark
           ? const Color(0xFF2C2C2E)
           : const Color(0xFFE5E5EA),
       surfaceContainerHighest: dark
           ? const Color(0xFF3A3A3C)
           : const Color(0xFFD1D1D6),
-      onSurface: dark ? Colors.white : Colors.black,
+      onSurface: dark ? const Color(0xFFFFFFFF) : const Color(0xFF000000),
       onSurfaceVariant: dark
-          ? const Color(0x99EBEBF5)
-          : const Color(0x993C3C43),
-      outline: dark ? const Color(0xFF545458) : const Color(0xFFC6C6C8),
-      outlineVariant: dark ? const Color(0xA6545458) : const Color(0x4A3C3C43),
+          ? const Color(0xFF98989F)
+          : const Color(0xFF6E6E73),
+      outline: dark ? const Color(0xFF3A3A3C) : const Color(0xFFD1D1D6),
+      outlineVariant: dark ? const Color(0xFF3A3A3C) : const Color(0xFFD1D1D6),
+      error: dark ? const Color(0xFFFF7A6B) : const Color(0xFFC62F2F),
       surfaceTint: Colors.transparent,
     );
     if (dark && pureBlack) {

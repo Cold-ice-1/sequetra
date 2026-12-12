@@ -105,7 +105,7 @@ Future<_Disk> _showShell(
     ),
   );
   await tester.pumpAndSettle();
-  await tester.tap(find.text('学习计划').last);
+  await tester.tap(find.text('计划').last);
   await tester.pumpAndSettle();
   expect(tester.takeException(), isNull);
   return disk;
@@ -414,7 +414,7 @@ void main() {
           size: const Size(320, 568),
           scale: scale,
         );
-        for (final label in ['序时', 'SEQUETRA']) {
+        for (final label in ['序时', '设置']) {
           final text = find.text(label);
           final rendered = tester.widget<RichText>(
             find.descendant(of: text, matching: find.byType(RichText)),
@@ -423,7 +423,7 @@ void main() {
           expect(tester.getRect(text).left, greaterThanOrEqualTo(0));
           expect(tester.getRect(text).right, lessThanOrEqualTo(320));
         }
-        final settings = find.byTooltip('主题设计');
+        final settings = find.widgetWithText(TextButton, '设置');
         expect(settings.hitTestable(), findsOneWidget);
         expect(tester.getRect(settings).right, lessThanOrEqualTo(320));
         await _open(tester);

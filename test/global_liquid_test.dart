@@ -41,7 +41,7 @@ void main() {
   });
 
   group('colour field', () {
-    test('light field is soft blue/violet/mint, never muddy grey', () {
+    test('light field is a restrained seed family, never pastel rainbow', () {
       final scheme = SchemeFactory.generate(
         seedArgb: xushiDefaultSeed,
         brightness: Brightness.light,
@@ -49,11 +49,11 @@ void main() {
         pureBlack: false,
       );
       final painter = LiquidFieldPainter(scheme: scheme, phase: 0);
-      expect(painter.baseColor, const Color(0xFFEDF1F8));
+      expect(painter.baseColor, const Color(0xFFF2F2F7));
       for (final pool in painter.poolColors) {
         final hsl = HSLColor.fromColor(pool);
-        expect(hsl.lightness, inInclusiveRange(0.75, 0.9));
-        expect(hsl.saturation, greaterThan(0.45));
+        expect(hsl.lightness, inInclusiveRange(0.75, 0.97));
+        expect(hsl.saturation, inInclusiveRange(0.09, 0.40));
       }
     });
 
@@ -65,11 +65,11 @@ void main() {
         pureBlack: false,
       );
       final painter = LiquidFieldPainter(scheme: scheme, phase: 0);
-      expect(painter.baseColor, const Color(0xFF070B14));
+      expect(painter.baseColor, const Color(0xFF000000));
       for (final pool in painter.poolColors) {
         final hsl = HSLColor.fromColor(pool);
-        expect(hsl.lightness, inInclusiveRange(0.18, 0.36));
-        expect(hsl.saturation, greaterThan(0.4));
+        expect(hsl.lightness, inInclusiveRange(0.15, 0.36));
+        expect(hsl.saturation, inInclusiveRange(0.25, 0.65));
       }
     });
   });

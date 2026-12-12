@@ -83,7 +83,7 @@ class ThemeCenterPage extends StatelessWidget {
                               Semantics(
                                 header: true,
                                 child: Text(
-                                  '主题设计',
+                                  '设置',
                                   style: theme.textTheme.headlineMedium,
                                 ),
                               ),

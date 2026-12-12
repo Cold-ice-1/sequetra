@@ -344,7 +344,7 @@ void main() {
     expect(backCount, 1);
     await _reach(tester, _option('自动'));
     final optionRect = tester.getRect(_option('自动'));
-    expect(optionRect.width, lessThanOrEqualTo(720));
+    expect(optionRect.width, lessThanOrEqualTo(760));
     expect(optionRect.center.dx, closeTo(600, 1));
     await _reach(tester, find.byType(XushiToggle));
     expect(tester.getRect(find.byType(XushiToggle)).bottom,
@@ -591,7 +591,7 @@ void main() {
     expect(MediaQuery.textScalerOf(tester.element(sample)).scale(20),
         20 * store.settings.textScale);
     await _top(tester);
-    expect(_renderedStyle(tester, find.text('主题设计')).fontFamily, 'monospace');
+    expect(_renderedStyle(tester, find.text('设置').first).fontFamily, 'monospace');
     expect(
         _renderedStyle(tester, find.text('序时').first).fontFamily, 'monospace');
     // Teardown after the UI event and before its 250 ms persistence debounce.
@@ -623,7 +623,7 @@ void main() {
           themeMode: ThemeMode.dark, pureBlack: true, fontFamily: 'serif'),
     ]) {
       await _open(tester, settings: settings);
-      final title = find.text('主题设计');
+      final title = find.text('设置').first;
       final theme = Theme.of(tester.element(title));
       expect(
           theme.brightness,

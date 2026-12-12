@@ -146,6 +146,6 @@ void main() {
       ),
     );
     expect(featuredDark.a, closeTo(0.62, 0.01));
-    expect(groupedDark.a, closeTo(0.74, 0.01));
+    expect(groupedDark.a, closeTo(0.88, 0.01));
   });
 }

@@ -35,9 +35,10 @@ class StudyPage extends StatelessWidget {
         return ModulePage(
           children: [
             PageHeading(
-              eyebrow: 'STUDY · 学习计划',
-              title: '学习计划',
-              description: '把目标拆成今天能完成的任务。',
+              title: '计划',
+              description: total == 0
+                  ? '把目标拆成今天能完成的任务。'
+                  : '已完成 $done / $total 个任务。',
               action: LiquidAddButton(onPressed: onNewTask, tooltip: '新建任务'),
             ),
             const SizedBox(height: LayoutTokens.sectionGap),
@@ -108,11 +109,10 @@ class StudyPage extends StatelessWidget {
               ),
             ),
             const SizedBox(height: LayoutTokens.sectionGap),
-            Semantics(
-              header: true,
-              child: Text('学习任务', style: theme.textTheme.titleMedium),
+            SectionHeader(
+              title: '学习任务',
+              trailing: total == 0 ? null : '已完成 $done / $total',
             ),
-            const SizedBox(height: LayoutTokens.relatedGap),
             if (repo.items.isEmpty)
               EmptyState(
                 icon: Icons.auto_stories_outlined,
@@ -456,7 +456,7 @@ class _TaskCardState extends State<_TaskCard>
     return Card(
       elevation: 0,
       color: groupedSurfaceOf(context),
-      margin: const EdgeInsets.only(bottom: LayoutTokens.relatedGap),
+      margin: const EdgeInsets.only(bottom: LayoutTokens.compactGap),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(LayoutTokens.cardRadius),
       ),

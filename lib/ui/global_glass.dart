@@ -218,7 +218,20 @@ class LiquidGlassPanel extends StatelessWidget {
               ? LiquidMaterialTokens.cardShadows(scheme.brightness)
               : null,
         ),
-        child: child,
+        child: cheap
+            ? Stack(
+                fit: StackFit.passthrough,
+                children: [
+                  child,
+                  Positioned.fill(
+                    child: LiquidRimOverlay(
+                      radius: capsule ? 999 : radius,
+                      topOnly: topOnly,
+                    ),
+                  ),
+                ],
+              )
+            : child,
       );
     }
     return DrawBackdrop(
@@ -254,10 +267,89 @@ class LiquidGlassPanel extends StatelessWidget {
   }
 }
 
+/// Static rim light for cheap material: bright top edge, faint
+/// bottom shade, painted once — the at-rest glass cue that costs
+/// no backdrop sample and no per-frame work.
+class LiquidRimOverlay extends StatelessWidget {
+  const LiquidRimOverlay({
+    super.key,
+    required this.radius,
+    this.topOnly = false,
+  });
+
+  final double radius;
+  final bool topOnly;
+
+  @override
+  Widget build(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return IgnorePointer(
+      child: CustomPaint(
+        painter: LiquidRimPainter(radius: radius, topOnly: topOnly, dark: dark),
+        size: Size.infinite,
+      ),
+    );
+  }
+}
+
+class LiquidRimPainter extends CustomPainter {
+  const LiquidRimPainter({
+    required this.radius,
+    required this.topOnly,
+    required this.dark,
+  });
+
+  final double radius;
+  final bool topOnly;
+  final bool dark;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = Offset.zero & size;
+    final rrect = topOnly
+        ? RRect.fromRectAndCorners(
+            rect,
+            topLeft: Radius.circular(radius),
+            topRight: Radius.circular(radius),
+          )
+        : RRect.fromRectAndRadius(rect, Radius.circular(radius));
+    // Edge gradient: highlight at the top rim fading down, shade
+    // gathering at the bottom rim — one stroked pass.
+    final paint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.2
+      ..shader = ui.Gradient.linear(
+        rect.topCenter,
+        rect.bottomCenter,
+        [
+          Colors.white.withValues(
+            alpha: dark
+                ? LiquidMaterialTokens.topRimAlphaDark
+                : LiquidMaterialTokens.topRimAlphaLight,
+          ),
+          Colors.white.withValues(alpha: 0),
+          Colors.black.withValues(
+            alpha: dark
+                ? LiquidMaterialTokens.bottomShadeAlphaDark
+                : LiquidMaterialTokens.bottomShadeAlphaLight,
+          ),
+        ],
+        const [0.0, 0.45, 1.0],
+      );
+    canvas.drawRRect(rrect.deflate(0.6), paint);
+  }
+
+  @override
+  bool shouldRepaint(covariant LiquidRimPainter old) =>
+      old.radius != radius || old.topOnly != topOnly || old.dark != dark;
+}
+
 /// The animated colour field behind everything.
 ///
-/// Light: soft blue / violet / mint pools over a near-white blue-grey
-/// base. Dark: deep blue-teal pools over a near-black blue base.
+/// Light: restrained seed-family pools over a near-neutral base —
+/// one brand hue family, not a pastel rainbow (the 0.4.2 field read
+/// as generic AI pastel). Dark: deep seed-family pools over a
+/// near-black base.
 /// Colours are nudged toward the theme seed hue so the field belongs
 /// to the chosen accent, but lightness is pinned so text contrast and
 /// the grouped cards stay readable in both modes — this replaces both
@@ -306,7 +398,7 @@ class LiquidFieldPainter extends CustomPainter {
 
   /// Base colour under the pools.
   Color get baseColor =>
-      dark ? const Color(0xFF070B14) : const Color(0xFFEDF1F8);
+      dark ? const Color(0xFF000000) : const Color(0xFFF2F2F7);
 
   /// Pool colours, hue-nudged toward the seed primary.
   List<Color> get poolColors {
@@ -316,19 +408,22 @@ class LiquidFieldPainter extends CustomPainter {
       return HSLColor.fromAHSL(1, hue, saturation, lightness).toColor();
     }
 
+    // Hue spread stays inside one seed family (<= 64 degrees) and
+    // saturation is capped: colour variation for refraction without
+    // the candy pastel look.
     if (dark) {
       return [
-        pool(0, 0.72, 0.30), // deep seed blue
-        pool(55, 0.65, 0.26), // teal
-        pool(-55, 0.55, 0.30), // violet
-        pool(120, 0.50, 0.22), // green-teal
+        pool(0, 0.40, 0.22), // deep seed
+        pool(16, 0.34, 0.19), // seed neighbour
+        pool(-16, 0.32, 0.21), // seed neighbour, other side
+        pool(28, 0.28, 0.17), // faint far pool
       ];
     }
     return [
-      pool(0, 0.78, 0.80), // soft blue
-      pool(-50, 0.70, 0.84), // violet
-      pool(70, 0.62, 0.82), // mint
-      pool(150, 0.55, 0.85), // pale aqua
+      pool(0, 0.20, 0.93), // seed wash, barely there
+      pool(16, 0.16, 0.94),
+      pool(-16, 0.15, 0.95),
+      pool(28, 0.12, 0.96),
     ];
   }
 
@@ -364,8 +459,8 @@ class LiquidFieldPainter extends CustomPainter {
       size.width * 0.90,
     ];
     final alphas = dark
-        ? const [0.85, 0.75, 0.70, 0.65]
-        : const [0.90, 0.85, 0.80, 0.75];
+        ? const [0.38, 0.30, 0.27, 0.20]
+        : const [0.30, 0.24, 0.20, 0.15];
     for (var i = 0; i < pools.length; i++) {
       final paint = Paint()
         ..shader = ui.Gradient.radial(centres[i], radii[i], [

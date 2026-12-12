@@ -124,7 +124,7 @@ void main() {
         '今日专注',
         '今日时长',
         '本轮进度',
-        '时长设置（分钟）',
+        '时长设置',
         '专注时长',
         '长休息',
       ]) {
@@ -264,10 +264,10 @@ void main() {
         expect(style.color, scheme.onSurface);
       }
       for (final item in [
-        (text: '专注', color: scheme.onSurfaceVariant),
+        (text: '专注', color: scheme.onSurface),
         (text: '准备开始', color: scheme.onSurfaceVariant),
       ]) {
-        final style = _renderedStyle(tester, find.text(item.text));
+        final style = _renderedStyle(tester, find.text(item.text).first);
         expect(style.fontFamily, 'serif');
         expect(style.color, item.color);
       }

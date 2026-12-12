@@ -69,7 +69,6 @@ class _SchedulePageState extends State<SchedulePage> {
         return ModulePage(
           children: [
             PageHeading(
-              eyebrow: 'SCHEDULE · 日程',
               title: '日程',
               description:
                   '${_day.year}年${_day.month}月${_day.day}日 · '
@@ -86,6 +85,10 @@ class _SchedulePageState extends State<SchedulePage> {
               onSelected: (day) => setState(() => _day = day),
             ),
             const SizedBox(height: LayoutTokens.sectionGap),
+            SectionHeader(
+              title: '当天安排',
+              trailing: events.isEmpty ? null : '${events.length} 项',
+            ),
             if (events.isEmpty)
               EmptyState(
                 icon: Icons.event_note_outlined,
@@ -446,7 +449,7 @@ class _EventCardState extends State<_EventCard> {
     return Card(
       elevation: 0,
       color: groupedSurfaceOf(context),
-      margin: const EdgeInsets.only(bottom: LayoutTokens.relatedGap),
+      margin: const EdgeInsets.only(bottom: LayoutTokens.compactGap),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(LayoutTokens.cardRadius),
       ),

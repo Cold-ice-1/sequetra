@@ -7,11 +7,11 @@ import 'motion/motion.dart';
 import 'theme/design_tokens.dart';
 import 'theme/theme_settings.dart';
 import 'theme/theme_store.dart';
-import 'pages/days_page.dart';
+import 'pages/plan_page.dart';
+import 'pages/today_page.dart';
 import 'pages/page_widgets.dart' show fmtDate;
 import 'pages/focus_page.dart';
 import 'pages/schedule_page.dart';
-import 'pages/study_page.dart';
 import 'pages/theme_center.dart';
 import 'ui/brand_mark.dart';
 import 'ui/global_glass.dart';
@@ -21,10 +21,10 @@ import 'ui/snap_sheet.dart';
 import 'ui/tab_view.dart';
 
 const List<DockItem> xushiDockItems = [
-  DockItem(Icons.calendar_month_outlined, '重要日'),
-  DockItem(Icons.timer_outlined, '番茄钟'),
-  DockItem(Icons.auto_stories_outlined, '学习计划'),
+  DockItem(Icons.today_outlined, '今天'),
+  DockItem(Icons.auto_stories_outlined, '计划'),
   DockItem(Icons.event_note_outlined, '日程'),
+  DockItem(Icons.timer_outlined, '专注'),
 ];
 
 /// The lab shell: brand bar + tab content + dock as the base layer, the
@@ -126,10 +126,12 @@ class _ShellPageState extends State<ShellPage> with TickerProviderStateMixin {
                         index: _tab,
                         animation: settings.tabAnimation,
                         children: [
-                          const DaysPage(),
-                          const FocusPage(),
-                          StudyPage(onNewTask: _openSheet),
+                          TodayPage(
+                            onGoTab: (i) => setState(() => _tab = i),
+                          ),
+                          PlanPage(onNewTask: _openSheet),
                           const SchedulePage(),
+                          const FocusPage(),
                         ],
                       ),
                       // Scroll-edge fades: content dissolves under
@@ -267,31 +269,21 @@ class _BrandBar extends StatelessWidget {
                 const BrandMark(size: 26),
                 const SizedBox(width: 9),
                 Expanded(
-                  child: Wrap(
-                    spacing: 10,
-                    runSpacing: LayoutTokens.compactGap,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      Text(
-                        '序时',
-                        style: theme.textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      Text(
-                        'SEQUETRA',
-                        style: theme.textTheme.labelSmall?.copyWith(
-                          color: scheme.onSurfaceVariant,
-                          letterSpacing: 1.2,
-                        ),
-                      ),
-                    ],
+                  child: Text(
+                    '序时',
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                 ),
-                IconButton(
+                TextButton.icon(
                   onPressed: onSettings,
-                  icon: const Icon(Icons.tune_outlined),
-                  tooltip: '主题设计',
+                  icon: const Icon(Icons.tune_outlined, size: 18),
+                  label: const Text('设置'),
+                  style: TextButton.styleFrom(
+                    foregroundColor: scheme.onSurface,
+                    minimumSize: const Size(0, 40),
+                  ),
                 ),
               ],
             ),

@@ -27,9 +27,10 @@ class DaysPage extends StatelessWidget {
         return ModulePage(
           children: [
             PageHeading(
-              eyebrow: 'DAYS · 重要日',
               title: '重要日',
-              description: '每一个值得记住的日子。',
+              description: days.isEmpty
+                  ? '添加生日、纪念日或节日。'
+                  : '共 ${days.length} 个日子，按最近排序。',
               action: LiquidAddButton(
                 onPressed: () => _edit(context, repo, null),
                 tooltip: '新建重要日',
@@ -55,17 +56,7 @@ class DaysPage extends StatelessWidget {
                 now: now,
               ),
               const SizedBox(height: 22),
-              Padding(
-                padding: const EdgeInsets.only(left: 4),
-                child: Text(
-                  '全部重要日',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: scheme.onSurfaceVariant,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-              const SizedBox(height: 8),
+              SectionHeader(title: '全部重要日', trailing: '${days.length} 个'),
               for (final day in days)
                 _DayRow(
                   key: ValueKey(day.id),
@@ -268,23 +259,53 @@ class _Hero extends StatelessWidget {
     // The hero is glass now: same content, sampled from the scrolling
     // page behind it. At level none it falls back to the old
     // primaryContainer fill.
+    final titleBlock = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          '最近的一个',
+          style: theme.textTheme.labelMedium?.copyWith(
+            color: scheme.primary,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        const SizedBox(height: LayoutTokens.compactGap),
+        Text(
+          day.title,
+          style: theme.textTheme.headlineSmall?.copyWith(
+            color: scheme.onSurface,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        const SizedBox(height: LayoutTokens.relatedGap),
+        _DateDetails(day: day, next: next, color: scheme.onSurface),
+      ],
+    );
     return GlassCard(
       fallbackColor: scheme.surfaceContainerLow,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            day.title,
-            style: theme.textTheme.headlineSmall?.copyWith(
-              color: scheme.onSurface,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-          const SizedBox(height: LayoutTokens.actionGap),
-          _Countdown(count: count),
-          const SizedBox(height: LayoutTokens.actionGap),
-          _DateDetails(day: day, next: next, color: scheme.onSurface),
-        ],
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          // Wide: title/meta left, countdown right — no dead half.
+          // Narrow: stacked, countdown leads.
+          if (constraints.maxWidth >= LayoutTokens.wideMetricMinWidth) {
+            return Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                Expanded(child: titleBlock),
+                const SizedBox(width: LayoutTokens.sectionGap),
+                _Countdown(count: count),
+              ],
+            );
+          }
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              titleBlock,
+              const SizedBox(height: LayoutTokens.actionGap),
+              _Countdown(count: count),
+            ],
+          );
+        },
       ),
     );
   }
@@ -373,6 +394,7 @@ class _DateDetails extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final lunar = LunarCalendar.fromSolar(next);
+    const weekdays = ['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
     final notes = [
       if (lunar != null) '农历${lunar.label}',
       if (day.yearlyRepeat) '每年重复${day.lunarRepeat ? '（农历）' : ''}',
@@ -380,15 +402,45 @@ class _DateDetails extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          fmtDate(next),
-          style: theme.textTheme.bodyMedium?.copyWith(color: color),
+        Wrap(
+          children: [
+            Text(
+              fmtDate(next),
+              style: theme.textTheme.bodyMedium?.copyWith(color: color),
+            ),
+            Text(
+              ' · ${weekdays[next.weekday - 1]}',
+              style: theme.textTheme.bodyMedium?.copyWith(color: color),
+            ),
+          ],
         ),
         if (notes.isNotEmpty) ...[
-          const SizedBox(height: LayoutTokens.compactGap),
-          Text(
-            notes.join(' · '),
-            style: theme.textTheme.bodySmall?.copyWith(color: color),
+          const SizedBox(height: LayoutTokens.relatedGap),
+          Wrap(
+            spacing: LayoutTokens.compactGap,
+            runSpacing: LayoutTokens.compactGap,
+            children: [
+              for (final note in notes)
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: theme.colorScheme.primaryContainer.withValues(
+                      alpha: 0.55,
+                    ),
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Text(
+                    note,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.colorScheme.onPrimaryContainer,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+            ],
           ),
         ],
       ],
@@ -500,7 +552,7 @@ class _DayRowState extends State<_DayRow> with AutomaticKeepAliveClientMixin {
     return Card(
       elevation: 0,
       color: groupedSurfaceOf(context),
-      margin: const EdgeInsets.only(bottom: LayoutTokens.relatedGap),
+      margin: const EdgeInsets.only(bottom: LayoutTokens.compactGap),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(LayoutTokens.cardRadius),
       ),

@@ -365,10 +365,10 @@ class _FocusPageState extends State<FocusPage> {
       animation: repo,
       builder: (context, _) => ModulePage(
         children: [
-          const PageHeading(
-            eyebrow: 'FOCUS · 番茄钟',
-            title: '番茄钟',
-            description: '专注一段时间，休息一段时间。',
+          PageHeading(
+            title: '专注',
+            description:
+                '今日已专注 ${repo.today.sessions} 次 · ${repo.today.minutes} 分钟',
           ),
           const SizedBox(height: LayoutTokens.sectionGap),
           _FocusTimer(
@@ -443,6 +443,7 @@ class _FocusPageState extends State<FocusPage> {
             ],
           ),
           const SizedBox(height: LayoutTokens.sectionGap),
+          const SectionHeader(title: '今日'),
           Card(
             elevation: 0,
             color: groupedSurfaceOf(context),
@@ -472,8 +473,7 @@ class _FocusPageState extends State<FocusPage> {
           Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text('时长设置（分钟）', style: theme.textTheme.titleMedium),
-              const SizedBox(height: 8),
+              const SectionHeader(title: '时长设置', trailing: '分钟'),
               _StepperRow(
                 label: '专注时长',
                 value: repo.focusMinutes,

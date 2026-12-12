@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/physics.dart';
 
 import '../motion/motion.dart';
 import '../theme/design_tokens.dart';
@@ -20,9 +21,12 @@ class ModulePage extends StatelessWidget {
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
+      final maxWidth = constraints.maxWidth >= LayoutTokens.wideBreakpoint
+          ? LayoutTokens.wideContentMaxWidth
+          : LayoutTokens.pageContentMaxWidth;
       final inset = math.max(
         LayoutTokens.pageInset,
-        (constraints.maxWidth - LayoutTokens.pageContentMaxWidth) / 2,
+        (constraints.maxWidth - maxWidth) / 2,
       );
       return ListView(
         padding: EdgeInsets.fromLTRB(
@@ -162,11 +166,28 @@ class GlassCard extends StatelessWidget {
     // shows through and coordinates with the glass chrome, but not
     // itself glass (HIG: glass is the control layer only).
     final dark = scheme.brightness == Brightness.dark;
+    final fill = featuredSurfaceOf(context, base: fallbackColor);
     return DecoratedBox(
       decoration: BoxDecoration(
         // Reference Card material: featured tint 0.85/0.62, light
         // separates by shadow with no stroke, dark gets a bright rim.
-        color: featuredSurfaceOf(context, base: fallbackColor),
+        // A top-lit gradient + static rim overlay give the frost
+        // read at rest without sampling the backdrop.
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            Color.alphaBlend(
+              Colors.white.withValues(
+                alpha: dark
+                    ? LiquidMaterialTokens.highlightAlphaDark
+                    : LiquidMaterialTokens.highlightAlphaLight,
+              ),
+              fill,
+            ),
+            fill,
+          ],
+        ),
         borderRadius: BorderRadius.circular(radius),
         border: Border.all(
           color: Colors.white.withValues(
@@ -178,7 +199,13 @@ class GlassCard extends StatelessWidget {
         ),
         boxShadow: LiquidMaterialTokens.cardShadows(scheme.brightness),
       ),
-      child: Padding(padding: padding, child: child),
+      child: Stack(
+        fit: StackFit.passthrough,
+        children: [
+          Padding(padding: padding, child: child),
+          Positioned.fill(child: LiquidRimOverlay(radius: radius)),
+        ],
+      ),
     );
   }
 }
@@ -187,13 +214,16 @@ class GlassCard extends StatelessWidget {
 class PageHeading extends StatelessWidget {
   const PageHeading({
     super.key,
-    required this.eyebrow,
+    this.eyebrow,
     required this.title,
     required this.description,
     this.action,
   });
 
-  final String eyebrow;
+  /// Optional small label above the title. Module pages no longer
+  /// pass one: the all-caps eyebrow was template decoration, the
+  /// large title carries the identity on its own.
+  final String? eyebrow;
   final String title;
   final String description;
   final Widget? action;
@@ -204,15 +234,17 @@ class PageHeading extends StatelessWidget {
     final heading = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          eyebrow,
-          style: theme.textTheme.labelMedium?.copyWith(
-            color: theme.colorScheme.onSurfaceVariant,
-            fontSize: 13,
-            fontWeight: FontWeight.w600,
+        if (eyebrow != null) ...[
+          Text(
+            eyebrow!,
+            style: theme.textTheme.labelMedium?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+            ),
           ),
-        ),
-        const SizedBox(height: 2),
+          const SizedBox(height: 2),
+        ],
         Semantics(
           header: true,
           child: Text(title, style: theme.textTheme.headlineMedium),
@@ -254,6 +286,77 @@ class PageHeading extends StatelessWidget {
           ],
         );
       },
+    );
+  }
+}
+
+/// One section language for every module: quiet header row with an
+/// optional count/action, then one grouped surface. Replaces the
+/// per-page ad-hoc titles that made features feel scattered.
+class SectionHeader extends StatelessWidget {
+  const SectionHeader({super.key, required this.title, this.trailing});
+
+  final String title;
+  final String? trailing;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
+      child: Row(
+        children: [
+          Expanded(
+            child: Semantics(
+              header: true,
+              child: Text(title, style: theme.textTheme.titleMedium),
+            ),
+          ),
+          if (trailing != null)
+            Text(
+              trailing!,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Inset-grouped surface: one solid container, hairline dividers
+/// between rows. Content layer material — never glass.
+class GroupedSurface extends StatelessWidget {
+  const GroupedSurface({super.key, required this.children});
+
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: groupedSurfaceOf(context),
+        borderRadius: BorderRadius.circular(LayoutTokens.cardRadius + 4),
+        border: Border.all(color: scheme.outlineVariant, width: 0.5),
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(LayoutTokens.cardRadius + 4),
+        child: Column(
+          children: [
+            for (var i = 0; i < children.length; i++) ...[
+              if (i > 0)
+                Divider(
+                  height: 0.5,
+                  indent: LayoutTokens.cardInset,
+                  color: scheme.outlineVariant,
+                ),
+              children[i],
+            ],
+          ],
+        ),
+      ),
     );
   }
 }
@@ -343,30 +446,100 @@ Future<T?> showEditorSheet<T>(BuildContext context, Widget child) {
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
     ),
-    builder: (context) => LiquidGlassPanel(
-      radius: 28,
-      topOnly: true,
-      prominent: true,
-      overContent: true,
-      child: Padding(
-        // Keep the scroll viewport above the keyboard, so the last field and
-        // save action remain reachable without dismissing it.
-        padding: EdgeInsets.only(
-          bottom: MediaQuery.viewInsetsOf(context).bottom,
-        ),
-        child: SingleChildScrollView(
-          primary: false,
-          child: SafeArea(
-            top: false,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(24, 4, 24, 24),
-              child: child,
+    builder: (context) => _SheetMorph(
+      child: LiquidGlassPanel(
+        radius: 28,
+        topOnly: true,
+        prominent: true,
+        overContent: true,
+        child: Padding(
+          // Keep the scroll viewport above the keyboard, so the last field and
+          // save action remain reachable without dismissing it.
+          padding: EdgeInsets.only(
+            bottom: MediaQuery.viewInsetsOf(context).bottom,
+          ),
+          child: SingleChildScrollView(
+            primary: false,
+            child: SafeArea(
+              top: false,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(24, 4, 24, 24),
+                child: child,
+              ),
             ),
           ),
         ),
       ),
     ),
   );
+}
+
+/// Liquid morph entrance for editor sheets: the sheet grows from
+/// the bottom edge (scale + rise on a spring, settling exactly at
+/// rest) instead of only sliding — the reference system's
+/// grow-out-of-the-control behaviour, faked with a cheap transform
+/// so it never samples the backdrop. Reduced motion: no transform.
+class _SheetMorph extends StatefulWidget {
+  const _SheetMorph({required this.child});
+
+  final Widget child;
+
+  @override
+  State<_SheetMorph> createState() => _SheetMorphState();
+}
+
+class _SheetMorphState extends State<_SheetMorph>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController.unbounded(
+    vsync: this,
+  );
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _controller.value = 1;
+    } else if (!_controller.isAnimating && _controller.value == 0) {
+      _controller.animateWith(
+        SpringSimulation(
+          const SpringDescription(mass: 1, stiffness: 260, damping: 26),
+          0,
+          1,
+          0,
+        ),
+      );
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: _controller,
+      builder: (context, child) {
+        final t = _controller.value.clamp(0.0, 1.0);
+        return Opacity(
+          opacity: 0.4 + 0.6 * t,
+          child: Transform.translate(
+            offset: Offset(0, LiquidMaterialTokens.sheetMorphRise * (1 - t)),
+            child: Transform.scale(
+              scale:
+                  LiquidMaterialTokens.sheetMorphFromScale +
+                  (1 - LiquidMaterialTokens.sheetMorphFromScale) * t,
+              alignment: Alignment.bottomCenter,
+              child: child,
+            ),
+          ),
+        );
+      },
+      child: widget.child,
+    );
+  }
 }
 
 String fmtDate(DateTime d) => '${d.year}年${d.month}月${d.day}日';

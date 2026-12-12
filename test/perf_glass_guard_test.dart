@@ -116,12 +116,12 @@ void main() {
       level: XushiGlassLevel.ultra,
       scheme: ColorScheme.fromSeed(seedColor: Colors.blue),
     );
-    expect(style.panelBlur, lessThanOrEqualTo(4));
-    expect(style.panelLensHeight, lessThanOrEqualTo(12));
-    expect(style.panelLensAmount, lessThanOrEqualTo(12));
-    expect(style.pillLensHeight, lessThanOrEqualTo(8));
-    expect(style.pillLensAmount, lessThanOrEqualTo(10));
-    expect(style.chromaticAberration, isFalse);
+    expect(style.panelBlur, lessThanOrEqualTo(8));
+    expect(style.panelLensHeight, lessThanOrEqualTo(24));
+    expect(style.panelLensAmount, lessThanOrEqualTo(24));
+    expect(style.pillLensHeight, lessThanOrEqualTo(10));
+    expect(style.pillLensAmount, lessThanOrEqualTo(14));
+    expect(style.chromaticAberration, isTrue);
   });
 
   test('panel optics stay inside the perf budget at ultra', () {

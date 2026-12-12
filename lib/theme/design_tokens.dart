@@ -33,6 +33,11 @@ abstract final class LayoutTokens {
   static const featuredCardInset = 20.0;
   static const wideMetricMinWidth = 480.0;
 
+  /// Wide-screen breakpoint: content stays a readable column but
+  /// headings/heroes reorganise into two zones instead of stretching.
+  static const wideBreakpoint = 840.0;
+  static const wideContentMaxWidth = 760.0;
+
   static const timerDiameter = 280.0;
   static const timerStrokeWidth = 8.0;
 }
@@ -139,8 +144,8 @@ abstract final class LiquidMaterialTokens {
 
   /// Long-form grouped surface alpha: light matches the card,
   /// dark stays more opaque so body text remains readable.
-  static const groupedAlphaLight = 0.85;
-  static const groupedAlphaDark = 0.74;
+  static const groupedAlphaLight = 0.94;
+  static const groupedAlphaDark = 0.88;
 
   /// Frost blur of the reference card. Only the three true
   /// refraction surfaces blur a backdrop (inside their existing
@@ -156,6 +161,19 @@ abstract final class LiquidMaterialTokens {
   /// Top highlight strength of the cheap material gradient.
   static const highlightAlphaLight = 0.35;
   static const highlightAlphaDark = 0.10;
+
+  /// Static rim light painted on cheap material (no backdrop
+  /// sample): a bright top edge and a faint bottom shade are what
+  /// make the surface read as glass at rest.
+  static const topRimAlphaLight = 0.55;
+  static const topRimAlphaDark = 0.38;
+  static const bottomShadeAlphaLight = 0.07;
+  static const bottomShadeAlphaDark = 0.20;
+
+  /// Sheet morph entrance: the sheet grows from the bottom edge
+  /// (scale + rise, spring-settled), cheap transform only.
+  static const sheetMorphFromScale = 0.92;
+  static const sheetMorphRise = 40.0;
 
   /// Press swell: controls grow under the pointer and spring back.
   static const pressSwellScale = 0.045;

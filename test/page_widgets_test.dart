@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:xushi/pages/page_widgets.dart';
+import 'package:xushi/theme/design_tokens.dart';
 import 'package:xushi/ui/global_glass.dart';
 import 'package:xushi/theme/scheme_factory.dart';
 import 'package:xushi/theme/theme_settings.dart';
@@ -176,7 +177,7 @@ void main() {
         ),
       );
       final content = tester.getRect(find.byKey(const Key('first-item')));
-      expect(content.width, lessThanOrEqualTo(720));
+      expect(content.width, lessThanOrEqualTo(LayoutTokens.wideContentMaxWidth));
       expect(content.center.dx, closeTo(550, 0.01));
       expect(tester.getRect(find.byType(ListView)).width, 1100);
       await tester.dragFrom(const Offset(12, 500), const Offset(0, -450));
