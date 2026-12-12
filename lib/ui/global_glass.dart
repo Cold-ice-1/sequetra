@@ -109,10 +109,10 @@ class LiquidGlassStyle {
     if (highContrast) alpha = math.min(alpha + 0.22, 0.94);
     return LiquidGlassStyle(
       level: level,
-      blur: prominent ? (ultra ? 8 : 6) : (ultra ? 2 : 2),
-      lensHeight: prominent ? (ultra ? 24 : 14) : (ultra ? 12 : 8),
-      lensAmount: prominent ? (ultra ? 24 : 14) : (ultra ? 24 : 14),
-      chromaticAberration: ultra && !prominent,
+      blur: prominent ? (ultra ? 5 : 4) : (ultra ? 2 : 2),
+      lensHeight: prominent ? (ultra ? 16 : 10) : (ultra ? 12 : 8),
+      lensAmount: prominent ? (ultra ? 16 : 10) : (ultra ? 24 : 14),
+      chromaticAberration: false,
       surfaceColor: base.withValues(alpha: alpha),
     );
   }
@@ -143,6 +143,7 @@ class LiquidGlassPanel extends StatelessWidget {
     this.topOnly = false,
     this.prominent = false,
     this.overContent = false,
+    this.refract = false,
     this.tint,
   });
 
@@ -154,6 +155,13 @@ class LiquidGlassPanel extends StatelessWidget {
   final bool topOnly;
   final bool prominent;
   final bool overContent;
+
+  /// True backdrop refraction is reserved for the few large chrome
+  /// surfaces (brand bar; the Dock has its own). Small controls and
+  /// sheets use the cheap translucent material below: sampling the
+  /// backdrop per chip/button/sheet was the 0.4.2 frame cost that
+  /// made the whole app stutter, for an effect invisible at that size.
+  final bool refract;
   final Color? tint;
 
   @override
@@ -171,15 +179,42 @@ class LiquidGlassPanel extends StatelessWidget {
     final borderRadius = topOnly
         ? BorderRadius.vertical(top: Radius.circular(radius))
         : BorderRadius.circular(capsule ? 999 : radius);
-    if (!style.isGlass || scope == null) {
+    if (!style.isGlass || scope == null || !refract) {
+      final cheap = style.isGlass;
       return DecoratedBox(
         decoration: BoxDecoration(
-          color: style.surfaceColor,
+          color: cheap ? null : style.surfaceColor,
+          gradient: cheap
+              ? LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [
+                    Color.alphaBlend(
+                      Colors.white.withValues(
+                        alpha: scheme.brightness == Brightness.dark
+                            ? 0.10
+                            : 0.35,
+                      ),
+                      style.surfaceColor,
+                    ),
+                    style.surfaceColor,
+                  ],
+                )
+              : null,
           borderRadius: borderRadius,
           border: Border.all(
             color: scheme.outlineVariant.withValues(alpha: 0.5),
             width: 0.6,
           ),
+          boxShadow: cheap
+              ? [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.06),
+                    blurRadius: 12,
+                    offset: const Offset(0, 4),
+                  ),
+                ]
+              : null,
         ),
         child: child,
       );
@@ -225,62 +260,31 @@ class LiquidGlassPanel extends StatelessWidget {
 /// to the chosen accent, but lightness is pinned so text contrast and
 /// the grouped cards stay readable in both modes — this replaces both
 /// the old flat grey/black background (nothing to refract) and the
-/// earlier muddy lavender wash. Pools drift slowly; reduced-motion
-/// and level-none render a static field / plain surface.
-class LiquidBackground extends StatefulWidget {
+/// earlier muddy lavender wash. The field is static (see
+/// [LiquidBackground.phase]); level-none renders the plain surface.
+class LiquidBackground extends StatelessWidget {
   const LiquidBackground({super.key, required this.level});
 
   final XushiGlassLevel level;
 
-  @override
-  State<LiquidBackground> createState() => _LiquidBackgroundState();
-}
-
-class _LiquidBackgroundState extends State<LiquidBackground>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _drift = AnimationController(
-    vsync: this,
-    duration: const Duration(seconds: 28),
-  );
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final animate =
-        widget.level != XushiGlassLevel.none &&
-        !MediaQuery.disableAnimationsOf(context);
-    if (animate && !_drift.isAnimating) {
-      _drift.repeat(reverse: true);
-    } else if (!animate && _drift.isAnimating) {
-      _drift.stop();
-    }
-  }
-
-  @override
-  void didUpdateWidget(LiquidBackground oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    didChangeDependencies();
-  }
-
-  @override
-  void dispose() {
-    _drift.dispose();
-    super.dispose();
-  }
+  /// Fixed pool arrangement. The field used to drift on a 28s
+  /// controller: every frame repainted four full-screen radial
+  /// gradients, invalidated the captured field backdrop and forced
+  /// every glass surface to re-sample — the main 0.4.2 stutter.
+  /// A static field is captured once and costs nothing per frame;
+  /// the colour variation the glass refracts is unchanged.
+  static const double phase = 0.18;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    if (widget.level == XushiGlassLevel.none) {
+    if (level == XushiGlassLevel.none) {
       return ColoredBox(color: scheme.surface);
     }
     return RepaintBoundary(
-      child: AnimatedBuilder(
-        animation: _drift,
-        builder: (context, _) => CustomPaint(
-          painter: LiquidFieldPainter(scheme: scheme, phase: _drift.value),
-          size: Size.infinite,
-        ),
+      child: CustomPaint(
+        painter: LiquidFieldPainter(scheme: scheme, phase: phase),
+        size: Size.infinite,
       ),
     );
   }
@@ -366,7 +370,7 @@ class LiquidFieldPainter extends CustomPainter {
           pools[i].withValues(alpha: alphas[i]),
           pools[i].withValues(alpha: 0),
         ]);
-      canvas.drawRect(Offset.zero & size, paint);
+      canvas.drawCircle(centres[i], radii[i], paint);
     }
   }
 

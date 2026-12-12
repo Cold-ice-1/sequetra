@@ -92,6 +92,7 @@ void main() {
                 const Center(
                   child: LiquidGlassPanel(
                     capsule: true,
+                    refract: true,
                     child: Padding(
                       padding: EdgeInsets.all(16),
                       child: Text('glass'),
@@ -105,8 +106,9 @@ void main() {
       );
     }
 
-    testWidgets('ultra mounts a true DrawBackdrop over the field',
-        (tester) async {
+    testWidgets('ultra mounts a true DrawBackdrop over the field', (
+      tester,
+    ) async {
       final bundle = LiquidBackdropBundle();
       addTearDown(bundle.dispose);
       await tester.pumpWidget(
@@ -120,8 +122,9 @@ void main() {
       expect(find.byType(LiquidBackground), findsOneWidget);
     });
 
-    testWidgets('none mounts no backdrop element, clean solid surface',
-        (tester) async {
+    testWidgets('none mounts no backdrop element, clean solid surface', (
+      tester,
+    ) async {
       final bundle = LiquidBackdropBundle();
       addTearDown(bundle.dispose);
       await tester.pumpWidget(harness(XushiGlassLevel.none, bundle));
@@ -130,8 +133,9 @@ void main() {
       expect(find.text('glass'), findsOneWidget);
     });
 
-    testWidgets('add button is a labelled glass control that taps',
-        (tester) async {
+    testWidgets('add button is a labelled cheap-material control that taps', (
+      tester,
+    ) async {
       final bundle = LiquidBackdropBundle();
       addTearDown(bundle.dispose);
       var taps = 0;
@@ -142,10 +146,7 @@ void main() {
             level: XushiGlassLevel.standard,
             child: Scaffold(
               body: Center(
-                child: LiquidAddButton(
-                  onPressed: () => taps++,
-                  tooltip: '新建',
-                ),
+                child: LiquidAddButton(onPressed: () => taps++, tooltip: '新建'),
               ),
             ),
           ),
@@ -154,7 +155,8 @@ void main() {
       await tester.tap(find.byIcon(Icons.add));
       await tester.pump();
       expect(taps, 1);
-      expect(find.byType(DrawBackdrop), findsOneWidget);
+      // Perf guardrail: small controls never sample the backdrop.
+      expect(find.byType(DrawBackdrop), findsNothing);
     });
   });
 }

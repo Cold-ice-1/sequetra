@@ -142,7 +142,11 @@ class _ShellPageState extends State<ShellPage> with TickerProviderStateMixin {
           child: NavigationDock(
             items: xushiDockItems,
             selectedIndex: _tab,
-            onSelect: (i) => setState(() => _tab = i),
+            onSelect: (i) {
+              // Double-tapping the current tab must not rebuild the
+              // shell or restart page/backdrop work.
+              if (i != _tab) setState(() => _tab = i);
+            },
             glassLevel: settings.glassLevel,
             backdrop: _backdrops.combined,
             floating: floating,
@@ -210,6 +214,7 @@ class _BrandBar extends StatelessWidget {
         child: LiquidGlassPanel(
           capsule: true,
           prominent: true,
+          refract: true,
           child: Padding(
             padding: const EdgeInsets.fromLTRB(16, 6, 6, 6),
             child: Row(

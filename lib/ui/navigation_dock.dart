@@ -335,12 +335,12 @@ class DockLiquidStyle {
         : const Color(0xFFF9F9FB);
     return DockLiquidStyle(
       level: level,
-      panelBlur: ultra ? 8 : 6,
-      panelLensHeight: ultra ? 24 : 14,
-      panelLensAmount: ultra ? 24 : 14,
-      pillLensHeight: ultra ? 10 : 7,
-      pillLensAmount: ultra ? 14 : 10,
-      chromaticAberration: ultra,
+      panelBlur: ultra ? 4 : 3,
+      panelLensHeight: ultra ? 12 : 8,
+      panelLensAmount: ultra ? 12 : 8,
+      pillLensHeight: ultra ? 8 : 6,
+      pillLensAmount: ultra ? 10 : 8,
+      chromaticAberration: false,
       containerColor: containerBase.withValues(alpha: alpha),
       // Accent-tinted translucent pill surface: visible as glass at
       // rest, never the flat grey of Kyant's black-alpha surface.
@@ -351,7 +351,7 @@ class DockLiquidStyle {
       )!.withValues(alpha: ultra ? 0.74 : 0.82),
       // Resident rest lens: the pill refracts before any press, then
       // grows to full strength while pressed.
-      pillRestLensFactor: ultra ? 0.42 : 0.34,
+      pillRestLensFactor: ultra ? 0.30 : 0.25,
       accentColor: vividAccent(scheme),
       glowPeak: ultra
           ? GlassTokens.dockGlowPeakUltra
@@ -561,99 +561,6 @@ class DockLiquidLens extends StatelessWidget {
   }
 }
 
-/// Paints one accent-tinted glyph for the captured copy row.
-///
-/// The copy is drawn with [CustomPaint] instead of Icon/Text widgets
-/// so it never duplicates semantics or finder-visible glyphs; it only
-/// exists as pixels for the pill lens to magnify.
-class _AccentGlyphPainter extends CustomPainter {
-  _AccentGlyphPainter({
-    required this.item,
-    required this.color,
-    required this.textDirection,
-  });
-
-  final DockItem item;
-  final Color color;
-  final TextDirection textDirection;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final iconPainter = TextPainter(
-      text: TextSpan(
-        text: String.fromCharCode(item.icon.codePoint),
-        style: TextStyle(
-          fontSize: DockTokens.iconSize,
-          fontFamily: item.icon.fontFamily,
-          package: item.icon.fontPackage,
-          color: color,
-        ),
-      ),
-      textDirection: textDirection,
-    )..layout();
-    final labelPainter = TextPainter(
-      text: TextSpan(
-        text: item.label,
-        style: TextStyle(
-          fontSize: DockTokens.labelSize,
-          fontWeight: FontWeight.w600,
-          color: color,
-        ),
-      ),
-      textDirection: textDirection,
-      maxLines: 1,
-      ellipsis: '…',
-    )..layout(maxWidth: size.width);
-    final totalHeight =
-        iconPainter.height + DockTokens.glyphGap + labelPainter.height;
-    final top = (size.height - totalHeight) / 2;
-    iconPainter.paint(
-      canvas,
-      Offset((size.width - iconPainter.width) / 2, top),
-    );
-    labelPainter.paint(
-      canvas,
-      Offset(
-        (size.width - labelPainter.width) / 2,
-        top + iconPainter.height + DockTokens.glyphGap,
-      ),
-    );
-  }
-
-  @override
-  bool shouldRepaint(covariant _AccentGlyphPainter oldDelegate) =>
-      oldDelegate.item != item ||
-      oldDelegate.color != color ||
-      oldDelegate.textDirection != textDirection;
-}
-
-/// Clips its child to nothing on screen while leaving it capturable
-/// by a [BackdropLayer] — the accent row must exist as pixels for the
-/// pill, never as visible UI.
-class _Invisible extends StatelessWidget {
-  const _Invisible({required this.child});
-
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    return ClipRect(clipper: const _ClipToNothing(), child: child);
-  }
-}
-
-class _ClipToNothing extends CustomClipper<Rect> {
-  const _ClipToNothing();
-
-  @override
-  Rect getClip(Size size) => Rect.zero;
-
-  @override
-  bool shouldReclip(covariant CustomClipper<Rect> oldClipper) => false;
-}
-
-/// Desktop hover wash: `onSurface` at alpha 0.08 × opacity,
-/// following the cursor. Touch-synthesized hover events are ignored
-/// by the caller.
 class _HoverHighlight extends StatelessWidget {
   const _HoverHighlight({required this.opacity});
 
@@ -877,11 +784,6 @@ class _LiquidDockBarState extends State<_LiquidDockBar>
   /// a second tap before the parent rebuilds must not re-commit.
   int? _pendingCommit;
 
-  /// Captured accent-tinted tab row the selection pill magnifies.
-  /// Its content only changes with theme/labels, so the capture is
-  /// taken once and held, never per frame.
-  final LayerBackdrop _tabsBackdrop = LayerBackdrop();
-
   _DockPhase _phase = _DockPhase.idle;
   int? _activePointer;
   int _hitIndex = 0;
@@ -952,7 +854,6 @@ class _LiquidDockBarState extends State<_LiquidDockBar>
     _elevation.dispose();
     _jelly.dispose();
     _layout.dispose();
-    _tabsBackdrop.dispose();
     super.dispose();
   }
 
@@ -1301,58 +1202,19 @@ class _LiquidDockBarState extends State<_LiquidDockBar>
                       );
                       final pageBackdrop =
                           widget.backdrop ?? ColorBackdrop(scheme.surface);
-                      final pillBackdrop = style.isGlass
-                          ? CombinedBackdrop.of(
-                              ColorBackdrop(scheme.surface),
-                              pageBackdrop,
-                              _tabsBackdrop,
-                            )
-                          : pageBackdrop;
+                      // Pill refracts the page backdrop directly. The
+                      // old three-layer combined backdrop (surface +
+                      // page + captured accent tab row) re-captured
+                      // the tab row and re-composited every animation
+                      // frame — double-tap stutter. The accent glyph
+                      // row above the pill keeps the selected state
+                      // vivid without being magnified through it.
+                      final pillBackdrop = pageBackdrop;
                       final stack = Stack(
                         // The pressed pill grows past the panel by
                         // design; clipping would shear its corners.
                         clipBehavior: Clip.none,
                         children: [
-                          // Accent-tinted tab copy: invisible on
-                          // screen, captured for the pill lens.
-                          if (style.isGlass)
-                            Positioned.fill(
-                              child: ExcludeSemantics(
-                                child: IgnorePointer(
-                                  child: _Invisible(
-                                    child: BackdropLayer(
-                                      backdrop: _tabsBackdrop,
-                                      child: Stack(
-                                        children: [
-                                          for (
-                                            var i = 0;
-                                            i < widget.items.length;
-                                            i++
-                                          )
-                                            Positioned.fromRect(
-                                              rect: g.cellRect(
-                                                i,
-                                                widget.height,
-                                              ),
-                                              child: CustomPaint(
-                                                painter: _AccentGlyphPainter(
-                                                  item: widget.items[i],
-                                                  color: style.accentColor,
-                                                  textDirection:
-                                                      Directionality.of(
-                                                        context,
-                                                      ),
-                                                ),
-                                                size: Size.infinite,
-                                              ),
-                                            ),
-                                        ],
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
                           // Desktop hover wash.
                           if (_hoverPosition != null && _hoverOpacity > 0)
                             Positioned.fromRect(
