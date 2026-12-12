@@ -114,6 +114,74 @@ abstract final class GlassTokens {
 /// inset, the selected cell expanded so the selection pill is a wide
 /// oval (about 2.2:1) instead of a near-circle, pill inset 4 inside
 /// its cell, 24px glyph over an 11px label.
+/// Unified liquid material tokens (design-system pass, 0.4.4).
+///
+/// One material language for every glass-adjacent surface, aligned
+/// with the reference Liquid Glass design system the user pointed
+/// at (liquidglass.onemorethink.dev/docs): featured cards are a
+/// high-tint frost (white 0.85 light / deep grey 0.62 dark, frost
+/// blur ~3 where a real blur is affordable), light surfaces separate
+/// by shadow instead of a stroke, dark surfaces carry a brighter
+/// rim line, and radii stay concentric (inner = outer - inset).
+/// Long-form grouped surfaces keep a higher dark alpha than the
+/// featured card: the reference card is for one or two small cards,
+/// never long text, and readability wins there.
+///
+/// Perf contract (0.4.3 guardrails, unchanged): these tokens drive
+/// cheap translucent material only. True backdrop refraction stays
+/// reserved for the top bar, Dock panel and Dock pill; nothing here
+/// adds a backdrop sample, and every animation below is a spring
+/// that stops completely at rest.
+abstract final class LiquidMaterialTokens {
+  /// Featured-card tint alpha (reference Card values).
+  static const featuredTintAlphaLight = 0.85;
+  static const featuredTintAlphaDark = 0.62;
+
+  /// Long-form grouped surface alpha: light matches the card,
+  /// dark stays more opaque so body text remains readable.
+  static const groupedAlphaLight = 0.85;
+  static const groupedAlphaDark = 0.74;
+
+  /// Frost blur of the reference card. Only the three true
+  /// refraction surfaces blur a backdrop (inside their existing
+  /// budgets); cheap surfaces fake frost with the gradient below.
+  static const frostBlur = 3.0;
+
+  /// Rim: light surfaces have no stroke (shadow separates them);
+  /// dark surfaces get a bright rim line.
+  static const rimAlphaLight = 0.0;
+  static const rimAlphaDark = 0.22;
+  static const rimWidth = 0.7;
+
+  /// Top highlight strength of the cheap material gradient.
+  static const highlightAlphaLight = 0.35;
+  static const highlightAlphaDark = 0.10;
+
+  /// Press swell: controls grow under the pointer and spring back.
+  static const pressSwellScale = 0.045;
+  static const pressHighlightAlpha = 0.20;
+
+  /// Switch knob swell while crossing (cheap clear-glass fake:
+  /// scale + translucency + rim, settling back to solid white).
+  static const knobSwellScale = 0.38;
+  static const knobTransitAlpha = 0.55;
+
+  /// Concentric inner radius for a surface inset inside another.
+  static double concentricRadius(double outer, double inset) =>
+      (outer - inset).clamp(0.0, outer);
+
+  static List<BoxShadow> cardShadows(Brightness brightness) {
+    final dark = brightness == Brightness.dark;
+    return [
+      BoxShadow(
+        color: Colors.black.withValues(alpha: dark ? 0.30 : 0.08),
+        blurRadius: dark ? 18 : 16,
+        offset: const Offset(0, 6),
+      ),
+    ];
+  }
+}
+
 abstract final class DockTokens {
   static const height = 62.0;
   static const sideMargin = 16.0;

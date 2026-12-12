@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:material_color_utilities/material_color_utilities.dart';
 
+import 'design_tokens.dart';
 import 'theme_settings.dart';
 
 /// Generates a Material [ColorScheme] from a seed color using HCT schemes
@@ -207,9 +208,14 @@ class SchemeFactory {
           .apply(bodyColor: scheme.onSurface, displayColor: scheme.onSurface),
       cardTheme: CardThemeData(
         // Translucent grouped surface over the colour field.
-        color: scheme.surfaceContainerLow.withValues(alpha: dark ? 0.72 : 0.78),
-        elevation: 0,
-        shadowColor: Colors.transparent,
+        color: scheme.surfaceContainerLow.withValues(
+          alpha: dark
+              ? LiquidMaterialTokens.groupedAlphaDark
+              : LiquidMaterialTokens.groupedAlphaLight,
+        ),
+        // Light cards separate by shadow, not a stroke.
+        elevation: dark ? 0 : 1.5,
+        shadowColor: Colors.black.withValues(alpha: dark ? 0 : 0.10),
         surfaceTintColor: Colors.transparent,
         margin: EdgeInsets.zero,
         shape: cardShape,

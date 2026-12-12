@@ -3,7 +3,9 @@ import 'dart:ui' as ui;
 
 import 'package:fluid_glass/fluid_glass.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/physics.dart';
 
+import '../theme/design_tokens.dart';
 import '../theme/theme_settings.dart';
 
 /// Global liquid-glass plumbing.
@@ -192,8 +194,8 @@ class LiquidGlassPanel extends StatelessWidget {
                     Color.alphaBlend(
                       Colors.white.withValues(
                         alpha: scheme.brightness == Brightness.dark
-                            ? 0.10
-                            : 0.35,
+                            ? LiquidMaterialTokens.highlightAlphaDark
+                            : LiquidMaterialTokens.highlightAlphaLight,
                       ),
                       style.surfaceColor,
                     ),
@@ -202,18 +204,18 @@ class LiquidGlassPanel extends StatelessWidget {
                 )
               : null,
           borderRadius: borderRadius,
+          // Reference material rule: light surfaces separate by
+          // shadow, no stroke; dark surfaces carry a bright rim.
           border: Border.all(
-            color: scheme.outlineVariant.withValues(alpha: 0.5),
-            width: 0.6,
+            color: Colors.white.withValues(
+              alpha: scheme.brightness == Brightness.dark
+                  ? LiquidMaterialTokens.rimAlphaDark
+                  : LiquidMaterialTokens.rimAlphaLight,
+            ),
+            width: LiquidMaterialTokens.rimWidth,
           ),
           boxShadow: cheap
-              ? [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.06),
-                    blurRadius: 12,
-                    offset: const Offset(0, 4),
-                  ),
-                ]
+              ? LiquidMaterialTokens.cardShadows(scheme.brightness)
               : null,
         ),
         child: child,
@@ -379,6 +381,119 @@ class LiquidFieldPainter extends CustomPainter {
       oldDelegate.phase != phase || oldDelegate.scheme != scheme;
 }
 
+/// Press swell for cheap-material controls: the control grows a
+/// little under the pointer with a highlight that follows the
+/// touch point, then springs back on release — the reference
+/// Button behaviour, faked with scale + a painted gradient so it
+/// never samples the backdrop. The spring runs only while moving
+/// and stops completely at rest; reduced motion disables it.
+class LiquidPressable extends StatefulWidget {
+  const LiquidPressable({super.key, required this.child, this.enabled = true});
+
+  final Widget child;
+  final bool enabled;
+
+  /// Scale for a swell progress in 0..1 (pure, for tests).
+  static double scaleFor(double progress) =>
+      1 + LiquidMaterialTokens.pressSwellScale * progress.clamp(0.0, 1.0);
+
+  @override
+  State<LiquidPressable> createState() => _LiquidPressableState();
+}
+
+class _LiquidPressableState extends State<LiquidPressable>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _swell = AnimationController.unbounded(
+    vsync: this,
+  );
+  Alignment _highlight = Alignment.center;
+
+  @override
+  void dispose() {
+    _swell.dispose();
+    super.dispose();
+  }
+
+  void _springTo(double target) {
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _swell.value = 0;
+      return;
+    }
+    _swell.animateWith(
+      SpringSimulation(
+        const SpringDescription(mass: 1, stiffness: 340, damping: 21),
+        _swell.value,
+        target,
+        _swell.velocity,
+      ),
+    );
+  }
+
+  void _down(PointerDownEvent e) {
+    if (!widget.enabled) return;
+    final box = context.findRenderObject() as RenderBox?;
+    if (box != null && box.hasSize && box.size.width > 0) {
+      final local = box.globalToLocal(e.position);
+      _highlight = Alignment(
+        (local.dx / box.size.width * 2 - 1).clamp(-1.0, 1.0),
+        (local.dy / box.size.height * 2 - 1).clamp(-1.0, 1.0),
+      );
+    }
+    _springTo(1);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Listener(
+      onPointerDown: _down,
+      onPointerUp: (_) => _springTo(0),
+      onPointerCancel: (_) => _springTo(0),
+      child: AnimatedBuilder(
+        animation: _swell,
+        builder: (context, child) {
+          final progress = _swell.value.clamp(0.0, 1.0);
+          return Transform.scale(
+            scale: LiquidPressable.scaleFor(_swell.value),
+            child: Stack(
+              // Passthrough keeps the child's own sizing (a button
+              // in a list still fills the row); a loose Stack would
+              // shrink it to content at the top-left.
+              fit: StackFit.passthrough,
+              clipBehavior: Clip.none,
+              children: [
+                child!,
+                if (progress > 0.01)
+                  Positioned.fill(
+                    child: IgnorePointer(
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(999),
+                          gradient: RadialGradient(
+                            center: _highlight,
+                            radius: 1.1,
+                            colors: [
+                              Colors.white.withValues(
+                                alpha:
+                                    LiquidMaterialTokens.pressHighlightAlpha *
+                                    progress,
+                              ),
+                              Colors.white.withValues(alpha: 0),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          );
+        },
+        child: widget.child,
+      ),
+    );
+  }
+}
+
 /// A glass primary/tonal button (Kyant LiquidButton optics).
 class LiquidGlassButton extends StatelessWidget {
   const LiquidGlassButton({
@@ -408,41 +523,44 @@ class LiquidGlassButton extends StatelessWidget {
       enabled: enabled,
       child: Opacity(
         opacity: enabled ? 1 : 0.45,
-        child: LiquidGlassPanel(
-          capsule: true,
-          tint: tinted ? scheme.primaryContainer : null,
-          child: Material(
-            color: Colors.transparent,
-            child: InkWell(
-              onTap: onPressed,
-              customBorder: const StadiumBorder(),
-              child: ConstrainedBox(
-                constraints: BoxConstraints(
-                  minWidth: minimumSize.width,
-                  minHeight: minimumSize.height,
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 20),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      if (icon != null) ...[
-                        Icon(icon, size: 20, color: foreground),
-                        const SizedBox(width: 8),
+        child: LiquidPressable(
+          enabled: enabled,
+          child: LiquidGlassPanel(
+            capsule: true,
+            tint: tinted ? scheme.primaryContainer : null,
+            child: Material(
+              color: Colors.transparent,
+              child: InkWell(
+                onTap: onPressed,
+                customBorder: const StadiumBorder(),
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    minWidth: minimumSize.width,
+                    minHeight: minimumSize.height,
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 20),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        if (icon != null) ...[
+                          Icon(icon, size: 20, color: foreground),
+                          const SizedBox(width: 8),
+                        ],
+                        DefaultTextStyle(
+                          style:
+                              (Theme.of(context).textTheme.labelLarge ??
+                                      const TextStyle())
+                                  .copyWith(
+                                    color: foreground,
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                          child: child,
+                        ),
                       ],
-                      DefaultTextStyle(
-                        style:
-                            (Theme.of(context).textTheme.labelLarge ??
-                                    const TextStyle())
-                                .copyWith(
-                                  color: foreground,
-                                  fontSize: 15,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                        child: child,
-                      ),
-                    ],
+                    ),
                   ),
                 ),
               ),
@@ -473,21 +591,23 @@ class LiquidAddButton extends StatelessWidget {
       child: Semantics(
         button: true,
         label: tooltip,
-        child: LiquidGlassPanel(
-          capsule: true,
-          tint: scheme.primaryContainer,
-          child: Material(
-            color: Colors.transparent,
-            child: InkWell(
-              onTap: onPressed,
-              customBorder: const CircleBorder(),
-              child: SizedBox(
-                width: 48,
-                height: 48,
-                child: Icon(
-                  Icons.add,
-                  size: 24,
-                  color: scheme.onPrimaryContainer,
+        child: LiquidPressable(
+          child: LiquidGlassPanel(
+            capsule: true,
+            tint: scheme.primaryContainer,
+            child: Material(
+              color: Colors.transparent,
+              child: InkWell(
+                onTap: onPressed,
+                customBorder: const CircleBorder(),
+                child: SizedBox(
+                  width: 48,
+                  height: 48,
+                  child: Icon(
+                    Icons.add,
+                    size: 24,
+                    color: scheme.onPrimaryContainer,
+                  ),
                 ),
               ),
             ),
@@ -523,25 +643,28 @@ class LiquidChip extends StatelessWidget {
       label: label,
       child: Opacity(
         opacity: enabled ? 1 : 0.45,
-        child: LiquidGlassPanel(
-          capsule: true,
-          tint: selected ? scheme.primaryContainer : null,
-          child: Material(
-            color: Colors.transparent,
-            child: InkWell(
-              onTap: enabled ? () => onSelected!(!selected) : null,
-              customBorder: const StadiumBorder(),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 10,
-                ),
-                child: Text(
-                  label,
-                  style: TextStyle(
-                    color: foreground,
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
+        child: LiquidPressable(
+          enabled: enabled,
+          child: LiquidGlassPanel(
+            capsule: true,
+            tint: selected ? scheme.primaryContainer : null,
+            child: Material(
+              color: Colors.transparent,
+              child: InkWell(
+                onTap: enabled ? () => onSelected!(!selected) : null,
+                customBorder: const StadiumBorder(),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 10,
+                  ),
+                  child: Text(
+                    label,
+                    style: TextStyle(
+                      color: foreground,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                 ),
               ),
@@ -562,6 +685,23 @@ Color groupedSurfaceOf(BuildContext context) {
     return scheme.surfaceContainerLow;
   }
   return scheme.surfaceContainerLow.withValues(
-    alpha: scheme.brightness == Brightness.dark ? 0.72 : 0.78,
+    alpha: scheme.brightness == Brightness.dark
+        ? LiquidMaterialTokens.groupedAlphaDark
+        : LiquidMaterialTokens.groupedAlphaLight,
+  );
+}
+
+/// Featured (hero) card surface: the reference Card tint — white
+/// 0.85 in light, deep grey 0.62 in dark. For one or two small
+/// cards per page only; long-form surfaces use [groupedSurfaceOf].
+Color featuredSurfaceOf(BuildContext context, {Color? base}) {
+  final scheme = Theme.of(context).colorScheme;
+  final level = LiquidGlassScope.maybeOf(context)?.level;
+  final fill = base ?? scheme.surfaceContainerLow;
+  if (level == null || level == XushiGlassLevel.none) return fill;
+  return fill.withValues(
+    alpha: scheme.brightness == Brightness.dark
+        ? LiquidMaterialTokens.featuredTintAlphaDark
+        : LiquidMaterialTokens.featuredTintAlphaLight,
   );
 }

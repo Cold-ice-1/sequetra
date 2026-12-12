@@ -161,17 +161,22 @@ class GlassCard extends StatelessWidget {
     // Content-layer grouped surface: translucent so the colour field
     // shows through and coordinates with the glass chrome, but not
     // itself glass (HIG: glass is the control layer only).
-    final fill = fallbackColor ?? scheme.surfaceContainerLow;
+    final dark = scheme.brightness == Brightness.dark;
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: fill.withValues(
-          alpha: scheme.brightness == Brightness.dark ? 0.72 : 0.78,
-        ),
+        // Reference Card material: featured tint 0.85/0.62, light
+        // separates by shadow with no stroke, dark gets a bright rim.
+        color: featuredSurfaceOf(context, base: fallbackColor),
         borderRadius: BorderRadius.circular(radius),
         border: Border.all(
-          color: scheme.outlineVariant.withValues(alpha: 0.35),
-          width: 0.6,
+          color: Colors.white.withValues(
+            alpha: dark
+                ? LiquidMaterialTokens.rimAlphaDark
+                : LiquidMaterialTokens.rimAlphaLight,
+          ),
+          width: LiquidMaterialTokens.rimWidth,
         ),
+        boxShadow: LiquidMaterialTokens.cardShadows(scheme.brightness),
       ),
       child: Padding(padding: padding, child: child),
     );

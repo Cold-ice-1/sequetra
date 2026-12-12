@@ -1,8 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../motion/motion.dart';
 import '../theme/design_tokens.dart';
-import 'global_glass.dart';
 
 /// Small building blocks for the design center and module pages.
 /// no stock Material list tiles / radio buttons.
@@ -61,8 +59,10 @@ class SectionTitle extends StatelessWidget {
   }
 }
 
-/// A selectable option card with a thumbnail area and a label.
-class XushiToggle extends StatelessWidget {
+/// Liquid switch: the knob swells into a clear-glass lens while it
+/// crosses (scale + translucency + bright rim, cheap material — no
+/// backdrop sample) and settles back to solid white at rest.
+class XushiToggle extends StatefulWidget {
   const XushiToggle({
     super.key,
     required this.value,
@@ -74,34 +74,101 @@ class XushiToggle extends StatelessWidget {
   final ValueChanged<bool> onChanged;
   final bool enabled;
 
+  /// Knob scale for a crossing progress in 0..1 (pure, for tests):
+  /// 1 at both ends, swollen mid-crossing.
+  static double knobScaleFor(double progress) {
+    final p = progress.clamp(0.0, 1.0);
+    final swell = 1 - (2 * p - 1) * (2 * p - 1);
+    return 1 + LiquidMaterialTokens.knobSwellScale * swell;
+  }
+
+  @override
+  State<XushiToggle> createState() => _XushiToggleState();
+}
+
+class _XushiToggleState extends State<XushiToggle>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _cross = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 340),
+    value: widget.value ? 1 : 0,
+  );
+
+  @override
+  void didUpdateWidget(XushiToggle oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.value != widget.value) {
+      if (MediaQuery.disableAnimationsOf(context)) {
+        _cross.value = widget.value ? 1 : 0;
+      } else {
+        _cross.animateTo(widget.value ? 1 : 0, curve: Curves.easeOutBack);
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _cross.dispose();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     return Opacity(
-      opacity: enabled ? 1 : 0.4,
+      opacity: widget.enabled ? 1 : 0.4,
       child: GestureDetector(
-        onTap: enabled ? () => onChanged(!value) : null,
-        child: AnimatedContainer(
-          duration: MotionTokens.controlFade,
-          curve: MotionTokens.fadeIn,
-          width: 50,
-          height: 30,
-          padding: const EdgeInsets.all(3),
-          decoration: BoxDecoration(
-            color: value
-                ? scheme.primary.withValues(alpha: 0.85)
-                : scheme.surfaceContainerHighest.withValues(alpha: 0.7),
-            borderRadius: BorderRadius.circular(16),
-          ),
-          child: AnimatedAlign(
-            duration: MotionTokens.controlFade,
-            curve: MotionTokens.fadeIn,
-            alignment: value ? Alignment.centerRight : Alignment.centerLeft,
-            child: const LiquidGlassPanel(
-              capsule: true,
-              child: SizedBox(width: 24, height: 24),
-            ),
-          ),
+        onTap: widget.enabled ? () => widget.onChanged(!widget.value) : null,
+        child: AnimatedBuilder(
+          animation: _cross,
+          builder: (context, _) {
+            final p = _cross.value.clamp(0.0, 1.0);
+            final transit = 1 - (2 * p - 1) * (2 * p - 1);
+            return Container(
+              width: 50,
+              height: 30,
+              padding: const EdgeInsets.all(3),
+              decoration: BoxDecoration(
+                color: Color.lerp(
+                  scheme.surfaceContainerHighest.withValues(alpha: 0.7),
+                  scheme.primary.withValues(alpha: 0.85),
+                  p,
+                ),
+                borderRadius: BorderRadius.circular(16),
+              ),
+              child: Align(
+                alignment: Alignment(p * 2 - 1, 0),
+                child: Transform.scale(
+                  scale: XushiToggle.knobScaleFor(p),
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: Colors.white.withValues(
+                        alpha:
+                            1 -
+                            (1 - LiquidMaterialTokens.knobTransitAlpha) *
+                                transit,
+                      ),
+                      border: Border.all(
+                        color: Colors.white.withValues(
+                          alpha: 0.25 + 0.55 * transit,
+                        ),
+                        width: LiquidMaterialTokens.rimWidth,
+                      ),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: 0.18),
+                          blurRadius: 6,
+                          offset: const Offset(0, 2),
+                        ),
+                      ],
+                    ),
+                    child: const SizedBox(width: 24, height: 24),
+                  ),
+                ),
+              ),
+            );
+          },
         ),
       ),
     );

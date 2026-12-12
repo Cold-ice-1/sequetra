@@ -475,7 +475,22 @@ class DockLiquidLens extends StatelessWidget {
     required this.level,
     required this.backdrop,
     required this.elevation,
+    this.clarity = 0,
   });
+
+  /// Tint alpha factor for a clarity in 0..1 (pure, for tests):
+  /// full accent tint at rest, clearing as the lens travels.
+  static double tintAlphaFactor(double clarity) =>
+      1 - 0.72 * clarity.clamp(0.0, 1.0);
+
+  /// Travel clarity for a fractional pill position (pure): 0 on a
+  /// cell, 1 midway between cells, so the travelling lens reads as
+  /// clear glass bending the tabs it passes and settles back to
+  /// the flat tinted pill.
+  static double travelClarity(double position) {
+    final frac = (position - position.floorToDouble()).abs();
+    return (1 - (2 * frac - 1).abs()).clamp(0.0, 1.0);
+  }
 
   final XushiGlassLevel level;
 
@@ -484,6 +499,11 @@ class DockLiquidLens extends StatelessWidget {
 
   /// 0 at rest, 1 while pressed; scales the pill lens.
   final double elevation;
+
+  /// 0 at rest, 1 while travelling between tabs; clears the tint
+  /// and strengthens the lens/highlight without any extra backdrop
+  /// sample (same single DrawBackdrop, different paint values).
+  final double clarity;
 
   @override
   Widget build(BuildContext context) {
@@ -510,7 +530,10 @@ class DockLiquidLens extends StatelessWidget {
         ),
       );
     }
-    final progress = elevation.clamp(0.0, 1.0);
+    final progress = math.max(
+      elevation.clamp(0.0, 1.0),
+      clarity.clamp(0.0, 1.0) * 0.9,
+    );
     final lensFactor =
         style.pillRestLensFactor + (1 - style.pillRestLensFactor) * progress;
     return DrawBackdrop(
@@ -545,7 +568,9 @@ class DockLiquidLens extends StatelessWidget {
           rect,
           Paint()
             ..color = style.pillSurfaceColor.withValues(
-              alpha: style.pillSurfaceColor.a * (1 - 0.55 * progress),
+              alpha:
+                  style.pillSurfaceColor.a *
+                  DockLiquidLens.tintAlphaFactor(progress),
             ),
         );
         canvas.drawRect(
@@ -1238,6 +1263,20 @@ class _LiquidDockBarState extends State<_LiquidDockBar>
                                   level: widget.glassLevel,
                                   backdrop: pillBackdrop,
                                   elevation: elevation,
+                                  // Travelling lens clears and bends
+                                  // what it passes; at rest clarity is
+                                  // exactly 0 and the tinted pill is
+                                  // back. Derived from the existing
+                                  // position animation — no new ticker,
+                                  // no extra backdrop sample.
+                                  clarity: disableAnimations
+                                      ? 0
+                                      : math.max(
+                                          DockLiquidLens.travelClarity(pos),
+                                          DockJelly.saturate(
+                                            _position.velocity.abs() / 3,
+                                          ),
+                                        ),
                                 ),
                               ),
                             ),

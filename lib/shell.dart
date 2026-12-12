@@ -120,14 +120,34 @@ class _ShellPageState extends State<ShellPage> with TickerProviderStateMixin {
                         ? bottomInset
                         : DockTokens.height + bottomInset,
                   ),
-                  child: XushiTabView(
-                    index: _tab,
-                    animation: settings.tabAnimation,
+                  child: Stack(
                     children: [
-                      const DaysPage(),
-                      const FocusPage(),
-                      StudyPage(onNewTask: _openSheet),
-                      const SchedulePage(),
+                      XushiTabView(
+                        index: _tab,
+                        animation: settings.tabAnimation,
+                        children: [
+                          const DaysPage(),
+                          const FocusPage(),
+                          StudyPage(onNewTask: _openSheet),
+                          const SchedulePage(),
+                        ],
+                      ),
+                      // Scroll-edge fades: content dissolves under
+                      // the floating chrome instead of ending in a
+                      // hard line. Static gradients, painted once,
+                      // no backdrop sample and no repaint at rest.
+                      const Positioned(
+                        top: 0,
+                        left: 0,
+                        right: 0,
+                        child: _ScrollEdgeFade(top: true),
+                      ),
+                      const Positioned(
+                        bottom: 0,
+                        left: 0,
+                        right: 0,
+                        child: _ScrollEdgeFade(top: false),
+                      ),
                     ],
                   ),
                 ),
@@ -193,6 +213,31 @@ class _ShellPageState extends State<ShellPage> with TickerProviderStateMixin {
               ),
             ],
           ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ScrollEdgeFade extends StatelessWidget {
+  const _ScrollEdgeFade({required this.top});
+  final bool top;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final edge = scheme.surface.withValues(alpha: 0.38);
+    return IgnorePointer(
+      child: SizedBox(
+        height: top ? 26 : 72,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: top ? Alignment.topCenter : Alignment.bottomCenter,
+              end: top ? Alignment.bottomCenter : Alignment.topCenter,
+              colors: [edge, edge.withValues(alpha: 0)],
+            ),
+          ),
         ),
       ),
     );
