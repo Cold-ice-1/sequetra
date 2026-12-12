@@ -421,7 +421,7 @@ void main() {
         expect(style.color, scheme.onSurface);
       }
       for (final item in [
-        (text: '保存', color: scheme.onPrimaryContainer),
+        (text: '保存', color: scheme.onPrimary),
         (text: '取消', color: scheme.primary),
       ]) {
         final style = _renderedStyle(tester, _inSheet(find.text(item.text)));

@@ -98,20 +98,22 @@ class GlassProgram {
     state.value = GlassProgramState.loading;
     d.programState = GlassProgramState.loading;
     d._changed();
-    ui.FragmentProgram.fromAsset('shaders/liquid_glass.frag').then((p) {
-      program = p;
-      state.value = GlassProgramState.ready;
-      d.programState = GlassProgramState.ready;
-      d.failureReason = null;
-      _syncFallback();
-      d._changed();
-    }).catchError((Object e) {
-      state.value = GlassProgramState.failed;
-      d.programState = GlassProgramState.failed;
-      d.failureReason = e.toString();
-      _syncFallback();
-      d._changed();
-    });
+    ui.FragmentProgram.fromAsset('shaders/liquid_glass.frag')
+        .then((p) {
+          program = p;
+          state.value = GlassProgramState.ready;
+          d.programState = GlassProgramState.ready;
+          d.failureReason = null;
+          _syncFallback();
+          d._changed();
+        })
+        .catchError((Object e) {
+          state.value = GlassProgramState.failed;
+          d.programState = GlassProgramState.failed;
+          d.failureReason = e.toString();
+          _syncFallback();
+          d._changed();
+        });
   }
 
   static void registerUltraSurface({required bool mounted}) {
@@ -126,18 +128,19 @@ class GlassProgram {
     d.backendLabel = state.value == GlassProgramState.ready && !usageFailed
         ? 'Impeller · Shader filter available'
         : usageFailed
-            ? 'Shader filter unavailable on this engine'
-            : 'Shader program ${state.value.name}';
-    final active = ultraSurfaces > 0 &&
+        ? 'Shader filter unavailable on this engine'
+        : 'Shader program ${state.value.name}';
+    final active =
+        ultraSurfaces > 0 &&
         (state.value != GlassProgramState.ready || usageFailed);
     d.fallbackActive = active;
     d.fallbackReason = !active
         ? null
         : usageFailed
-            ? 'shader unusable on this engine: $usageFailureReason'
-            : state.value == GlassProgramState.failed
-                ? 'shader program failed: ${d.failureReason}'
-                : 'shader program ${state.value.name}';
+        ? 'shader unusable on this engine: $usageFailureReason'
+        : state.value == GlassProgramState.failed
+        ? 'shader program failed: ${d.failureReason}'
+        : 'shader program ${state.value.name}';
   }
 }
 
@@ -239,8 +242,9 @@ class _LiquidGlassSurfaceState extends State<LiquidGlassSurface> {
     final scheme = Theme.of(context).colorScheme;
     final radius = widget.borderRadius;
     final tint = widget.tint ?? scheme.surface.withValues(alpha: 0.55);
-    GlassDiagnostics.instance.devicePixelRatio =
-        MediaQuery.devicePixelRatioOf(context);
+    GlassDiagnostics.instance.devicePixelRatio = MediaQuery.devicePixelRatioOf(
+      context,
+    );
 
     if (widget.level == XushiGlassLevel.none) {
       return DecoratedBox(
@@ -248,7 +252,9 @@ class _LiquidGlassSurfaceState extends State<LiquidGlassSurface> {
           color: widget.fallbackColor ?? scheme.surfaceContainer,
           borderRadius: radius,
           border: Border.all(
-              color: scheme.outlineVariant.withValues(alpha: 0.5), width: 0.5),
+            color: scheme.outlineVariant.withValues(alpha: 0.5),
+            width: 0.5,
+          ),
         ),
         child: widget.child,
       );
@@ -257,7 +263,8 @@ class _LiquidGlassSurfaceState extends State<LiquidGlassSurface> {
     return ValueListenableBuilder<GlassProgramState>(
       valueListenable: GlassProgram.state,
       builder: (context, programState, _) {
-        var useShader = widget.level == XushiGlassLevel.ultra &&
+        var useShader =
+            widget.level == XushiGlassLevel.ultra &&
             programState == GlassProgramState.ready &&
             GlassProgram.program != null &&
             !GlassProgram.usageFailed;
@@ -271,52 +278,60 @@ class _LiquidGlassSurfaceState extends State<LiquidGlassSurface> {
             children: [
               Positioned.fill(
                 child: useShader
-                    ? LayoutBuilder(builder: (context, constraints) {
-                        final shader = _shader!;
-                        final dpr = MediaQuery.devicePixelRatioOf(context);
-                        final w = constraints.maxWidth;
-                        final h = constraints.maxHeight;
-                        final shaderRadius =
-                            _effectiveShaderRadius(radius, Size(w, h));
-                        shader
-                          ..setFloat(0, w * dpr)
-                          ..setFloat(1, h * dpr)
-                          ..setFloat(2, shaderRadius * dpr)
-                          ..setFloat(3, tint.r)
-                          ..setFloat(4, tint.g)
-                          ..setFloat(5, tint.b)
-                          ..setFloat(6, 0.28) // tint strength
-                          ..setFloat(7, 22 * dpr) // refraction, physical px
-                          ..setFloat(8, 0.35) // rim strength
-                          ..setFloat(9, 0.5) // highlight center
-                          ..setFloat(10, 0.6) // highlight strength
-                          ..setFloat(11, 0)
-                          ..setFloat(12, 0)
-                          ..setFloat(13, 0)
-                          ..setFloat(14, 0)
-                          ..setFloat(15, 1)
-                          ..setFloat(16, 0)
-                          ..setFloat(17, 0)
-                          ..setFloat(18, 1);
-                        final filter = _tryShaderFilter();
-                        if (filter == null) {
-                          return BackdropFilter(
-                            filter: ui.ImageFilter.blur(
-                                sigmaX: widget.blurSigma,
-                                sigmaY: widget.blurSigma),
-                            child:
-                                ColoredBox(color: tint.withValues(alpha: 0.35)),
+                    ? LayoutBuilder(
+                        builder: (context, constraints) {
+                          final shader = _shader!;
+                          final dpr = MediaQuery.devicePixelRatioOf(context);
+                          final w = constraints.maxWidth;
+                          final h = constraints.maxHeight;
+                          final shaderRadius = _effectiveShaderRadius(
+                            radius,
+                            Size(w, h),
                           );
-                        }
-                        return _GlassGeometryFilter(
-                          shader: shader,
-                          devicePixelRatio: dpr,
-                          child: const SizedBox.expand(),
-                        );
-                      })
+                          shader
+                            ..setFloat(0, w * dpr)
+                            ..setFloat(1, h * dpr)
+                            ..setFloat(2, shaderRadius * dpr)
+                            ..setFloat(3, tint.r)
+                            ..setFloat(4, tint.g)
+                            ..setFloat(5, tint.b)
+                            ..setFloat(6, 0.28) // tint strength
+                            ..setFloat(7, 22 * dpr) // refraction, physical px
+                            ..setFloat(8, 0.35) // rim strength
+                            ..setFloat(9, 0.5) // highlight center
+                            ..setFloat(10, 0.6) // highlight strength
+                            ..setFloat(11, 0)
+                            ..setFloat(12, 0)
+                            ..setFloat(13, 0)
+                            ..setFloat(14, 0)
+                            ..setFloat(15, 1)
+                            ..setFloat(16, 0)
+                            ..setFloat(17, 0)
+                            ..setFloat(18, 1);
+                          final filter = _tryShaderFilter();
+                          if (filter == null) {
+                            return BackdropFilter(
+                              filter: ui.ImageFilter.blur(
+                                sigmaX: widget.blurSigma,
+                                sigmaY: widget.blurSigma,
+                              ),
+                              child: ColoredBox(
+                                color: tint.withValues(alpha: 0.35),
+                              ),
+                            );
+                          }
+                          return _GlassGeometryFilter(
+                            shader: shader,
+                            devicePixelRatio: dpr,
+                            child: const SizedBox.expand(),
+                          );
+                        },
+                      )
                     : BackdropFilter(
                         filter: ui.ImageFilter.blur(
-                            sigmaX: widget.blurSigma, sigmaY: widget.blurSigma),
+                          sigmaX: widget.blurSigma,
+                          sigmaY: widget.blurSigma,
+                        ),
                         child: ColoredBox(color: tint.withValues(alpha: 0.35)),
                       ),
               ),
@@ -433,7 +448,8 @@ class _LiquidGlassLensState extends State<LiquidGlassLens> {
     return ValueListenableBuilder<GlassProgramState>(
       valueListenable: GlassProgram.state,
       builder: (context, programState, _) {
-        var useShader = widget.level == XushiGlassLevel.ultra &&
+        var useShader =
+            widget.level == XushiGlassLevel.ultra &&
             programState == GlassProgramState.ready &&
             GlassProgram.program != null &&
             !GlassProgram.usageFailed;
@@ -443,53 +459,53 @@ class _LiquidGlassLensState extends State<LiquidGlassLens> {
         return ClipRRect(
           borderRadius: widget.borderRadius,
           child: useShader
-              ? LayoutBuilder(builder: (context, constraints) {
-                  final dpr = MediaQuery.devicePixelRatioOf(context);
-                  final shader = _shader!;
-                  final shaderRadius = _effectiveShaderRadius(
-                    widget.borderRadius,
-                    Size(constraints.maxWidth, constraints.maxHeight),
-                  );
-                  shader
-                    ..setFloat(0, constraints.maxWidth * dpr)
-                    ..setFloat(1, constraints.maxHeight * dpr)
-                    ..setFloat(2, shaderRadius * dpr)
-                    ..setFloat(3, widget.tint.r)
-                    ..setFloat(4, widget.tint.g)
-                    ..setFloat(5, widget.tint.b)
-                    ..setFloat(6, 0.16)
-                    ..setFloat(7, 26 * dpr)
-                    ..setFloat(8, 0.5)
-                    ..setFloat(9, widget.highlightX.clamp(0.0, 1.0))
-                    ..setFloat(10, widget.highlightStrength)
-                    ..setFloat(11, 0)
-                    ..setFloat(12, 0)
-                    ..setFloat(13, 0)
-                    ..setFloat(14, 0)
-                    ..setFloat(15, 1)
-                    ..setFloat(16, 0)
-                    ..setFloat(17, 0)
-                    ..setFloat(18, 1);
-                  final filter = _tryFilter();
-                  if (filter == null) {
-                    return BackdropFilter(
-                      filter: ui.ImageFilter.blur(sigmaX: 10, sigmaY: 10),
-                      child: ColoredBox(
-                        color: widget.tint.withValues(alpha: 0.45),
-                      ),
+              ? LayoutBuilder(
+                  builder: (context, constraints) {
+                    final dpr = MediaQuery.devicePixelRatioOf(context);
+                    final shader = _shader!;
+                    final shaderRadius = _effectiveShaderRadius(
+                      widget.borderRadius,
+                      Size(constraints.maxWidth, constraints.maxHeight),
                     );
-                  }
-                  return _GlassGeometryFilter(
-                    shader: shader,
-                    devicePixelRatio: dpr,
-                    child: const SizedBox.expand(),
-                  );
-                })
+                    shader
+                      ..setFloat(0, constraints.maxWidth * dpr)
+                      ..setFloat(1, constraints.maxHeight * dpr)
+                      ..setFloat(2, shaderRadius * dpr)
+                      ..setFloat(3, widget.tint.r)
+                      ..setFloat(4, widget.tint.g)
+                      ..setFloat(5, widget.tint.b)
+                      ..setFloat(6, 0.16)
+                      ..setFloat(7, 26 * dpr)
+                      ..setFloat(8, 0.5)
+                      ..setFloat(9, widget.highlightX.clamp(0.0, 1.0))
+                      ..setFloat(10, widget.highlightStrength)
+                      ..setFloat(11, 0)
+                      ..setFloat(12, 0)
+                      ..setFloat(13, 0)
+                      ..setFloat(14, 0)
+                      ..setFloat(15, 1)
+                      ..setFloat(16, 0)
+                      ..setFloat(17, 0)
+                      ..setFloat(18, 1);
+                    final filter = _tryFilter();
+                    if (filter == null) {
+                      return BackdropFilter(
+                        filter: ui.ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+                        child: ColoredBox(
+                          color: widget.tint.withValues(alpha: 0.45),
+                        ),
+                      );
+                    }
+                    return _GlassGeometryFilter(
+                      shader: shader,
+                      devicePixelRatio: dpr,
+                      child: const SizedBox.expand(),
+                    );
+                  },
+                )
               : BackdropFilter(
                   filter: ui.ImageFilter.blur(sigmaX: 10, sigmaY: 10),
-                  child: ColoredBox(
-                    color: widget.tint.withValues(alpha: 0.45),
-                  ),
+                  child: ColoredBox(color: widget.tint.withValues(alpha: 0.45)),
                 ),
         );
       },
@@ -501,10 +517,11 @@ class _LiquidGlassLensState extends State<LiquidGlassLens> {
 /// An image filter ancestor creates a new input coordinate space, so the
 /// nearest such render object is the transform target.
 class _GlassGeometryFilter extends SingleChildRenderObjectWidget {
-  const _GlassGeometryFilter(
-      {required this.shader,
-      required this.devicePixelRatio,
-      required super.child});
+  const _GlassGeometryFilter({
+    required this.shader,
+    required this.devicePixelRatio,
+    required super.child,
+  });
   final ui.FragmentShader shader;
   final double devicePixelRatio;
 
@@ -514,7 +531,9 @@ class _GlassGeometryFilter extends SingleChildRenderObjectWidget {
 
   @override
   void updateRenderObject(
-      BuildContext context, _RenderGlassGeometryFilter renderObject) {
+    BuildContext context,
+    _RenderGlassGeometryFilter renderObject,
+  ) {
     renderObject.update(shader, devicePixelRatio);
   }
 }

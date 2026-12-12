@@ -14,13 +14,14 @@ import 'pages/page_widgets.dart'
 import 'pages/focus_page.dart';
 import 'pages/schedule_page.dart';
 import 'pages/theme_center.dart';
-import 'ui/brand_mark.dart';
 import 'ui/global_glass.dart';
 import 'ui/navigation_dock.dart';
 import 'ui/page_stack.dart';
 import 'ui/snap_sheet.dart';
 import 'ui/tab_view.dart';
 
+/// Dock glyphs: thin outlined (SF Symbols-style) icons only; the
+/// selected one renders in system blue through the droplet lens.
 const List<DockItem> xushiDockItems = [
   DockItem(Icons.today_outlined, '今天'),
   DockItem(Icons.auto_stories_outlined, '计划'),
@@ -251,48 +252,25 @@ class _BrandBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
+    final scheme = Theme.of(context).colorScheme;
+    // No capsule brand bar: each page carries its own large title
+    // (Apple style); the only chrome here is a quiet gear at top
+    // right, like iOS apps that keep settings one tap away.
     return SafeArea(
       bottom: false,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 4, 16, 2),
-        child: LiquidGlassPanel(
-          // Slim rounded bar, not a tall capsule: the chrome should
-          // frame the content, not compete with it.
-          radius: 16,
-          prominent: true,
-          refract: true,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(12, 2, 4, 2),
-            child: Row(
-              children: [
-                const BrandMark(size: 22),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    '序时',
-                    style: theme.textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-                TextButton.icon(
-                  onPressed: onSettings,
-                  // SF-style monochrome gear, kept quiet next to the brand.
-                  icon: const Icon(Icons.settings_outlined, size: 17),
-                  label: const Text('设置'),
-                  style: TextButton.styleFrom(
-                    foregroundColor: scheme.onSurfaceVariant,
-                    minimumSize: const Size(0, 36),
-                    padding: const EdgeInsets.symmetric(horizontal: 10),
-                    visualDensity: VisualDensity.compact,
-                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  ),
-                ),
-              ],
+        padding: const EdgeInsets.fromLTRB(16, 2, 12, 0),
+        child: Row(
+          children: [
+            const Spacer(),
+            IconButton(
+              onPressed: onSettings,
+              icon: const Icon(Icons.settings_outlined, size: 22),
+              color: scheme.onSurfaceVariant,
+              tooltip: '设置',
+              visualDensity: VisualDensity.compact,
             ),
-          ),
+          ],
         ),
       ),
     );

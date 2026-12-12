@@ -73,8 +73,10 @@ Finder get _save => _inSheet(find.widgetWithText(LiquidGlassButton, '保存'));
 Finder get _cancel => _inSheet(find.widgetWithText(TextButton, '取消'));
 
 Future<void> _openExisting(WidgetTester tester, String title) async {
+  // Rows are plain InkWell list rows now (no Card); the hero title
+  // has no InkWell ancestor, so this anchors the list row only.
   final rowTitle = find.descendant(
-    of: find.ancestor(of: find.text(title), matching: find.byType(Card)),
+    of: find.ancestor(of: find.text(title), matching: find.byType(InkWell)),
     matching: find.text(title),
   );
   await _tap(tester, rowTitle);
@@ -336,7 +338,7 @@ void main() {
         expect(style.color, scheme.onSurface);
       }
       for (final item in [
-        (text: '保存', color: scheme.onPrimaryContainer),
+        (text: '保存', color: scheme.onPrimary),
         (text: '取消', color: scheme.primary),
       ]) {
         final style = _renderedStyle(tester, _inSheet(find.text(item.text)));

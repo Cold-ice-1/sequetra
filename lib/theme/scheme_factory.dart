@@ -1,14 +1,19 @@
 import 'package:flutter/material.dart';
-import 'package:material_color_utilities/material_color_utilities.dart';
 
 import 'design_tokens.dart';
 import 'theme_settings.dart';
 
-/// Generates a Material [ColorScheme] from a seed color using HCT schemes
-/// from material_color_utilities (the same public algorithm family the
-/// reference app uses), with Xushi's own style mapping and pure-black
-/// transform. Results are memoized in a small LRU cache (cap 64), so theme
-/// tweaks do not regenerate schemes on every frame.
+/// iOS 27 scheme factory: the colour scheme is FORCED to the
+/// blue-white-grey [ApplePalette] in both brightnesses.
+///
+/// [generate] still accepts a seed and a colour style so persisted
+/// settings and existing callers keep working, but neither input —
+/// nor any wallpaper dynamic colour fed through them — can tint the
+/// scheme any more. That is deliberate: dynamic/HCT generation was
+/// the source of the grey-purple surfaces. Primary is system blue
+/// (#007AFF light / #0A84FF dark), primaryContainer pale blue
+/// (#E8F2FF / #12365E), secondary/tertiary neutral blue-grey, and
+/// surfaces are the HIG grouped ramp. Results are memoized.
 class SchemeFactory {
   SchemeFactory._();
 
@@ -21,7 +26,8 @@ class SchemeFactory {
     required XushiColorStyle style,
     required bool pureBlack,
   }) {
-    final key = '$seedArgb|${brightness.name}|${style.name}|$pureBlack';
+    // Seed/style intentionally absent: they no longer affect output.
+    final key = '${brightness.name}|$pureBlack';
     final hit = _cache.remove(key);
     if (hit != null) {
       _cache[key] = hit;
@@ -39,83 +45,52 @@ class SchemeFactory {
     XushiColorStyle style,
     bool pureBlack,
   ) {
+    // seedArgb / style: retained in the signature for settings
+    // compatibility; the iOS 27 palette below ignores both.
     final dark = brightness == Brightness.dark;
-    final source = Hct.fromInt(seedArgb);
-    final DynamicScheme dynamic = switch (style) {
-      XushiColorStyle.vivid => SchemeVibrant(
-        sourceColorHct: source,
-        isDark: dark,
-        contrastLevel: 0,
-      ),
-      XushiColorStyle.tinted => SchemeTonalSpot(
-        sourceColorHct: source,
-        isDark: dark,
-        contrastLevel: 0,
-      ),
-      XushiColorStyle.soft => SchemeNeutral(
-        sourceColorHct: source,
-        isDark: dark,
-        contrastLevel: 0,
-      ),
-      XushiColorStyle.monochrome => SchemeMonochrome(
-        sourceColorHct: source,
-        isDark: dark,
-        contrastLevel: 0,
-      ),
-    };
-    Color c(int argb) => Color(argb);
     var scheme = ColorScheme(
       brightness: brightness,
-      primary: c(dynamic.primary),
-      onPrimary: c(dynamic.onPrimary),
-      primaryContainer: c(dynamic.primaryContainer),
-      onPrimaryContainer: c(dynamic.onPrimaryContainer),
-      secondary: c(dynamic.secondary),
-      onSecondary: c(dynamic.onSecondary),
-      secondaryContainer: c(dynamic.secondaryContainer),
-      onSecondaryContainer: c(dynamic.onSecondaryContainer),
-      tertiary: c(dynamic.tertiary),
-      onTertiary: c(dynamic.onTertiary),
-      tertiaryContainer: c(dynamic.tertiaryContainer),
-      onTertiaryContainer: c(dynamic.onTertiaryContainer),
-      error: c(dynamic.error),
-      onError: c(dynamic.onError),
-      errorContainer: c(dynamic.errorContainer),
-      onErrorContainer: c(dynamic.onErrorContainer),
-      surface: c(dynamic.surface),
-      onSurface: c(dynamic.onSurface),
-      onSurfaceVariant: c(dynamic.onSurfaceVariant),
-      surfaceDim: c(dynamic.surfaceDim),
-      surfaceBright: c(dynamic.surfaceBright),
-      surfaceContainerLowest: c(dynamic.surfaceContainerLowest),
-      surfaceContainerLow: c(dynamic.surfaceContainerLow),
-      surfaceContainer: c(dynamic.surfaceContainer),
-      surfaceContainerHigh: c(dynamic.surfaceContainerHigh),
-      surfaceContainerHighest: c(dynamic.surfaceContainerHighest),
-      outline: c(dynamic.outline),
-      outlineVariant: c(dynamic.outlineVariant),
-      inverseSurface: c(dynamic.inverseSurface),
-      onInverseSurface: c(dynamic.inverseOnSurface),
-      inversePrimary: c(dynamic.inversePrimary),
-      shadow: c(dynamic.shadow),
-      scrim: c(dynamic.scrim),
-      surfaceTint: c(dynamic.primary),
-    );
-    // Apple system neutrals: the seed drives the accent only. Page
-    // background is systemGroupedBackground, grouped cells sit one
-    // step above it, labels and separators use the HIG grey ramp —
-    // no blue-grey tinted surfaces.
-    // Blue-white Apple style: iOS grouped ground #F2F2F7, white cards,
-    // one accent (seed-driven, default indigo). Content surfaces are
-    // solid; glass lives only in the navigation layer.
-    scheme = scheme.copyWith(
+      primary: ApplePalette.primary(brightness),
+      onPrimary: Colors.white,
+      primaryContainer: ApplePalette.primaryContainer(brightness),
+      onPrimaryContainer: dark
+          ? ApplePalette.onPrimaryContainerDark
+          : ApplePalette.onPrimaryContainerLight,
+      secondary: dark
+          ? ApplePalette.secondaryDark
+          : ApplePalette.secondaryLight,
+      onSecondary: dark ? const Color(0xFF10202F) : Colors.white,
+      secondaryContainer: dark
+          ? ApplePalette.secondaryContainerDark
+          : ApplePalette.secondaryContainerLight,
+      onSecondaryContainer: dark
+          ? const Color(0xFFD7E2EC)
+          : const Color(0xFF344454),
+      tertiary: dark ? ApplePalette.tertiaryDark : ApplePalette.tertiaryLight,
+      onTertiary: dark ? const Color(0xFF16222C) : Colors.white,
+      tertiaryContainer: dark
+          ? ApplePalette.tertiaryContainerDark
+          : ApplePalette.tertiaryContainerLight,
+      onTertiaryContainer: dark
+          ? const Color(0xFFDDE8F0)
+          : const Color(0xFF3D4E5C),
+      error: dark ? const Color(0xFFFF7A6B) : const Color(0xFFC62F2F),
+      onError: dark ? const Color(0xFF3D0A06) : Colors.white,
+      errorContainer: dark ? const Color(0xFF5C1F1A) : const Color(0xFFFFE5E2),
+      onErrorContainer: dark
+          ? const Color(0xFFFFDAD4)
+          : const Color(0xFF7A1A12),
+      // HIG grouped ramp: #F2F2F7 ground, white cells (light);
+      // black ground, #1C1C1E cells (dark). No tinted surfaces.
       surface: dark ? const Color(0xFF000000) : const Color(0xFFF2F2F7),
+      onSurface: dark ? Colors.white : Colors.black,
+      onSurfaceVariant: dark
+          ? const Color(0xFF98989F)
+          : const Color(0xFF6E6E73),
       surfaceDim: dark ? const Color(0xFF000000) : const Color(0xFFF2F2F7),
       surfaceBright: dark ? const Color(0xFF2C2C2E) : Colors.white,
       surfaceContainerLowest: dark ? const Color(0xFF000000) : Colors.white,
-      surfaceContainerLow: dark
-          ? const Color(0xFF1C1C1E)
-          : Colors.white,
+      surfaceContainerLow: dark ? const Color(0xFF1C1C1E) : Colors.white,
       surfaceContainer: dark
           ? const Color(0xFF1C1C1E)
           : const Color(0xFFE5E5EA),
@@ -125,13 +100,15 @@ class SchemeFactory {
       surfaceContainerHighest: dark
           ? const Color(0xFF3A3A3C)
           : const Color(0xFFD1D1D6),
-      onSurface: dark ? const Color(0xFFFFFFFF) : const Color(0xFF000000),
-      onSurfaceVariant: dark
-          ? const Color(0xFF98989F)
-          : const Color(0xFF6E6E73),
       outline: dark ? const Color(0xFF3A3A3C) : const Color(0xFFD1D1D6),
       outlineVariant: dark ? const Color(0xFF3A3A3C) : const Color(0xFFD1D1D6),
-      error: dark ? const Color(0xFFFF7A6B) : const Color(0xFFC62F2F),
+      inverseSurface: dark ? const Color(0xFFF2F2F7) : const Color(0xFF1C1C1E),
+      onInverseSurface: dark ? Colors.black : Colors.white,
+      inversePrimary: dark
+          ? ApplePalette.primaryLight
+          : ApplePalette.primaryDark,
+      shadow: Colors.black,
+      scrim: Colors.black,
       surfaceTint: Colors.transparent,
     );
     if (dark && pureBlack) {
@@ -170,8 +147,12 @@ class SchemeFactory {
     final cardShape = RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(12),
     );
-    final buttonShape = RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(12),
+    // iOS 27 controls: every button is a capsule.
+    const buttonShape = StadiumBorder();
+    final buttonText = TextStyle(
+      fontFamily: fontFamily,
+      fontSize: 15,
+      fontWeight: FontWeight.w600,
     );
     return base.copyWith(
       textTheme: text
@@ -230,35 +211,83 @@ class SchemeFactory {
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
           shape: buttonShape,
-          minimumSize: const Size(0, 48),
-          textStyle: TextStyle(
-            fontFamily: fontFamily,
-            fontSize: 15,
-            fontWeight: FontWeight.w600,
+          backgroundColor: scheme.primary,
+          foregroundColor: scheme.onPrimary,
+          disabledBackgroundColor: scheme.surfaceContainerHighest,
+          disabledForegroundColor: scheme.onSurfaceVariant,
+          elevation: 0,
+          minimumSize: const Size(0, AppleControlTokens.buttonHeight),
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppleControlTokens.buttonPaddingH,
           ),
+          textStyle: buttonText,
+        ),
+      ),
+      elevatedButtonTheme: ElevatedButtonThemeData(
+        style: ElevatedButton.styleFrom(
+          shape: buttonShape,
+          backgroundColor: dark ? const Color(0xFF2C2C2E) : Colors.white,
+          foregroundColor: scheme.primary,
+          elevation: 0,
+          minimumSize: const Size(0, AppleControlTokens.buttonHeight),
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppleControlTokens.buttonPaddingH,
+          ),
+          textStyle: buttonText,
         ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
           shape: buttonShape,
-          minimumSize: const Size(0, 48),
-          side: BorderSide(color: scheme.outlineVariant),
-          textStyle: TextStyle(
-            fontFamily: fontFamily,
-            fontSize: 15,
-            fontWeight: FontWeight.w600,
+          foregroundColor: scheme.primary,
+          minimumSize: const Size(0, AppleControlTokens.buttonHeight),
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppleControlTokens.buttonPaddingH,
           ),
+          side: BorderSide(color: scheme.outlineVariant),
+          textStyle: buttonText,
         ),
       ),
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
           shape: buttonShape,
+          foregroundColor: scheme.primary,
           minimumSize: const Size(0, 44),
-          textStyle: TextStyle(
-            fontFamily: fontFamily,
-            fontSize: 15,
-            fontWeight: FontWeight.w600,
+          textStyle: buttonText,
+        ),
+      ),
+      // Segmented control: grey track, WHITE sliding thumb (dark:
+      // #636366, the iOS dark thumb). The custom
+      // AppleSegmentedControl in controls.dart animates the same
+      // thumb; this theme keeps stock SegmentedButton identical.
+      segmentedButtonTheme: SegmentedButtonThemeData(
+        style: ButtonStyle(
+          shape: WidgetStatePropertyAll(
+            RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(
+                AppleControlTokens.segmentedRadius,
+              ),
+            ),
           ),
+          side: const WidgetStatePropertyAll(BorderSide.none),
+          backgroundColor: WidgetStateProperty.resolveWith(
+            (states) => states.contains(WidgetState.selected)
+                ? (dark ? const Color(0xFF636366) : Colors.white)
+                : scheme.surfaceContainer,
+          ),
+          foregroundColor: WidgetStateProperty.resolveWith(
+            (states) => states.contains(WidgetState.selected)
+                ? scheme.onSurface
+                : scheme.onSurfaceVariant,
+          ),
+          textStyle: WidgetStatePropertyAll(
+            TextStyle(
+              fontFamily: fontFamily,
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          visualDensity: VisualDensity.compact,
         ),
       ),
       iconButtonTheme: IconButtonThemeData(
@@ -270,9 +299,9 @@ class SchemeFactory {
       ),
       chipTheme: base.chipTheme.copyWith(
         backgroundColor: scheme.surfaceContainerLow.withValues(alpha: 0.7),
-        selectedColor: scheme.primaryContainer.withValues(alpha: 0.85),
+        selectedColor: scheme.primaryContainer,
         side: BorderSide.none,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        shape: const StadiumBorder(),
         labelStyle: TextStyle(
           fontFamily: fontFamily,
           fontSize: 13,
@@ -329,9 +358,30 @@ class SchemeFactory {
         ),
         trackOutlineColor: const WidgetStatePropertyAll(Colors.transparent),
       ),
+      // Round check: blue filled circle, white tick.
       checkboxTheme: CheckboxThemeData(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
+        shape: const CircleBorder(),
+        fillColor: WidgetStateProperty.resolveWith(
+          (states) => states.contains(WidgetState.selected)
+              ? scheme.primary
+              : Colors.transparent,
+        ),
+        checkColor: const WidgetStatePropertyAll(Colors.white),
         side: BorderSide(color: scheme.outline, width: 1.6),
+      ),
+      radioTheme: RadioThemeData(
+        fillColor: WidgetStateProperty.resolveWith(
+          (states) => states.contains(WidgetState.selected)
+              ? scheme.primary
+              : scheme.onSurfaceVariant,
+        ),
+      ),
+      sliderTheme: SliderThemeData(
+        activeTrackColor: scheme.primary,
+        inactiveTrackColor: scheme.surfaceContainerHighest,
+        thumbColor: Colors.white,
+        overlayColor: scheme.primary.withValues(alpha: 0.12),
+        trackHeight: 4,
       ),
       dividerTheme: DividerThemeData(
         color: scheme.outlineVariant,

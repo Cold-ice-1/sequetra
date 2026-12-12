@@ -47,7 +47,7 @@ extension XushiGlassLabel on XushiGlassLevel {
   String get detail => switch (this) {
     XushiGlassLevel.none => '纯色材质，不做折射，最省电',
     XushiGlassLevel.standard => '真折射（弱透镜，无色散）',
-    XushiGlassLevel.ultra => 'Kyant 全配方：折射 + 色散',
+    XushiGlassLevel.ultra => '真折射（清透透镜，无色散）',
   };
 }
 
@@ -73,27 +73,25 @@ const Map<String, String?> xushiFontOptions = {
 /// list any more but remain valid [ThemeSettings.seedColor] values —
 /// decoding never rewrites a stored seed, and the settings page shows
 /// such a seed as the current colour so it can be kept or replaced.
+// Blue family only — indigo/teal presets were removed with the
+// forced blue-white-grey scheme (they read as grey-purple on glass).
 const List<int> xushiPresetColors = [
   0xFF007AFF, // 系统蓝
   0xFF0057D9, // 深海蓝
+  0xFF0A84FF, // 亮蓝（深色外观系统蓝）
   0xFF32ADE6, // 天空蓝
   0xFF64D2FF, // 浅空蓝
-  0xFF5856D6, // 靛蓝
-  0xFF3634A3, // 深靛蓝
-  0xFF0A84FF, // 亮蓝（深色外观系统蓝）
-  0xFF00A8A8, // 湖蓝
+  0xFF5AC8FA, // 浅蓝
 ];
 
 /// Display names parallel to [xushiPresetColors].
 const List<String> xushiPresetColorNames = [
   '系统蓝',
   '深海蓝',
+  '亮蓝',
   '天空蓝',
   '浅空蓝',
-  '靛蓝',
-  '深靛蓝',
-  '亮蓝',
-  '湖蓝',
+  '浅蓝',
 ];
 
 const int xushiDefaultSeed = 0xFF007AFF; // 系统蓝 accent
@@ -130,8 +128,8 @@ class ThemeSettings {
   final ThemeMode themeMode;
   final bool pureBlack;
 
-  /// Null means "follow the system dynamic color" (or the default seed when
-  /// the platform offers none).
+  /// Legacy accent choice. Persisted for compatibility; the forced
+  /// iOS 27 scheme ignores it (and dynamic colour) entirely.
   final int? seedColor;
   final List<int> customColors;
   final XushiColorStyle colorStyle;
@@ -230,11 +228,9 @@ class ThemeSettings {
         json['tabAnimation'],
         XushiTabAnimation.slide,
       ),
-      glassLevel: pick(
-        XushiGlassLevel.values,
-        json['glassLevel'],
-        XushiGlassLevel.ultra,
-      ),
+      // Glass quality is fixed at the highest tier; legacy lower
+      // tiers migrate to ultra and there is no switching entry.
+      glassLevel: XushiGlassLevel.ultra,
       fontFamily: font is String && font.isNotEmpty ? font : null,
       textScaleEnabled: json['textScaleEnabled'] == true,
       textScale: rawScale is num ? rawScale.toDouble().clamp(0.8, 1.4) : 1.0,

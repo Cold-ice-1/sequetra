@@ -425,14 +425,10 @@ void main() {
           expect(style.color, item.color);
           expect(style.fontFamily, 'serif');
         }
-        final card = find.descendant(
-          of: _row(task.id),
-          matching: find.byType(Card),
-        );
-        expect(tester.widget<Card>(card).color, scheme.surfaceContainerLow);
+        // Task rows are plain list rows now (no Card surface).
         if (mode == 'black') {
           expect(
-            Theme.of(tester.element(card)).scaffoldBackgroundColor,
+            Theme.of(tester.element(_row(task.id))).scaffoldBackgroundColor,
             Colors.black,
           );
         }

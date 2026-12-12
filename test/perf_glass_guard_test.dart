@@ -121,7 +121,7 @@ void main() {
     expect(style.panelLensAmount, lessThanOrEqualTo(24));
     expect(style.pillLensHeight, lessThanOrEqualTo(10));
     expect(style.pillLensAmount, lessThanOrEqualTo(14));
-    expect(style.chromaticAberration, isTrue);
+    expect(style.chromaticAberration, isFalse);
   });
 
   test('panel optics stay inside the perf budget at ultra', () {

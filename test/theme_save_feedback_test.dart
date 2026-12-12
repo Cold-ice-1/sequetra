@@ -12,7 +12,7 @@ import 'package:xushi/theme/theme_store.dart';
 
 const _channel = MethodChannel('plugins.flutter.io/shared_preferences');
 const _key = 'flutter.xushi_theme_v1';
-const _error = '主题设置保存失败，当前预览尚未保存。';
+const _error = '主题设置保存失败，当前设置尚未保存。';
 const _saving = '正在保存主题设置…';
 const _original = ThemeSettings(themeMode: ThemeMode.light);
 
@@ -357,7 +357,7 @@ void main() {
       await _choose(tester, '深色');
       await _finish(tester);
       expect(tester.takeException(), isA<StateError>());
-      await _reach(tester, find.text('帧耗时与玻璃诊断'));
+      await _reach(tester, find.text('关于序时'));
       for (final target in [find.text(_error), _retry]) {
         expect(target.hitTestable(), findsOneWidget);
         final rect = tester.getRect(target);

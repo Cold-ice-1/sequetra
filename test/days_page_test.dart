@@ -67,8 +67,10 @@ Future<void> _reach(WidgetTester tester, Finder target) async {
   expect(tester.takeException(), isNull);
 }
 
+// Rows are plain InkWell list rows now (no Card); the hero title
+// has no InkWell ancestor, so this anchors the list row only.
 Finder _row(String title) =>
-    find.ancestor(of: find.text(title), matching: find.byType(Card));
+    find.ancestor(of: find.text(title), matching: find.byType(InkWell));
 
 Finder _rowText(String title, String text) =>
     find.descendant(of: _row(title), matching: find.text(text));
@@ -290,13 +292,16 @@ void main() {
     ];
     final prefs = await _showDays(tester, days);
     final sorted = _reload(prefs).sorted(today);
-    final rowTitles = find.byType(Card).evaluate().map((element) {
+    // One delete button per list row, in row order; the row's
+    // first text is its title.
+    final rowTitles = find.byTooltip('删除').evaluate().map((element) {
+      final row = find.ancestor(
+        of: find.byWidget(element.widget),
+        matching: find.byType(InkWell),
+      );
       return tester
           .widgetList<Text>(
-            find.descendant(
-              of: find.byWidget(element.widget),
-              matching: find.byType(Text),
-            ),
+            find.descendant(of: row, matching: find.byType(Text)),
           )
           .first
           .data;
@@ -364,16 +369,12 @@ void main() {
       for (final item in [
         (text: day.title, color: scheme.onSurface),
         (text: fmtDate(day.date), color: scheme.onSurfaceVariant),
-        (text: '还有 17 天', color: scheme.primary),
+        (text: '还有 17 天', color: kSystemBlue),
       ]) {
         final style = _renderedStyle(tester, _rowText(day.title, item.text));
         expect(style.color, item.color);
         expect(style.fontFamily, 'serif');
       }
-      expect(
-        tester.widget<Card>(_row(day.title)).color,
-        scheme.surfaceContainerLow,
-      );
       if (mode == 'black') {
         expect(
           Theme.of(tester.element(_row(day.title))).scaffoldBackgroundColor,

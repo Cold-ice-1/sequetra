@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:ui' show Tristate;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -197,7 +198,13 @@ void main() {
     expect(_sheet(find.text(fmtDate(tomorrow))), findsOneWidget);
     expect(_sheet(find.text('明天安排')), findsOneWidget);
     await _tap(tester, _button('关闭'));
-    expect(tester.widget<ChoiceChip>(chip).selected, isTrue);
+    expect(
+        tester
+            .getSemantics(chip)
+            .getSemanticsData()
+            .flagsCollection
+            .isSelected,
+        Tristate.isTrue);
     expect(find.byKey(const ValueKey('today')), findsNothing);
     expect(_snapshot(prefs), before);
   });
@@ -276,7 +283,12 @@ void main() {
     expect(reread.singleWhere((item) => item.id == other.id).toJson(),
         other.toJson());
     expect(
-        tester.widget<ChoiceChip>(find.byKey(ValueKey(next))).selected, isTrue);
+        tester
+            .getSemantics(find.byKey(ValueKey(next)))
+            .getSemanticsData()
+            .flagsCollection
+            .isSelected,
+        Tristate.isTrue);
     await _open(tester, event.id);
     expect(_sheet(find.text('更新安排')), findsOneWidget);
     expect(_sheet(find.text('第一行\n第二行')), findsOneWidget);

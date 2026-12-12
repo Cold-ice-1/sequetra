@@ -98,7 +98,13 @@ void main() {
       expect(repo.today.sessions, 1);
       expect(repo.today.minutes, 25);
       expect(prefs.disk[_sessionKey], isNull);
-      expect(find.text('短休息'), findsOneWidget);
+      // Timer phase (the 短休息 stepper row may be off-screen).
+      expect(
+        find.byWidgetPredicate((widget) =>
+            widget is Semantics &&
+            (widget.properties.label ?? '').startsWith('短休息，剩余')),
+        findsOneWidget,
+      );
       expect(find.text('重试保存专注记录'), findsNothing);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
@@ -132,7 +138,13 @@ void main() {
       expect(repo.today.sessions, 1);
       expect(repo.today.minutes, 25);
       expect(prefs.disk[_sessionKey], isNull);
-      expect(find.text('短休息'), findsOneWidget);
+      // Timer phase (the 短休息 stepper row may be off-screen).
+      expect(
+        find.byWidgetPredicate((widget) =>
+            widget is Semantics &&
+            (widget.properties.label ?? '').startsWith('短休息，剩余')),
+        findsOneWidget,
+      );
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
     });
@@ -234,7 +246,13 @@ void main() {
       expect(prefs.writes.where((key) => key == _historyKey),
           hasLength(failedKey == _historyKey ? 2 : 1));
       expect(prefs.disk[_sessionKey], isNull);
-      expect(find.text('短休息'), findsOneWidget);
+      // Timer phase (the 短休息 stepper row may be off-screen).
+      expect(
+        find.byWidgetPredicate((widget) =>
+            widget is Semantics &&
+            (widget.properties.label ?? '').startsWith('短休息，剩余')),
+        findsOneWidget,
+      );
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
     });

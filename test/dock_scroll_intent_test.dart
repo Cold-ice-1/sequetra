@@ -1,69 +1,54 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:shared_preferences/shared_preferences.dart';
-import 'package:xushi/data/services.dart';
-import 'package:xushi/pages/theme_center.dart';
-import 'package:xushi/theme/scheme_factory.dart';
 import 'package:xushi/theme/theme_settings.dart';
-import 'package:xushi/theme/theme_store.dart';
 import 'package:xushi/ui/navigation_dock.dart';
 
-// Keep the production page, services, store, and live theme rebuilding in the
-// gesture path. The page's preview dock competes with its real outer ListView.
-class _ThemeApp extends StatefulWidget {
-  const _ThemeApp({
-    required this.store,
-    required this.services,
-    required this.systemScale,
-  });
+// The theme centre no longer hosts a preview dock, so mount the
+// production NavigationDock inside a real outer ListView: the
+// gesture arbitration under test is dock vs. scrollable.
+class _DockInList extends StatefulWidget {
+  const _DockInList({required this.navStyle, required this.textScale});
 
-  final ThemeStore store;
-  final Services services;
-  final double systemScale;
+  final XushiNavStyle navStyle;
+  final double textScale;
 
   @override
-  State<_ThemeApp> createState() => _ThemeAppState();
+  State<_DockInList> createState() => _DockInListState();
 }
 
-class _ThemeAppState extends State<_ThemeApp> {
-  @override
-  void dispose() {
-    widget.store.dispose();
-    super.dispose();
-  }
+class _DockInListState extends State<_DockInList> {
+  int _selected = 0;
 
   @override
-  Widget build(BuildContext context) => AnimatedBuilder(
-        animation: widget.store,
-        builder: (context, _) {
-          final store = widget.store;
-          final settings = store.settings;
-          ThemeData theme(Brightness brightness) => SchemeFactory.themeData(
-              SchemeFactory.generate(
-                  seedArgb: store.seedFor(brightness),
-                  brightness: brightness,
-                  style: settings.colorStyle,
-                  pureBlack: settings.pureBlack),
-              settings.fontFamily);
-          return MaterialApp(
-            themeMode: settings.themeMode,
-            theme: theme(Brightness.light),
-            darkTheme: theme(Brightness.dark),
-            builder: (context, child) => MediaQuery(
-              data: MediaQuery.of(context).copyWith(
-                textScaler: TextScaler.linear(settings.textScaleEnabled
-                    ? settings.textScale
-                    : widget.systemScale),
-              ),
-              child: child!,
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(context)
+            .copyWith(textScaler: TextScaler.linear(widget.textScale)),
+        child: child!,
+      ),
+      home: Scaffold(
+        body: ListView(
+          children: [
+            const SizedBox(height: 420),
+            NavigationDock(
+              items: const [
+                DockItem(Icons.home_outlined, '今天'),
+                DockItem(Icons.checklist_outlined, '计划'),
+                DockItem(Icons.event_note_outlined, '日程'),
+                DockItem(Icons.timer_outlined, '专注'),
+              ],
+              selectedIndex: _selected,
+              onSelect: (index) => setState(() => _selected = index),
+              glassLevel: XushiGlassLevel.none,
+              floating: widget.navStyle == XushiNavStyle.floating,
             ),
-            home: ServicesScope(
-              services: widget.services,
-              child: ThemeCenterPage(store: store, onBack: () {}),
-            ),
-          );
-        },
-      );
+            const SizedBox(height: 900),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 Future<void> _open(
@@ -72,35 +57,14 @@ Future<void> _open(
   double textScale = 1,
   double dpr = 1,
 }) async {
-  // Each viewport sample gets fresh preview and store state.
+  // Each viewport sample gets fresh dock state.
   await tester.pumpWidget(const SizedBox.shrink());
   tester.view.devicePixelRatio = dpr;
   tester.view.physicalSize = Size(320 * dpr, 568 * dpr);
   addTearDown(tester.view.reset);
-  SharedPreferences.setMockInitialValues({
-    'seq.days.seeded': true,
-    'seq.study.seeded': true,
-    'seq.days.v1': '[]',
-    'seq.study.v1': '[]',
-    'seq.schedule.v1': '[]',
-    'xushi_theme_v1': ThemeSettings(
-      glassLevel: XushiGlassLevel.none,
-      navStyle: navStyle,
-    ).encode(),
-  });
-  final services = await Services.load();
-  addTearDown(() async {
-    await tester.pumpWidget(const SizedBox.shrink());
-    services.days.dispose();
-    services.study.dispose();
-    services.schedule.dispose();
-    services.focus.dispose();
-  });
-  await tester.pumpWidget(_ThemeApp(
-    store: ThemeStore(),
-    services: services,
-    systemScale: textScale,
-  ));
+  await tester.pumpWidget(
+    _DockInList(navStyle: navStyle, textScale: textScale),
+  );
   await tester.pumpAndSettle();
   await Scrollable.ensureVisible(
     tester.element(_previewDock),

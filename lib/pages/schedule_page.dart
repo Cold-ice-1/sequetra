@@ -8,8 +8,9 @@ import '../theme/design_tokens.dart';
 import '../ui/global_glass.dart';
 import 'page_widgets.dart';
 
-/// Schedule with real events: a two-week day strip + the selected
-/// day's events, full CRUD, all persisted.
+/// Schedule with real events: a month calendar (selected day is a
+/// solid system-blue circle) + the selected day's events on a
+/// timeline, full CRUD, all persisted.
 class SchedulePage extends StatefulWidget {
   const SchedulePage({super.key});
 
@@ -19,6 +20,7 @@ class SchedulePage extends StatefulWidget {
 
 class _SchedulePageState extends State<SchedulePage> {
   late DateTime _day = DateTime.now();
+  late DateTime _month = DateTime(_day.year, _day.month);
   // Cards leave the tree when the selected date changes. Keep in-flight
   // operations and retry feedback here so returning cannot submit twice.
   final _deleting = <String>{};
@@ -90,10 +92,19 @@ class _SchedulePageState extends State<SchedulePage> {
               ),
             ),
             const SizedBox(height: LayoutTokens.actionGap),
-            _DateStrip(
+            _MonthCalendar(
               today: today,
               day: _day,
-              onSelected: (day) => setState(() => _day = day),
+              month: _month,
+              eventDays: {
+                for (final event in repo.items)
+                  DateTime(event.date.year, event.date.month, event.date.day),
+              },
+              onMonthChanged: (month) => setState(() => _month = month),
+              onSelected: (day) => setState(() {
+                _day = day;
+                _month = DateTime(day.year, day.month);
+              }),
             ),
             const SizedBox(height: LayoutTokens.sectionGap),
             SectionHeader(
@@ -109,29 +120,33 @@ class _SchedulePageState extends State<SchedulePage> {
                 onAction: () => _edit(context, repo, null),
               )
             else
-              for (final event in events)
+              for (var i = 0; i < events.length; i++)
                 _EventCard(
-                  key: ValueKey(event.id),
-                  event: event,
-                  deleting: _deleting.contains(event.id),
-                  deleteFailed: identical(_failedDeletions[event.id], event),
-                  onEdit: _deleting.contains(event.id)
+                  key: ValueKey(events[i].id),
+                  isLast: i == events.length - 1,
+                  event: events[i],
+                  deleting: _deleting.contains(events[i].id),
+                  deleteFailed: identical(
+                    _failedDeletions[events[i].id],
+                    events[i],
+                  ),
+                  onEdit: _deleting.contains(events[i].id)
                       ? null
                       : () {
-                          if (!_deleting.contains(event.id)) {
-                            _edit(context, repo, event);
+                          if (!_deleting.contains(events[i].id)) {
+                            _edit(context, repo, events[i]);
                           }
                         },
-                  onDetails: _deleting.contains(event.id)
+                  onDetails: _deleting.contains(events[i].id)
                       ? null
                       : () {
-                          if (!_deleting.contains(event.id)) {
-                            _showDetails(context, repo, event.id);
+                          if (!_deleting.contains(events[i].id)) {
+                            _showDetails(context, repo, events[i].id);
                           }
                         },
-                  onDelete: _deleting.contains(event.id)
+                  onDelete: _deleting.contains(events[i].id)
                       ? null
-                      : () => _delete(repo, event),
+                      : () => _delete(repo, events[i]),
                 ),
           ],
         );
@@ -169,7 +184,12 @@ class _SchedulePageState extends State<SchedulePage> {
       context,
       _EventEditor(repo: repo, event: current, day: _day),
     );
-    if (mounted && savedDay != null) setState(() => _day = savedDay);
+    if (mounted && savedDay != null) {
+      setState(() {
+        _day = savedDay;
+        _month = DateTime(savedDay.year, savedDay.month);
+      });
+    }
   }
 }
 
@@ -213,9 +233,6 @@ class _EventDetails extends StatelessWidget {
               const SizedBox(height: LayoutTokens.sectionGap),
               close,
             ] else ...[
-              // The detail hero is glass now: same content, sampled
-              // from the sheet behind it. At level none it falls back
-              // to the old primaryContainer fill.
               GlassCard(
                 fallbackColor: scheme.surfaceContainerLow,
                 child: Column(
@@ -313,91 +330,214 @@ class _EventDetails extends StatelessWidget {
   }
 }
 
-class _DateStrip extends StatelessWidget {
-  const _DateStrip({
+/// Month calendar, Apple Calendar style: weekday header, hairline
+/// grid rhythm from spacing alone, today in system blue, the
+/// selected day a solid system-blue circle with white numerals,
+/// and a small blue dot under days that carry events. Adjacent-
+/// month days stay visible (muted) and selectable.
+class _MonthCalendar extends StatelessWidget {
+  const _MonthCalendar({
     required this.today,
     required this.day,
+    required this.month,
+    required this.eventDays,
+    required this.onMonthChanged,
     required this.onSelected,
   });
 
   final DateTime today;
   final DateTime day;
+  final DateTime month;
+  final Set<DateTime> eventDays;
+  final ValueChanged<DateTime> onMonthChanged;
   final ValueChanged<DateTime> onSelected;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    // Fourteen lightweight chips can size their scroll surface naturally;
-    // a fixed-height viewport clips the labels at larger text scales.
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      child: Row(
-        children: [
-          for (var i = 0; i < 14; i++)
-            Builder(
-              builder: (context) {
-                final date = DateTime(
-                  today.year,
-                  today.month,
-                  today.day - 3 + i,
-                );
-                final selected = DateUtils.isSameDay(date, day);
-                final isToday = DateUtils.isSameDay(date, today);
-                final weekday = '周${'一二三四五六日'[date.weekday - 1]}';
-                return Padding(
-                  padding: const EdgeInsets.only(
-                    right: LayoutTokens.compactGap,
-                  ),
-                  child: ChoiceChip(
-                    key: ValueKey(date),
-                    showCheckmark: false,
-                    selectedColor: scheme.primaryContainer,
-                    backgroundColor: scheme.surfaceContainerLow,
-                    side: BorderSide.none,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(
-                        LayoutTokens.cardRadius,
+    final first = DateTime(month.year, month.month);
+    // Monday-first grid: back up to the Monday of the first week.
+    final gridStart = DateTime(
+      month.year,
+      month.month,
+      1 - (first.weekday - 1),
+    );
+    final daysInMonth = DateTime(month.year, month.month + 1, 0).day;
+    final rows = ((first.weekday - 1 + daysInMonth) / 7).ceil();
+    final showingCurrentMonth =
+        month.year == today.year && month.month == today.month;
+    return Material(
+      color: groupedSurfaceOf(context),
+      borderRadius: BorderRadius.circular(LayoutTokens.featuredCardRadius),
+      clipBehavior: Clip.antiAlias,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(
+          LayoutTokens.relatedGap,
+          LayoutTokens.compactGap,
+          LayoutTokens.relatedGap,
+          LayoutTokens.relatedGap,
+        ),
+        child: Column(
+          children: [
+            Row(
+              children: [
+                Flexible(
+                  child: Padding(
+                    padding: const EdgeInsets.only(
+                      left: LayoutTokens.compactGap,
+                    ),
+                    child: Semantics(
+                      header: true,
+                      child: Text(
+                        '${month.year}年${month.month}月',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w600,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
                       ),
                     ),
-                    labelPadding: const EdgeInsets.symmetric(
-                      horizontal: LayoutTokens.relatedGap,
-                      vertical: LayoutTokens.compactGap,
+                  ),
+                ),
+                const Spacer(),
+                if (!showingCurrentMonth || !DateUtils.isSameDay(day, today))
+                  TextButton(
+                    onPressed: () => onSelected(
+                      DateTime(today.year, today.month, today.day),
                     ),
-                    label: Semantics(
-                      label: '${fmtDate(date)}，$weekday${isToday ? '，今天' : ''}',
-                      excludeSemantics: true,
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            '${date.day}',
-                            style: theme.textTheme.titleMedium?.copyWith(
-                              fontWeight: FontWeight.w600,
-                              color: selected
-                                  ? scheme.onPrimaryContainer
-                                  : scheme.onSurface,
-                            ),
-                          ),
-                          const SizedBox(height: LayoutTokens.compactGap),
-                          Text(
-                            isToday ? '今天' : weekday,
-                            style: theme.textTheme.labelSmall?.copyWith(
-                              color: selected
-                                  ? scheme.onPrimaryContainer
-                                  : scheme.onSurfaceVariant,
-                            ),
-                          ),
-                        ],
+                    style: TextButton.styleFrom(
+                      foregroundColor: kSystemBlue,
+                      minimumSize: const Size(0, 44),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: LayoutTokens.compactGap,
                       ),
                     ),
-                    selected: selected,
-                    onSelected: (_) => onSelected(date),
+                    child: const Text('今天'),
                   ),
-                );
-              },
+                IconButton(
+                  onPressed: () =>
+                      onMonthChanged(DateTime(month.year, month.month - 1)),
+                  icon: const Icon(Icons.chevron_left, size: 22),
+                  color: kSystemBlue,
+                  tooltip: '上个月',
+                ),
+                IconButton(
+                  onPressed: () =>
+                      onMonthChanged(DateTime(month.year, month.month + 1)),
+                  icon: const Icon(Icons.chevron_right, size: 22),
+                  color: kSystemBlue,
+                  tooltip: '下个月',
+                ),
+              ],
             ),
-        ],
+            Row(
+              children: [
+                for (final label in const ['一', '二', '三', '四', '五', '六', '日'])
+                  Expanded(
+                    child: ExcludeSemantics(
+                      child: Text(
+                        label,
+                        textAlign: TextAlign.center,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(height: LayoutTokens.compactGap),
+            for (var row = 0; row < rows; row++)
+              Row(
+                children: [
+                  for (var col = 0; col < 7; col++)
+                    Expanded(
+                      child: _dayCell(
+                        context,
+                        DateTime(
+                          gridStart.year,
+                          gridStart.month,
+                          gridStart.day + row * 7 + col,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _dayCell(BuildContext context, DateTime date) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final selected = DateUtils.isSameDay(date, day);
+    final isToday = DateUtils.isSameDay(date, today);
+    final inMonth = date.month == month.month;
+    final hasEvents = eventDays.contains(date);
+    final weekday = '周${'一二三四五六日'[date.weekday - 1]}';
+    final numberColor = selected
+        ? Colors.white
+        : isToday
+        ? kSystemBlue
+        : inMonth
+        ? scheme.onSurface
+        : scheme.onSurfaceVariant.withValues(alpha: 0.55);
+    return Semantics(
+      button: true,
+      selected: selected,
+      label:
+          '${fmtDate(date)}，$weekday${isToday ? '，今天' : ''}'
+          '${hasEvents ? '，有日程' : ''}',
+      excludeSemantics: true,
+      child: InkWell(
+        key: ValueKey(date),
+        onTap: () => onSelected(date),
+        customBorder: const CircleBorder(),
+        child: SizedBox(
+          height: 48,
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Container(
+                width: 38,
+                height: 38,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: selected ? kSystemBlue : Colors.transparent,
+                ),
+                child: Text(
+                  '${date.day}',
+                  style: theme.textTheme.bodyLarge?.copyWith(
+                    color: numberColor,
+                    fontWeight: selected || isToday
+                        ? FontWeight.w600
+                        : FontWeight.w400,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 2),
+              Container(
+                width: 5,
+                height: 5,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: hasEvents
+                      ? (selected
+                            ? kSystemBlue.withValues(alpha: 0.55)
+                            : kSystemBlue)
+                      : Colors.transparent,
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -412,9 +552,11 @@ class _EventCard extends StatefulWidget {
     required this.onEdit,
     required this.onDetails,
     required this.onDelete,
+    this.isLast = false,
   });
 
   final ScheduleEvent event;
+  final bool isLast;
   final bool deleting;
   final bool deleteFailed;
   final VoidCallback? onEdit;
@@ -457,88 +599,201 @@ class _EventCardState extends State<_EventCard> {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final event = widget.event;
-    return Card(
-      elevation: 0,
-      color: groupedSurfaceOf(context),
-      margin: const EdgeInsets.only(bottom: LayoutTokens.compactGap),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(LayoutTokens.cardRadius),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: widget.onEdit,
-        child: Padding(
-          padding: const EdgeInsets.all(LayoutTokens.cardInset),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
+    String fmt(int minutes) =>
+        '${(minutes ~/ 60).toString().padLeft(2, '0')}:'
+        '${(minutes % 60).toString().padLeft(2, '0')}';
+    // Timeline row: tabular time column, blue node on a hairline
+    // rail, then the event on one grouped surface. The rail runs
+    // through the gap to the next node and stops after the last.
+    return IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SizedBox(
+            // Tabular time column widens with the user's text size
+            // instead of clipping at large scales.
+            width: MediaQuery.textScalerOf(context).scale(52).clamp(52, 96),
+            child: Padding(
+              padding: const EdgeInsets.only(top: LayoutTokens.cardInset),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
-                  Expanded(
-                    child: Text(
-                      event.timeLabel,
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        color: scheme.primary,
-                        fontWeight: FontWeight.w600,
+                  Text(
+                    fmt(event.startMinutes),
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      fontWeight: FontWeight.w600,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                  if (event.endMinutes != null)
+                    Text(
+                      fmt(event.endMinutes!),
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: scheme.onSurfaceVariant,
+                        fontFeatures: const [FontFeature.tabularFigures()],
                       ),
                     ),
-                  ),
-                  IconButton(
-                    onPressed: widget.onDetails,
-                    icon: const Icon(Icons.info_outline),
-                    tooltip: '查看详情',
-                  ),
-                  IconButton(
-                    onPressed: widget.onDelete,
-                    icon: const Icon(Icons.delete_outline),
-                    tooltip: '删除',
-                  ),
                 ],
               ),
-              const SizedBox(height: LayoutTokens.compactGap),
-              Text(
-                event.title,
-                style: theme.textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(width: LayoutTokens.relatedGap),
+          Column(
+            children: [
+              const SizedBox(height: LayoutTokens.cardInset + 3),
+              Container(
+                width: 9,
+                height: 9,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: groupedSurfaceOf(context),
+                  border: Border.all(color: kSystemBlue, width: 2),
                 ),
               ),
-              if (event.note != null && event.note!.isNotEmpty) ...[
-                const SizedBox(height: LayoutTokens.compactGap),
-                Text(
-                  event.note!,
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: scheme.onSurfaceVariant,
-                  ),
+              Expanded(
+                child: Container(
+                  width: 1,
+                  color: widget.isLast
+                      ? Colors.transparent
+                      : scheme.outlineVariant.withValues(alpha: 0.7),
                 ),
-              ],
-              if (widget.deleting) ...[
-                const SizedBox(height: LayoutTokens.relatedGap),
-                Semantics(
-                  liveRegion: true,
-                  child: Text('正在删除日程…', style: theme.textTheme.bodySmall),
+              ),
+            ],
+          ),
+          const SizedBox(width: LayoutTokens.relatedGap),
+          Expanded(
+            child: Padding(
+              padding: EdgeInsets.only(
+                bottom: widget.isLast ? 0 : LayoutTokens.relatedGap,
+              ),
+              child: Material(
+                color: groupedSurfaceOf(context),
+                borderRadius: BorderRadius.circular(
+                  LayoutTokens.featuredCardRadius,
                 ),
-              ],
-              if (widget.deleteFailed) ...[
-                const SizedBox(height: LayoutTokens.relatedGap),
-                Semantics(
-                  key: _errorKey,
-                  liveRegion: true,
-                  child: Text(
-                    '删除失败，请重试。',
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: scheme.error,
+                clipBehavior: Clip.antiAlias,
+                child: InkWell(
+                  onTap: widget.onEdit,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(
+                      LayoutTokens.cardInset,
+                      LayoutTokens.relatedGap,
+                      LayoutTokens.compactGap,
+                      LayoutTokens.cardInset,
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        // Builder, not LayoutBuilder: the timeline
+                        // row is under IntrinsicHeight.
+                        Builder(
+                          builder: (context) {
+                            final title = Padding(
+                              padding: const EdgeInsets.only(
+                                top: LayoutTokens.compactGap,
+                              ),
+                              child: Text(
+                                event.title,
+                                style: theme.textTheme.bodyLarge?.copyWith(
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            );
+                            final actions = [
+                              IconButton(
+                                onPressed: widget.onDetails,
+                                icon: const Icon(Icons.info_outline, size: 20),
+                                color: scheme.onSurfaceVariant,
+                                tooltip: '查看详情',
+                              ),
+                              IconButton(
+                                onPressed: widget.onDelete,
+                                icon: const Icon(
+                                  Icons.delete_outline,
+                                  size: 20,
+                                ),
+                                color: scheme.onSurfaceVariant,
+                                tooltip: '删除',
+                              ),
+                            ];
+                            // Narrow card + large text: the two icon
+                            // buttons would squeeze the title into a
+                            // sliver, so they drop below it instead.
+                            if (MediaQuery.sizeOf(context).width < 420 &&
+                                MediaQuery.textScalerOf(context).scale(14) >
+                                    19) {
+                              return Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  title,
+                                  Row(
+                                    mainAxisAlignment: MainAxisAlignment.end,
+                                    children: actions,
+                                  ),
+                                ],
+                              );
+                            }
+                            return Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Expanded(child: title),
+                                ...actions,
+                              ],
+                            );
+                          },
+                        ),
+                        if (event.note != null && event.note!.isNotEmpty) ...[
+                          const SizedBox(height: LayoutTokens.compactGap),
+                          Padding(
+                            padding: const EdgeInsets.only(
+                              right: LayoutTokens.relatedGap,
+                            ),
+                            child: Text(
+                              event.note!,
+                              style: theme.textTheme.bodyMedium?.copyWith(
+                                color: scheme.onSurfaceVariant,
+                              ),
+                            ),
+                          ),
+                        ],
+                        if (widget.deleting) ...[
+                          const SizedBox(height: LayoutTokens.relatedGap),
+                          Semantics(
+                            liveRegion: true,
+                            child: Text(
+                              '正在删除日程…',
+                              style: theme.textTheme.bodySmall,
+                            ),
+                          ),
+                        ],
+                        if (widget.deleteFailed) ...[
+                          const SizedBox(height: LayoutTokens.relatedGap),
+                          Semantics(
+                            key: _errorKey,
+                            liveRegion: true,
+                            child: Text(
+                              '删除失败，请重试。',
+                              style: theme.textTheme.bodyMedium?.copyWith(
+                                color: scheme.error,
+                              ),
+                            ),
+                          ),
+                          TextButton(
+                            onPressed: widget.onDelete,
+                            style: TextButton.styleFrom(
+                              foregroundColor: kSystemBlue,
+                            ),
+                            child: const Text('重试删除'),
+                          ),
+                        ],
+                      ],
                     ),
                   ),
                 ),
-                TextButton(
-                  onPressed: widget.onDelete,
-                  child: const Text('重试删除'),
-                ),
-              ],
-            ],
+              ),
+            ),
           ),
-        ),
+        ],
       ),
     );
   }
@@ -729,7 +984,7 @@ class _EventEditorState extends State<_EventEditor> {
                   padding: const EdgeInsets.all(LayoutTokens.cardInset),
                   child: Row(
                     children: [
-                      Icon(icon, color: scheme.primary),
+                      Icon(icon, color: kSystemBlue, size: 22),
                       const SizedBox(width: LayoutTokens.relatedGap),
                       Expanded(
                         child: Column(
@@ -850,14 +1105,24 @@ class _EventEditorState extends State<_EventEditor> {
             icon: Icons.event_outlined,
             onTap: _pickDate,
           ),
-          Divider(height: 1, color: scheme.outlineVariant),
+          Divider(
+            height: 1,
+            thickness: 0.6,
+            indent: 52,
+            color: scheme.outlineVariant.withValues(alpha: 0.7),
+          ),
           _pickerRow(
             label: '开始时间',
             value: fmt(_start),
             icon: Icons.schedule_outlined,
             onTap: () => _pickTime(true),
           ),
-          Divider(height: 1, color: scheme.outlineVariant),
+          Divider(
+            height: 1,
+            thickness: 0.6,
+            indent: 52,
+            color: scheme.outlineVariant.withValues(alpha: 0.7),
+          ),
           _pickerRow(
             label: '结束时间',
             value: _end == null ? '未设置' : fmt(_end!),

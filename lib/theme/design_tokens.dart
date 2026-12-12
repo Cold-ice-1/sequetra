@@ -83,8 +83,8 @@ abstract final class GlassTokens {
   /// Touch glow is a soft radial light, strongest at Ultra. It is a
   /// painted highlight only; it never samples or bends the backdrop.
   static const dockGlowReach = 112.0;
-  static const dockGlowPeakStandard = 0.10;
-  static const dockGlowPeakUltra = 0.18;
+  static const dockGlowPeakStandard = 0.06;
+  static const dockGlowPeakUltra = 0.10;
 
   /// Lens deformation while dragging: visible while moving, calm at
   /// rest.
@@ -214,4 +214,50 @@ abstract final class DockTokens {
 
   /// Layout expansion animation when the committed selection changes.
   static const layoutDuration = Duration(milliseconds: 300);
+}
+
+/// iOS 27 blue-white-grey palette — the ONLY colour family the scheme
+/// may use. Seed / wallpaper dynamic colour / colour-style inputs are
+/// accepted for settings compatibility but never reach the scheme, so
+/// no grey-purple dynamic tint can leak into surfaces or glass.
+abstract final class ApplePalette {
+  static const primaryLight = Color(0xFF007AFF); // systemBlue
+  static const primaryDark = Color(0xFF0A84FF); // systemBlue (dark)
+  static const primaryContainerLight = Color(0xFFE8F2FF);
+  static const primaryContainerDark = Color(0xFF12365E);
+  static const onPrimaryContainerLight = Color(0xFF0057B8);
+  static const onPrimaryContainerDark = Color(0xFFD6E8FF);
+
+  /// Neutral blue-grey secondary / tertiary (never hue-shifted).
+  static const secondaryLight = Color(0xFF5B6B7C);
+  static const secondaryDark = Color(0xFF9FB0C1);
+  static const secondaryContainerLight = Color(0xFFE5EAF0);
+  static const secondaryContainerDark = Color(0xFF2C3947);
+  static const tertiaryLight = Color(0xFF6E7F8D);
+  static const tertiaryDark = Color(0xFFA8B8C6);
+  static const tertiaryContainerLight = Color(0xFFEAF0F5);
+  static const tertiaryContainerDark = Color(0xFF2E3B47);
+
+  static Color primary(Brightness b) =>
+      b == Brightness.dark ? primaryDark : primaryLight;
+  static Color primaryContainer(Brightness b) =>
+      b == Brightness.dark ? primaryContainerDark : primaryContainerLight;
+}
+
+/// Apple control metrics shared by ThemeData component themes and the
+/// custom controls in lib/ui/controls.dart, so stock and custom
+/// controls are one language: blue capsule buttons, segmented control
+/// with a white sliding thumb, round check, pill stepper.
+abstract final class AppleControlTokens {
+  static const capsuleRadius = 999.0;
+  static const buttonHeight = 50.0;
+  static const buttonPaddingH = 20.0;
+  static const segmentedHeight = 36.0;
+  static const segmentedRadius = 10.0;
+  static const segmentedThumbRadius = 8.0; // concentric: 10 - 2 inset
+  static const segmentedInset = 2.0;
+  static const checkSize = 24.0;
+  static const stepperHeight = 36.0;
+  static const stepperWidth = 104.0;
+  static const sliderDuration = Duration(milliseconds: 280);
 }

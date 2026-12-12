@@ -36,24 +36,24 @@ void main() {
     expect(none.chromaticAberration, isFalse);
     expect(none.glowPeak, 0);
 
-    // Both glass levels truly refract. Optics are the perf-diet
-    // values (0.4.3): blur/lens halved, dispersion off — the full
-    // Kyant recipe stuttered on device at ultra.
+    // Both glass levels truly refract. Optics are the quiet,
+    // even iOS 27 values: moderate lens, dispersion off — no
+    // rainbow fringe, and the full Kyant recipe stuttered on device.
     expect(standard.isGlass, isTrue);
     expect(standard.panelLensHeight, greaterThan(0));
     expect(standard.chromaticAberration, isFalse);
     expect(ultra.panelBlur, 8);
-    expect(ultra.panelLensHeight, 24);
-    expect(ultra.panelLensAmount, 24);
+    expect(ultra.panelLensHeight, 20);
+    expect(ultra.panelLensAmount, 18);
     expect(ultra.pillLensHeight, 10);
-    expect(ultra.pillLensAmount, 14);
-    expect(ultra.chromaticAberration, isTrue);
+    expect(ultra.pillLensAmount, 12);
+    expect(ultra.chromaticAberration, isFalse);
     expect(ultra.panelLensHeight, greaterThan(standard.panelLensHeight));
     expect(ultra.glowPeak, greaterThan(standard.glowPeak));
 
     // Themed container (primary-container hue, not Kyant neutral
     // white); Standard more opaque.
-    expect(ultra.containerColor.a, closeTo(0.52, 0.01));
+    expect(ultra.containerColor.a, closeTo(0.42, 0.01));
     expect(ultra.containerColor, isNot(const Color(0xFFFAFAFA)));
     // Neutral system material: no colour cast.
     final hueDistance = (ultra.containerColor.b - ultra.containerColor.r).abs();
@@ -67,15 +67,15 @@ void main() {
       greaterThan(ultra.containerColor.a),
     );
     expect(ultraHighContrast.panelLensHeight, ultra.panelLensHeight);
-    expect(ultraHighContrast.chromaticAberration, isTrue);
+    expect(ultraHighContrast.chromaticAberration, isFalse);
 
     // Resident rest lens + accent pill surface: the pill must read
     // as glass while idle, not a grey slab that only lenses on press.
     expect(none.pillRestLensFactor, 0);
     expect(standard.pillRestLensFactor, greaterThanOrEqualTo(0.25));
     expect(ultra.pillRestLensFactor, greaterThan(standard.pillRestLensFactor));
-    expect(ultra.pillRestLensFactor, lessThan(1));
-    expect(ultra.pillSurfaceColor.a, inInclusiveRange(0.35, 0.9));
+    expect(ultra.pillRestLensFactor, 1.0);
+    expect(ultra.pillSurfaceColor.a, inInclusiveRange(0.2, 0.9));
     expect(
       (ultra.pillSurfaceColor.b - ultra.pillSurfaceColor.r).abs(),
       greaterThan(0.02),

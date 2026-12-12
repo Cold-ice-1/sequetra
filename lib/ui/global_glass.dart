@@ -72,9 +72,8 @@ class LiquidGlassScope extends InheritedWidget {
 }
 
 /// Resolved optics for one global glass element, by level. Values
-/// follow the Kyant catalog recipes: buttons vibrancy + blur 2 +
-/// lens(12, 24); bars/sheets blur 8 + lens(24, 24) at Ultra, weaker
-/// and dispersion-free at Standard.
+/// follow the Kyant catalog recipes minus colour effects: blur +
+/// lens only, chromatic aberration off at every level.
 @immutable
 class LiquidGlassStyle {
   const LiquidGlassStyle({
@@ -241,8 +240,8 @@ class LiquidGlassPanel extends StatelessWidget {
           : capsule
           ? const Capsule()
           : RoundedRectangle(radius),
+      // No vibrancy(): colour-neutral refraction, no rainbow fringe.
       effects: (scope2) => scope2
-        ..vibrancy()
         ..blur(style.blur)
         ..lens(
           style.lensHeight,
@@ -346,12 +345,9 @@ class LiquidRimPainter extends CustomPainter {
 
 /// The animated colour field behind everything.
 ///
-/// Light: restrained seed-family pools over a near-neutral base —
-/// one brand hue family, not a pastel rainbow (the 0.4.2 field read
-/// as generic AI pastel). Dark: deep seed-family pools over a
-/// near-black base.
-/// Colours are nudged toward the theme seed hue so the field belongs
-/// to the chosen accent, but lightness is pinned so text contrast and
+/// Light: restrained system-blue pools over a near-neutral base —
+/// one hue family, not a pastel rainbow. Dark: deep blue-grey pools
+/// over a near-black base. Lightness is pinned so text contrast and
 /// the grouped cards stay readable in both modes — this replaces both
 /// the old flat grey/black background (nothing to refract) and the
 /// earlier muddy lavender wash. The field is static (see
@@ -400,30 +396,32 @@ class LiquidFieldPainter extends CustomPainter {
   Color get baseColor =>
       dark ? const Color(0xFF000000) : const Color(0xFFF2F2F7);
 
-  /// Pool colours, hue-nudged toward the seed primary.
+  /// Pool colours: hue pinned to system blue (~210°) with low
+  /// saturation — a quiet blue-grey field for the glass to refract,
+  /// never a seed/dynamic-colour wash.
   List<Color> get poolColors {
-    final seedHue = HSLColor.fromColor(scheme.primary).hue;
     Color pool(double hueOffset, double saturation, double lightness) {
-      final hue = (seedHue + hueOffset) % 360;
-      return HSLColor.fromAHSL(1, hue, saturation, lightness).toColor();
+      return HSLColor.fromAHSL(
+        1,
+        210 + hueOffset,
+        saturation,
+        lightness,
+      ).toColor();
     }
 
-    // Hue spread stays inside one seed family (<= 64 degrees) and
-    // saturation is capped: colour variation for refraction without
-    // the candy pastel look.
     if (dark) {
       return [
-        pool(0, 0.40, 0.22), // deep seed
-        pool(16, 0.34, 0.19), // seed neighbour
-        pool(-16, 0.32, 0.21), // seed neighbour, other side
-        pool(28, 0.28, 0.17), // faint far pool
+        pool(0, 0.34, 0.20),
+        pool(8, 0.30, 0.18),
+        pool(-8, 0.28, 0.19),
+        pool(14, 0.27, 0.16),
       ];
     }
     return [
-      pool(0, 0.20, 0.93), // seed wash, barely there
-      pool(16, 0.16, 0.94),
-      pool(-16, 0.15, 0.95),
-      pool(28, 0.12, 0.96),
+      pool(0, 0.22, 0.93),
+      pool(8, 0.16, 0.94),
+      pool(-8, 0.13, 0.95),
+      pool(14, 0.11, 0.96),
     ];
   }
 
@@ -612,7 +610,7 @@ class LiquidGlassButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final enabled = onPressed != null;
-    final foreground = tinted ? scheme.onPrimaryContainer : scheme.onSurface;
+    final foreground = tinted ? scheme.onPrimary : scheme.primary;
     return Semantics(
       button: true,
       enabled: enabled,
@@ -620,9 +618,21 @@ class LiquidGlassButton extends StatelessWidget {
         opacity: enabled ? 1 : 0.45,
         child: LiquidPressable(
           enabled: enabled,
-          child: LiquidGlassPanel(
-            capsule: true,
-            tint: tinted ? scheme.primaryContainer : null,
+          // Capsule button: tinted is solid system blue with white
+          // text; plain is a white (dark: #2C2C2E) capsule with blue
+          // text. Cheap painted material — no backdrop sample.
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: tinted
+                  ? scheme.primary
+                  : (scheme.brightness == Brightness.dark
+                        ? const Color(0xFF2C2C2E)
+                        : Colors.white),
+              borderRadius: BorderRadius.circular(
+                AppleControlTokens.capsuleRadius,
+              ),
+              boxShadow: LiquidMaterialTokens.cardShadows(scheme.brightness),
+            ),
             child: Material(
               color: Colors.transparent,
               child: InkWell(
@@ -698,11 +708,7 @@ class LiquidAddButton extends StatelessWidget {
                 child: SizedBox(
                   width: 48,
                   height: 48,
-                  child: Icon(
-                    Icons.add,
-                    size: 24,
-                    color: scheme.onPrimaryContainer,
-                  ),
+                  child: Icon(Icons.add, size: 24, color: scheme.primary),
                 ),
               ),
             ),
@@ -730,7 +736,7 @@ class LiquidChip extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final enabled = onSelected != null;
-    final foreground = selected ? scheme.onPrimaryContainer : scheme.onSurface;
+    final foreground = selected ? scheme.primary : scheme.onSurface;
     return Semantics(
       button: true,
       selected: selected,

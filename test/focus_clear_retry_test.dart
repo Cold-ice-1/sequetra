@@ -209,7 +209,13 @@ void main() {
       } else {
         expect(repo.session, isNull);
         expect(prefs.disk[_sessionKey], isNull);
-        expect(find.text('短休息'), findsOneWidget);
+        // Timer phase (the 短休息 stepper row may be off-screen).
+        expect(
+          find.byWidgetPredicate((widget) =>
+              widget is Semantics &&
+              (widget.properties.label ?? '').startsWith('短休息，剩余')),
+          findsOneWidget,
+        );
         expect(find.text('05:00'), findsOneWidget);
         expect(find.text('3 / 4'), findsOneWidget);
       }

@@ -54,7 +54,8 @@ void main() {
     expect(decoded.customColors, [0xFFB3546E], reason: 'deduped');
     expect(decoded.themeMode, ThemeMode.dark);
     expect(decoded.pureBlack, isTrue);
-    expect(decoded.glassLevel, XushiGlassLevel.standard);
+    // Glass quality is fixed at ultra; legacy tiers migrate up.
+    expect(decoded.glassLevel, XushiGlassLevel.ultra);
     expect(decoded.textScale, 1.2);
   });
 

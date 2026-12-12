@@ -13,6 +13,186 @@ import '../ui/global_glass.dart';
 /// so they stay vivid regardless of the (muted) theme seed primary.
 const Color kSystemBlue = Color(0xFF007AFF);
 
+/// Pale-blue container that replaces the theme seed's grey-purple
+/// primaryContainer on content surfaces (chips, hero/goal fills).
+/// Explicit so it stays blue whatever seed the user picks; the dark
+/// variant is a deep blue, calibrated separately, not an inversion.
+Color lightBlueContainerOf(BuildContext context) =>
+    Theme.of(context).colorScheme.brightness == Brightness.dark
+    ? const Color(0xFF14365E)
+    : const Color(0xFFDCEBFF);
+
+/// Foreground paired with [lightBlueContainerOf].
+Color onLightBlueContainerOf(BuildContext context) =>
+    Theme.of(context).colorScheme.brightness == Brightness.dark
+    ? const Color(0xFFB9D7FF)
+    : const Color(0xFF0B4F9E);
+
+/// The tick-ruler motif: fine vertical ticks, every fifth taller,
+/// with a short system-blue lead segment. Static paint, zero cost
+/// at rest. [leadFraction] is how much of the ruler reads blue.
+class TickRuler extends StatelessWidget {
+  const TickRuler({super.key, this.leadFraction = 0.12, this.height = 12});
+
+  final double leadFraction;
+  final double height;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return ExcludeSemantics(
+      child: LayoutBuilder(
+        builder: (context, constraints) => SizedBox(
+          width: constraints.hasBoundedWidth ? constraints.maxWidth : 160,
+          height: height,
+          child: CustomPaint(
+          painter: _TickRulerPainter(
+            tick: scheme.outlineVariant,
+            lead: kSystemBlue,
+            leadFraction: leadFraction.clamp(0.0, 1.0),
+          ),
+            size: Size.infinite,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _TickRulerPainter extends CustomPainter {
+  _TickRulerPainter({
+    required this.tick,
+    required this.lead,
+    required this.leadFraction,
+  });
+
+  final Color tick;
+  final Color lead;
+  final double leadFraction;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()..strokeWidth = 1.4;
+    var i = 0;
+    for (var x = 0.0; x <= size.width; x += 7, i++) {
+      final major = i % 5 == 0;
+      paint.color = x <= size.width * leadFraction ? lead : tick;
+      canvas.drawLine(
+        Offset(x, size.height),
+        Offset(x, major ? 0 : size.height * 0.5),
+        paint,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_TickRulerPainter old) =>
+      old.tick != tick || old.lead != lead || old.leadFraction != leadFraction;
+}
+
+/// Three ascending tick bars: the small section/group marker that
+/// carries the ruler motif into list headers.
+class TickBars extends StatelessWidget {
+  const TickBars({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return ExcludeSemantics(
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          for (final (i, h) in const [(0, 6.0), (1, 10.0), (2, 14.0)]) ...[
+            if (i > 0) const SizedBox(width: 2.5),
+            Container(
+              width: 2.5,
+              height: h,
+              decoration: BoxDecoration(
+                color: i == 2
+                    ? kSystemBlue
+                    : kSystemBlue.withValues(alpha: 0.45),
+                borderRadius: BorderRadius.circular(1.5),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// Small blue-circle add button: 34px visual, 48px hit area.
+/// Replaces the grey-purple glass add button on module headings.
+class SmallBlueAddButton extends StatelessWidget {
+  const SmallBlueAddButton({
+    super.key,
+    required this.onPressed,
+    required this.tooltip,
+  });
+
+  final VoidCallback onPressed;
+  final String tooltip;
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: tooltip,
+      child: Semantics(
+        button: true,
+        label: tooltip,
+        child: InkWell(
+          onTap: onPressed,
+          customBorder: const CircleBorder(),
+          child: SizedBox(
+            width: 48,
+            height: 48,
+            child: Center(
+              child: Container(
+                width: 34,
+                height: 34,
+                decoration: const BoxDecoration(
+                  color: kSystemBlue,
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(Icons.add, size: 20, color: Colors.white),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Restrained row action: small grey glyph, compact footprint,
+/// still a real button with tooltip/semantics for discoverability.
+class QuietIconButton extends StatelessWidget {
+  const QuietIconButton({
+    super.key,
+    required this.icon,
+    required this.tooltip,
+    required this.onPressed,
+  });
+
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return IconButton(
+      onPressed: onPressed,
+      icon: Icon(icon, size: 18),
+      tooltip: tooltip,
+      color: scheme.onSurfaceVariant.withValues(alpha: 0.75),
+      visualDensity: VisualDensity.compact,
+      padding: EdgeInsets.zero,
+      constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
+    );
+  }
+}
+
 /// Shared form limits: titles stay scannable, notes stay bounded.
 const int kTitleMaxLength = 60;
 const int kNoteMaxLength = 200;
@@ -401,6 +581,8 @@ class SectionHeader extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
       child: Row(
         children: [
+          const TickBars(),
+          const SizedBox(width: LayoutTokens.relatedGap),
           Expanded(
             child: Semantics(
               header: true,
@@ -489,7 +671,7 @@ class EmptyState extends StatelessWidget {
                 width: 56,
                 height: 56,
                 decoration: BoxDecoration(
-                  color: scheme.surfaceContainerHigh,
+                  color: lightBlueContainerOf(context),
                   shape: BoxShape.circle,
                 ),
                 child: Icon(icon, size: 26, color: scheme.onSurfaceVariant),

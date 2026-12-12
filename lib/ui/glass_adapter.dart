@@ -17,9 +17,9 @@ import '../theme/theme_settings.dart';
 ///   refraction zeroed: blur + tint + rim, no bending. An honest frosted
 ///   surface, never fake refraction.
 /// * [XushiGlassLevel.ultra] — the package's navigation-tier optics,
-///   strengthened (band / amount from [GlassTokens], depthEffect 1,
-///   chromatic 2.0):
-///   real SDF refraction + 7-path chromatic dispersion on Impeller.
+///   strengthened (band / amount from [GlassTokens], depthEffect 1),
+///   chromatic dispersion OFF and saturation neutral (iOS 27 quiet
+///   glass): real SDF refraction on Impeller, no rainbow fringe.
 ///   On a non-Impeller backend the package itself degrades to blur + tint
 ///   and the fallback is reported, not hidden.
 ///
@@ -184,8 +184,8 @@ class XushiGlassOptics {
     this.refractionHeight = GlassTokens.glassRefractionHeight,
     this.refractionAmount = GlassTokens.glassRefractionAmount,
     this.depthEffect = 1,
-    this.chromatic = 2.0,
-    this.saturation = 1.5,
+    this.chromatic = 0,
+    this.saturation = 1.0,
     this.blurSigma = 2,
   });
 
@@ -198,7 +198,7 @@ class XushiGlassOptics {
     refractionAmount: 0,
     depthEffect: 0,
     chromatic: 0,
-    saturation: 1.5,
+    saturation: 1.0,
     blurSigma: GlassTokens.standardBlurSigma,
   );
 
@@ -221,7 +221,7 @@ class XushiGlassOptics {
       refractionHeight: refractionHeight ?? this.refractionHeight,
       refractionAmount: refractionAmount ?? this.refractionAmount,
       depthEffect: depthEffect ?? this.depthEffect,
-      chromatic: chromatic ?? this.chromatic,
+      chromatic: 0, // pinned off (iOS 27), see toParams
       saturation: saturation ?? this.saturation,
       blurSigma: blurSigma ?? this.blurSigma,
     );
@@ -237,8 +237,11 @@ class XushiGlassOptics {
       refractionHeight: refractionHeight,
       refractionAmount: refractionAmount,
       depthEffect: depthEffect,
-      chromatic: chromatic,
-      saturation: saturation,
+      // iOS 27: chromatic dispersion is OFF and saturation neutral,
+      // pinned here so no caller (lab sliders included) can re-enable
+      // the rainbow fringe.
+      chromatic: 0,
+      saturation: 1.0,
       // Subtle accent hue over the refracted backdrop; the cover color
       // below carries the theme's surface tone.
       tintColor: [tint.r, tint.g, tint.b, 0.18],
@@ -333,11 +336,11 @@ class XushiGlassSurface extends StatelessWidget {
     } else {
       // The package's own navigation-tier recipe, strengthened for
       // Ultra (band / amount from GlassTokens, depthEffect 1,
-      // chromatic 2.0): the stock band 14 / amount -24 read as no
+      // chromatic 0): the stock band 14 / amount -24 read as no
       // liquid effect at all on-device (2026-11-14), and the 28 / -48
       // strengthening still read as nothing on the flat light home
-      // pages (2026-11-18). Standard keeps the recipe's tint, rim and
-      // saturation but zeroes the bending.
+      // pages (2026-11-18). Standard keeps the recipe's tint and rim
+      // but zeroes the bending; both pin chromatic 0 / saturation 1.
       final token = pkg.GlassMaterials.navigation(
         const pkg.GlassThemeData(),
         surface: cover,
@@ -346,12 +349,15 @@ class XushiGlassSurface extends StatelessWidget {
           ? token.params.copyWith(
               refractionHeight: GlassTokens.glassRefractionHeight,
               refractionAmount: GlassTokens.glassRefractionAmount,
+              chromatic: 0,
+              saturation: 1.0,
             )
           : token.params.copyWith(
               refractionHeight: 0,
               refractionAmount: 0,
               depthEffect: 0,
               chromatic: 0,
+              saturation: 1.0,
             );
       params = base.copyWith(
         cornerRadius: cornerRadius,

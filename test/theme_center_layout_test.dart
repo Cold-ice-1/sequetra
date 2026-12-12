@@ -1,22 +1,18 @@
 import 'dart:convert';
-import 'dart:ui' as ui;
-import 'dart:ui' show Tristate;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:xushi/data/services.dart';
 import 'package:xushi/pages/theme_center.dart';
-import 'package:xushi/perf/frame_stats.dart';
 import 'package:xushi/theme/scheme_factory.dart';
 import 'package:xushi/theme/theme_settings.dart';
 import 'package:xushi/theme/theme_store.dart';
 import 'package:xushi/ui/controls.dart';
-import 'package:xushi/ui/liquid_glass.dart';
 
 const _themeKey = 'xushi_theme_v1';
 // iOS inset-grouped section headers.
-const _sectionLabels = ['外观', '液态玻璃', '数据与备份', '通知', '关于', '开发者'];
+const _sectionLabels = ['外观', '数据与备份', '通知', '关于'];
 
 Map<String, Object> _businessData() => {
   'seq.days.seeded': true,
@@ -239,29 +235,10 @@ TextStyle _renderedStyle(WidgetTester tester, Finder text) => tester
     .text
     .style!;
 
-void _expectOption(
-  WidgetTester tester,
-  String label, {
-  required bool selected,
-  bool enabled = true,
-}) {
-  final data = tester.getSemantics(_option(label)).getSemanticsData();
-  expect(data.label, label);
-  expect(data.flagsCollection.isButton, isTrue);
-  expect(
-    data.flagsCollection.isSelected,
-    selected ? Tristate.isTrue : Tristate.isFalse,
-  );
-  expect(
-    data.flagsCollection.isEnabled,
-    enabled ? Tristate.isTrue : Tristate.isFalse,
-  );
-}
-
 void main() {
   for (final scale in [1.0, 2.0]) {
     testWidgets(
-      '320x568 at ${scale}x keeps settings and diagnostics reachable',
+      '320x568 at ${scale}x keeps settings reachable',
       (tester) async {
         _viewport(tester);
         await _open(tester, systemScale: scale);
@@ -289,18 +266,13 @@ void main() {
           find.byType(PopupMenuButton<XushiColorStyle>),
           find.byType(PopupMenuButton<XushiNavStyle>),
           find.byType(PopupMenuButton<XushiTabAnimation>),
-          find.byType(PopupMenuButton<String>), // 字体
-          _option('关闭'),
-          _option('标准'),
-          _option('极致'),
-          find.text('玻璃验证'),
           find.text('导出备份'),
           find.text('导入备份'),
           find.text('恢复导入前快照'),
           find.text('数据状态'),
           find.text('未启用'), // 通知：如实未启用
           find.text('关于序时'),
-          find.text('1.0.0+20'),
+          find.text('1.0.1+21'),
         ]) {
           await _reach(tester, target);
         }
@@ -315,30 +287,6 @@ void main() {
         ]) {
           await _reach(tester, target);
         }
-        await _tapRow(tester, '文字缩放');
-        await _reach(tester, find.byType(XushiToggle).last);
-        for (final label in ['1.00×', '序时，让每一天都有秩序。']) {
-          await _reach(tester, find.text(label), hitTestable: false);
-        }
-        await _tapRow(tester, '帧耗时与玻璃诊断');
-        await _reach(tester, find.text('重置统计'));
-        for (final label in [
-          '构建耗时 平均 / P95',
-          '光栅耗时 平均 / P95',
-          '单帧总耗时 P95 / P99',
-          '最差单帧总耗时',
-          '超 16.7ms 帧预算占比（60Hz）',
-          '超 11.1ms 帧预算占比（90Hz）',
-          '超 8.3ms 帧预算占比（120Hz）',
-          '玻璃渲染后端',
-          '玻璃 Shader 状态',
-          '玻璃降级中',
-        ]) {
-          await _reach(tester, find.text(label));
-          final rect = tester.getRect(find.text(label));
-          expect(rect.left, greaterThanOrEqualTo(0));
-          expect(rect.right, lessThanOrEqualTo(320));
-        }
         await _top(tester);
         expect(find.byTooltip('返回').hitTestable(), findsOneWidget);
         await tester.pumpWidget(const SizedBox.shrink());
@@ -347,295 +295,7 @@ void main() {
     );
   }
 
-  testWidgets('frame budget diagnostics distinguish no samples from data', (
-    tester,
-  ) async {
-    _viewport(tester);
-    await _open(tester);
-    final stats = FrameStats.instance;
-    stats.reset();
-    try {
-      await _tapRow(tester, '帧耗时与玻璃诊断');
-      final label = find.text('超 11.1ms 帧预算占比（90Hz）');
-      // Scroll the row into view without asserting hit-testability.
-      // Reachability of this label is covered by the 320x568 test;
-      // the hit-test expect here was flaky (passed CI #46, failed
-      // #47), and the no-samples/data assertions below only need
-      // the row to exist in the tree.
-      await tester.scrollUntilVisible(
-        label,
-        180,
-        scrollable: find.byType(Scrollable).first,
-        maxScrolls: 100,
-      );
-      await tester.ensureVisible(label);
-      await _animate(tester);
-      final row = find.ancestor(
-        of: label,
-        matching: find.byWidgetPredicate(
-          (w) => w.runtimeType.toString() == '_PerfRow',
-        ),
-      );
-      expect(
-        find.descendant(of: row, matching: find.text('暂无样本')),
-        findsOneWidget,
-      );
-      ui.FrameTiming frame(int micros) => ui.FrameTiming(
-        vsyncStart: 0,
-        buildStart: 0,
-        buildFinish: 1000,
-        rasterStart: 1000,
-        rasterFinish: micros,
-        rasterFinishWallTime: micros,
-      );
-      tester.binding.platformDispatcher.onReportTimings!([
-        frame(10000),
-        frame(12000),
-      ]);
-      await tester.pump();
-      expect(
-        find.descendant(of: row, matching: find.text('50.0%')),
-        findsOneWidget,
-      );
-      expect(find.textContaining('总耗时阈值占比不等于实际掉帧率'), findsOneWidget);
-      stats.reset();
-      await tester.pump();
-      expect(
-        find.descendant(of: row, matching: find.text('暂无样本')),
-        findsOneWidget,
-      );
-    } finally {
-      stats.reset();
-      await tester.pumpWidget(const SizedBox.shrink());
-      await _animate(tester);
-    }
-  });
-
-  testWidgets('wide layout stays centered and respects safe areas and back', (
-    tester,
-  ) async {
-    _viewport(tester, size: const Size(1200, 900), inset: 28);
-    var backCount = 0;
-    await _open(tester, onBack: () => backCount++);
-    final back = find.byTooltip('返回');
-    expect(tester.getRect(back).top, greaterThanOrEqualTo(28));
-    await tester.tap(back);
-    expect(backCount, 1);
-    await _reach(tester, _option('跟随系统'));
-    final groupCard = find
-        .byWidgetPredicate((w) => w.runtimeType.toString() == '_GroupCard')
-        .first;
-    final cardRect = tester.getRect(groupCard);
-    expect(cardRect.width, lessThanOrEqualTo(760));
-    expect(cardRect.center.dx, closeTo(600, 1));
-    await _reach(tester, find.byType(XushiToggle).first);
-    expect(
-      tester.getRect(find.byType(XushiToggle).first).bottom,
-      lessThanOrEqualTo(872),
-    );
-    await tester.pumpWidget(const SizedBox.shrink());
-    await _animate(tester);
-  });
-
-  testWidgets(
-    'mode and pure black choices keep callbacks and disabled states',
-    (tester) async {
-      _viewport(tester, size: const Size(600, 900));
-      final store = await _open(tester);
-      await _tap(tester, _option('浅色'));
-      expect(store.settings.themeMode, ThemeMode.light);
-      _expectOption(tester, '浅色', selected: true);
-      // Pure black is a toggle row, disabled outside dark appearance.
-      Finder pureBlackToggle() => find.byType(XushiToggle).first;
-      await _reach(tester, pureBlackToggle());
-      expect(tester.widget<XushiToggle>(pureBlackToggle()).enabled, isFalse);
-      expect(tester.widget<XushiToggle>(pureBlackToggle()).value, isFalse);
-      await tester.tap(pureBlackToggle());
-      await _animate(tester);
-      expect(store.settings.pureBlack, isFalse);
-      await _top(tester);
-      await _tap(tester, _option('深色'));
-      expect(store.settings.themeMode, ThemeMode.dark);
-      await _reach(tester, pureBlackToggle());
-      expect(tester.widget<XushiToggle>(pureBlackToggle()).enabled, isTrue);
-      await tester.tap(pureBlackToggle());
-      await _animate(tester);
-      expect(store.settings.pureBlack, isTrue);
-      expect(
-        Theme.of(tester.element(find.byType(ThemeCenterPage)))
-            .colorScheme
-            .surface,
-        Colors.black,
-      );
-      await _top(tester);
-      await _tap(tester, _option('跟随系统'));
-      expect(store.settings.themeMode, ThemeMode.system);
-      tester.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
-      addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
-      await _animate(tester);
-      await _reach(tester, pureBlackToggle());
-      expect(tester.widget<XushiToggle>(pureBlackToggle()).enabled, isTrue);
-      tester.platformDispatcher.platformBrightnessTestValue = Brightness.light;
-      await _animate(tester);
-      expect(tester.widget<XushiToggle>(pureBlackToggle()).enabled, isFalse);
-      expect(store.settings.pureBlack, isTrue);
-      await tester.pumpWidget(const SizedBox.shrink());
-      await _animate(tester);
-    },
-  );
-
-  testWidgets('accent and color style retain preset custom cancel and remove', (
-    tester,
-  ) async {
-    _viewport(tester, size: const Size(600, 900));
-    final store = await _open(tester);
-    // Colour dots are named (blue palette); custom colours use hex.
-    Finder swatch(String name) => find.ancestor(
-      of: find.text(name),
-      matching: find.byWidgetPredicate(
-        (widget) => widget.runtimeType.toString() == '_ColorDot',
-      ),
-    );
-    await _tapRow(tester, '主题色');
-    await _tap(tester, swatch(xushiPresetColorNames[1]));
-    expect(store.settings.seedColor, xushiPresetColors[1]);
-    expect(
-      tester
-          .getSemantics(swatch(xushiPresetColorNames[1]))
-          .flagsCollection
-          .isSelected,
-      Tristate.isTrue,
-    );
-    await _tap(tester, swatch('跟随系统'));
-    expect(store.settings.seedColor, isNull);
-    await _tap(tester, find.text('自定义'));
-    await tester.enterText(find.byType(TextField), '#123ABC');
-    await tester.tap(find.text('取消'));
-    await _animate(tester);
-    expect(store.settings.customColors, isEmpty);
-    expect(store.settings.seedColor, isNull);
-    await _tap(tester, find.text('自定义'));
-    await tester.enterText(find.byType(TextField), '#123ABC');
-    await tester.tap(find.text('使用'));
-    await _animate(tester);
-    expect(store.settings.customColors, [0xFF123ABC]);
-    expect(store.settings.seedColor, 0xFF123ABC);
-    expect(find.text('当前：#123ABC'), findsOneWidget);
-    await _reach(tester, swatch('#123ABC'));
-    await tester.longPress(swatch('#123ABC'));
-    await _animate(tester);
-    expect(store.settings.customColors, isEmpty);
-    expect(store.settings.seedColor, isNull);
-    await _tap(tester, find.byType(PopupMenuButton<XushiColorStyle>));
-    await tester.tap(find.text('单色'));
-    await _animate(tester);
-    expect(store.settings.colorStyle, XushiColorStyle.monochrome);
-    await tester.pumpWidget(const SizedBox.shrink());
-    await _animate(tester);
-  });
-
-  for (final startWidth in [320.0, 600.0]) {
-    testWidgets(
-      'glass proof stays inside its card after drag and resize, width=$startWidth',
-      (tester) async {
-        _viewport(tester, size: Size(startWidth, 900));
-        await _open(tester);
-        final pillText = find.text('极致 · 可拖动');
-        await _reach(tester, pillText);
-        final position = tester
-            .state<ScrollableState>(find.byType(Scrollable).first)
-            .position;
-        position.jumpTo(
-          (position.pixels - 250).clamp(0.0, position.maxScrollExtent),
-        );
-        await _animate(tester);
-        expect(pillText.hitTestable(), findsOneWidget);
-        final surface = find.ancestor(
-          of: pillText,
-          matching: find.byType(LiquidGlassSurface),
-        );
-        final card = find.ancestor(
-          of: pillText,
-          matching: find.byWidgetPredicate(
-            (w) => w is SizedBox && w.height == 148,
-          ),
-        );
-        expect(surface, findsOneWidget);
-        expect(card, findsOneWidget);
-        void checkBounds() {
-          final cardRect = tester.getRect(card);
-          final pillRect = tester.getRect(surface);
-          expect(pillRect.left, greaterThanOrEqualTo(cardRect.left + 16 - .01));
-          expect(pillRect.right, lessThanOrEqualTo(cardRect.right - 16 + .01));
-        }
-
-        checkBounds();
-        final before = tester.getRect(surface).left;
-        final gesture = await tester.startGesture(tester.getCenter(pillText));
-        for (final dx in [30.0, 100.0, 200.0]) {
-          await gesture.moveBy(Offset(dx, 0));
-          await tester.pump();
-        }
-        await gesture.up();
-        await _animate(tester);
-        expect(
-          tester.getRect(surface).left,
-          greaterThan(before + 40),
-          reason: 'The drag must actually move the proof surface.',
-        );
-        checkBounds();
-        if (startWidth > 320) {
-          tester.view.physicalSize = const Size(320, 900);
-          await _animate(tester);
-          checkBounds();
-        }
-        expect(pillText.hitTestable(), findsOneWidget);
-        final reverse = await tester.startGesture(tester.getCenter(pillText));
-        for (final dx in [-30.0, -100.0, -200.0]) {
-          await reverse.moveBy(Offset(dx, 0));
-          await tester.pump();
-        }
-        await reverse.up();
-        await _animate(tester);
-        final cardRect = tester.getRect(card);
-        final pillRect = tester.getRect(surface);
-        expect(pillRect.left, closeTo(cardRect.left + 16, .01));
-        checkBounds();
-        final rapid = await tester.startGesture(tester.getCenter(pillText));
-        for (var i = 0; i < 4; i++) {
-          await rapid.moveBy(const Offset(30, 0));
-        }
-        await tester.pump();
-        expect(
-          tester.getRect(surface).left,
-          greaterThan(pillRect.left + 45),
-          reason: 'Pointer updates in one frame must accumulate.',
-        );
-        checkBounds();
-        await rapid.up();
-        await _animate(tester);
-        final scrollBefore = position.pixels;
-        final leftBefore = tester.getRect(surface).left;
-        final scroll = await tester.startGesture(tester.getCenter(pillText));
-        for (final dy in [-30.0, -60.0, -80.0]) {
-          await scroll.moveBy(Offset(0, dy));
-          await tester.pump();
-        }
-        await scroll.up();
-        await _animate(tester);
-        expect(
-          position.pixels,
-          greaterThan(scrollBefore + 30),
-          reason: 'Vertical gestures must still scroll the settings page.',
-        );
-        expect(tester.getRect(surface).left, closeTo(leftBefore, .01));
-        await tester.pumpWidget(const SizedBox.shrink());
-        await _animate(tester);
-      },
-    );
-  }
-
-  testWidgets('dock animation and glass choices update settings and preview', (
+  testWidgets('dock animation choices update settings', (
     tester,
   ) async {
     _viewport(tester, size: const Size(600, 900));
@@ -644,78 +304,38 @@ void main() {
     expect(store.settings.navStyle, XushiNavStyle.fixed);
     await _choosePopup<XushiTabAnimation>(tester, '淡入');
     expect(store.settings.tabAnimation, XushiTabAnimation.fade);
-    await _tap(tester, _option('极致'));
     expect(store.settings.glassLevel, XushiGlassLevel.ultra);
-    await _top(tester);
-    expect(find.textContaining('实时预览'), findsOneWidget);
-    expect(find.textContaining('玻璃极致'), findsOneWidget);
+    expect(find.textContaining('实时预览'), findsNothing);
+    expect(find.text('玻璃验证'), findsNothing);
+    expect(find.textContaining('折射对比'), findsNothing);
     await _choosePopup<XushiNavStyle>(tester, '悬浮');
     await _choosePopup<XushiTabAnimation>(tester, '滑动');
-    await _tap(tester, _option('关闭'));
     expect(store.settings.navStyle, XushiNavStyle.floating);
     expect(store.settings.tabAnimation, XushiTabAnimation.slide);
-    expect(store.settings.glassLevel, XushiGlassLevel.none);
-    await _top(tester);
-    expect(
-      find.textContaining('玻璃关闭'),
-      findsOneWidget,
-      reason: 'preview sample follows the glass quality tier',
-    );
+    expect(store.settings.glassLevel, XushiGlassLevel.ultra);
     await tester.pumpWidget(const SizedBox.shrink());
     await _animate(tester);
   });
 
   testWidgets(
-    'font and scale apply live and survive teardown without changing data',
+    'legacy font and scale data loads without settings rows',
     (tester) async {
       _viewport(tester, size: const Size(600, 900));
-      var store = await _open(tester, systemScale: 1.7);
+      final store = await _open(
+        tester,
+        systemScale: 1.7,
+        settings: const ThemeSettings(
+          fontFamily: 'monospace',
+          textScaleEnabled: true,
+          textScale: 1.2,
+        ),
+      );
       final prefs = await SharedPreferences.getInstance();
       final business = _readBusiness(prefs);
-      await _tap(tester, find.byType(PopupMenuButton<String>));
-      await tester.tap(find.text('等宽 Mono'));
-      await _animate(tester);
+      expect(find.text('字体'), findsNothing);
+      expect(find.text('文字缩放'), findsNothing);
       expect(store.settings.fontFamily, 'monospace');
-      await _tapRow(tester, '文字缩放');
-      await _tap(tester, find.byType(XushiToggle).last);
-      expect(store.settings.textScaleEnabled, isTrue);
-      await _reach(tester, find.byType(Slider));
-      final slider = tester.getRect(find.byType(Slider));
-      await tester.tapAt(
-        Offset(slider.left + slider.width * 0.75, slider.center.dy),
-      );
-      await _animate(tester);
-      expect(store.settings.textScale, greaterThan(1));
-      final sample = find.text('序时，让每一天都有秩序。');
-      await _reach(tester, sample);
-      expect(_renderedStyle(tester, sample).fontFamily, 'monospace');
-      expect(
-        MediaQuery.textScalerOf(tester.element(sample)).scale(20),
-        20 * store.settings.textScale,
-      );
-      await _top(tester);
-      expect(
-        _renderedStyle(tester, find.text('设置').first).fontFamily,
-        'monospace',
-      );
-      expect(
-        _renderedStyle(tester, find.text('序时').first).fontFamily,
-        'monospace',
-      );
-      // Teardown after the UI event and before its 250 ms persistence debounce.
-      await _reach(tester, find.byType(XushiToggle).last);
-      await tester.tap(find.byType(XushiToggle).last);
-      await tester.pump();
-      final saved = store.settings.encode();
-      expect(store.settings.textScaleEnabled, isFalse);
-      expect(MediaQuery.textScalerOf(tester.element(sample)).scale(20), 34);
-      await tester.pumpWidget(const SizedBox.shrink());
-      await tester.pump();
-      await prefs.reload();
-      expect(prefs.getString(_themeKey), saved);
-      expect(_readBusiness(prefs), business);
-      store = await _open(tester, systemScale: 1.7, restorePreferences: true);
-      expect(store.settings.encode(), saved);
+      expect(store.settings.textScale, 1.2);
       expect(_readBusiness(prefs), business);
       await tester.pumpWidget(const SizedBox.shrink());
       await _animate(tester);
@@ -745,7 +365,7 @@ void main() {
             : Brightness.dark,
       );
       if (settings.pureBlack) expect(theme.colorScheme.surface, Colors.black);
-      for (final text in [title, find.text('序时').first]) {
+      for (final text in [title]) {
         final style = _renderedStyle(tester, text);
         expect(style.fontFamily, 'serif');
         expect(style.color, theme.colorScheme.onSurface);
@@ -807,7 +427,7 @@ void main() {
     await _reach(tester, find.text('未启用'));
     expect(find.textContaining('未接入系统通知插件'), findsOneWidget);
     await _tapRow(tester, '关于序时');
-    expect(find.textContaining('版本 1.0.0+20'), findsOneWidget);
+    expect(find.textContaining('版本 1.0.1+21'), findsOneWidget);
     await tester.tap(find.text('好'));
     await _animate(tester);
     await tester.pumpWidget(const SizedBox.shrink());

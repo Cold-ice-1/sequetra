@@ -26,17 +26,25 @@ class DaysPage extends StatelessWidget {
         final days = repo.sorted(now);
         return ModulePage(
           children: [
-            PageHeading(
-              title: '重要日',
-              description: days.isEmpty
-                  ? '添加生日、纪念日或节日。'
-                  : '共 ${days.length} 个日子，按最近排序。',
-              action: LiquidAddButton(
-                onPressed: () => _edit(context, repo, null),
-                tooltip: '新建重要日',
-              ),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    days.isEmpty
+                        ? '添加生日、纪念日或节日。'
+                        : '共 ${days.length} 个日子，按最近排序。',
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+                SmallBlueAddButton(
+                  onPressed: () => _edit(context, repo, null),
+                  tooltip: '新建重要日',
+                ),
+              ],
             ),
-            const SizedBox(height: 20),
+            const SizedBox(height: LayoutTokens.actionGap),
             if (days.isEmpty)
               EmptyState(
                 icon: Icons.calendar_month_outlined,
@@ -55,9 +63,11 @@ class DaysPage extends StatelessWidget {
                 ),
                 now: now,
               ),
-              const SizedBox(height: 22),
+              const SizedBox(height: LayoutTokens.sectionGap),
               SectionHeader(title: '全部重要日', trailing: '${days.length} 个'),
-              for (final day in days)
+              for (final (i, day) in days.indexed) ...[
+                if (i > 0)
+                  Divider(height: 0.5, indent: 4, color: scheme.outlineVariant),
                 _DayRow(
                   key: ValueKey(day.id),
                   day: day,
@@ -83,8 +93,9 @@ class DaysPage extends StatelessWidget {
                     }
                   },
                 ),
+              ],
             ],
-            const SizedBox(height: 8),
+            const SizedBox(height: LayoutTokens.relatedGap),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 4),
               child: Text(
@@ -271,16 +282,15 @@ class _Hero extends StatelessWidget {
     final scheme = theme.colorScheme;
     final next = day.nextOccurrence(now);
     final count = day.daysUntil(now);
-    // The hero is glass now: same content, sampled from the scrolling
-    // page behind it. At level none it falls back to the old
-    // primaryContainer fill.
+    // Hero on pale blue (never the seed's grey-purple
+    // primaryContainer), tick ruler under the countdown.
     final titleBlock = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
           '最近的一个',
           style: theme.textTheme.labelMedium?.copyWith(
-            color: scheme.primary,
+            color: kSystemBlue,
             fontWeight: FontWeight.w700,
           ),
         ),
@@ -297,7 +307,7 @@ class _Hero extends StatelessWidget {
       ],
     );
     return GlassCard(
-      fallbackColor: scheme.surfaceContainerLow,
+      fallbackColor: lightBlueContainerOf(context),
       child: LayoutBuilder(
         builder: (context, constraints) {
           // Wide: title/meta left, countdown right — no dead half.
@@ -352,12 +362,19 @@ class _Countdown extends StatelessWidget {
               ? theme.textTheme.displayLarge
               : theme.textTheme.displaySmall;
           if (count == 0) {
-            return Text(
-              '就是今天',
-              style: theme.textTheme.headlineMedium?.copyWith(
-                color: color,
-                fontWeight: FontWeight.w600,
-              ),
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '就是今天',
+                  style: theme.textTheme.headlineMedium?.copyWith(
+                    color: color,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: LayoutTokens.relatedGap),
+                const TickRuler(leadFraction: 1),
+              ],
             );
           }
           return Column(
@@ -385,6 +402,16 @@ class _Countdown extends StatelessWidget {
                     style: theme.textTheme.titleLarge?.copyWith(color: color),
                   ),
                 ],
+              ),
+              const SizedBox(height: LayoutTokens.relatedGap),
+              TickRuler(
+                leadFraction: count < 0
+                    ? 0.08
+                    : count <= 7
+                    ? 0.38
+                    : count <= 30
+                    ? 0.18
+                    : 0.08,
               ),
             ],
           );
@@ -442,15 +469,13 @@ class _DateDetails extends StatelessWidget {
                     vertical: 4,
                   ),
                   decoration: BoxDecoration(
-                    color: theme.colorScheme.primaryContainer.withValues(
-                      alpha: 0.55,
-                    ),
+                    color: lightBlueContainerOf(context),
                     borderRadius: BorderRadius.circular(999),
                   ),
                   child: Text(
                     note,
                     style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colorScheme.onPrimaryContainer,
+                      color: onLightBlueContainerOf(context),
                       fontWeight: FontWeight.w600,
                     ),
                   ),
@@ -564,98 +589,97 @@ class _DayRowState extends State<_DayRow> with AutomaticKeepAliveClientMixin {
     final enabled = _canInteract;
     final failedDay = _failedDay;
     final next = day.nextOccurrence(now);
-    return Card(
-      elevation: 0,
-      color: groupedSurfaceOf(context),
-      margin: const EdgeInsets.only(bottom: LayoutTokens.compactGap),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(LayoutTokens.cardRadius),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: !enabled
-            ? null
-            : () {
-                if (_canInteract) widget.onTap();
-              },
-        child: Padding(
-          padding: const EdgeInsets.all(LayoutTokens.cardInset),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                day.title,
-                style: theme.textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              const SizedBox(height: LayoutTokens.compactGap),
-              _DateDetails(
-                day: day,
-                next: next,
-                color: scheme.onSurfaceVariant,
-              ),
-              const SizedBox(height: LayoutTokens.relatedGap),
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      _countdownLabel(day.daysUntil(now)),
-                      style: theme.textTheme.labelLarge?.copyWith(
-                        color: scheme.primary,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: LayoutTokens.relatedGap),
-                  IconButton(
-                    onPressed: !enabled
-                        ? null
-                        : () {
-                            if (_canInteract) widget.onDetails();
-                          },
-                    icon: const Icon(Icons.info_outline, size: 20),
-                    tooltip: '查看详情',
-                  ),
-                  IconButton(
-                    onPressed: !enabled ? null : () => _delete(day),
-                    icon: const Icon(Icons.delete_outline, size: 20),
-                    tooltip: '删除',
-                  ),
-                ],
-              ),
-              if (_deleting) ...[
-                const SizedBox(height: LayoutTokens.relatedGap),
-                Semantics(
-                  liveRegion: true,
-                  child: Text('正在删除重要日…', style: theme.textTheme.bodySmall),
-                ),
-              ],
-              if (failedDay != null && identical(failedDay, day)) ...[
-                const SizedBox(height: LayoutTokens.relatedGap),
-                Semantics(
-                  key: _errorKey,
-                  liveRegion: true,
+    // Pure list row: no card, hairlines come from the page list.
+    // Tap edits; detail/delete are restrained small grey icons.
+    return InkWell(
+      onTap: !enabled
+          ? null
+          : () {
+              if (_canInteract) widget.onTap();
+            },
+      borderRadius: BorderRadius.circular(12),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(
+          horizontal: 4,
+          vertical: LayoutTokens.relatedGap,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(
                   child: Text(
-                    '删除失败，请重试。',
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: scheme.error,
+                    day.title,
+                    style: theme.textTheme.bodyLarge?.copyWith(
+                      fontWeight: FontWeight.w500,
                     ),
                   ),
                 ),
-                TextButton(
+                const SizedBox(width: LayoutTokens.relatedGap),
+                // Flexible so a long countdown wraps beside the two
+                // icon buttons at large text sizes instead of
+                // overflowing the row.
+                Flexible(
+                  child: Text(
+                    _countdownLabel(day.daysUntil(now)),
+                    textAlign: TextAlign.end,
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: kSystemBlue,
+                      fontWeight: FontWeight.w600,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ),
+                QuietIconButton(
                   onPressed: !enabled
                       ? null
                       : () {
-                          if (identical(_failedDay, failedDay)) {
-                            _delete(failedDay);
-                          }
+                          if (_canInteract) widget.onDetails();
                         },
-                  child: const Text('重试删除'),
+                  icon: Icons.info_outline,
+                  tooltip: '查看详情',
+                ),
+                QuietIconButton(
+                  onPressed: !enabled ? null : () => _delete(day),
+                  icon: Icons.delete_outline,
+                  tooltip: '删除',
                 ),
               ],
+            ),
+            const SizedBox(height: LayoutTokens.compactGap),
+            _DateDetails(day: day, next: next, color: scheme.onSurfaceVariant),
+            if (_deleting) ...[
+              const SizedBox(height: LayoutTokens.relatedGap),
+              Semantics(
+                liveRegion: true,
+                child: Text('正在删除重要日…', style: theme.textTheme.bodySmall),
+              ),
             ],
-          ),
+            if (failedDay != null && identical(failedDay, day)) ...[
+              const SizedBox(height: LayoutTokens.relatedGap),
+              Semantics(
+                key: _errorKey,
+                liveRegion: true,
+                child: Text(
+                  '删除失败，请重试。',
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: scheme.error,
+                  ),
+                ),
+              ),
+              TextButton(
+                onPressed: !enabled
+                    ? null
+                    : () {
+                        if (identical(_failedDay, failedDay)) {
+                          _delete(failedDay);
+                        }
+                      },
+                child: const Text('重试删除'),
+              ),
+            ],
+          ],
         ),
       ),
     );
@@ -851,7 +875,7 @@ class _DayEditorState extends State<_DayEditor> {
                   padding: const EdgeInsets.all(LayoutTokens.cardInset),
                   child: Row(
                     children: [
-                      Icon(Icons.event_outlined, color: scheme.primary),
+                      Icon(Icons.event_outlined, color: kSystemBlue),
                       const SizedBox(width: LayoutTokens.relatedGap),
                       Expanded(
                         child: Column(

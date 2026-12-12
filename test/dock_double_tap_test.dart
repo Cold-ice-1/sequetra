@@ -297,7 +297,7 @@ void main() {
     );
     expect(ultra.pillLensHeight, lessThanOrEqualTo(10));
     expect(ultra.pillLensAmount, lessThanOrEqualTo(14));
-    expect(ultra.chromaticAberration, isTrue);
+    expect(ultra.chromaticAberration, isFalse);
     expect(standard.chromaticAberration, isFalse);
     expect(
       ultra.pillRestLensFactor,

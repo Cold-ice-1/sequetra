@@ -228,3 +228,238 @@ class Hairline extends StatelessWidget {
     color: Theme.of(context).colorScheme.outlineVariant.withValues(alpha: 0.7),
   );
 }
+
+/// One segment of [AppleSegmentedControl].
+class AppleSegment<T> {
+  const AppleSegment(this.value, this.label);
+  final T value;
+  final String label;
+}
+
+/// iOS segmented control: grey track, white sliding thumb (dark:
+/// #636366) with a soft shadow, concentric radii. The thumb animates
+/// between segments with a plain [AnimatedPositioned] — cheap painted
+/// material, no backdrop sample, still at rest. Matches the stock
+/// SegmentedButton theme in scheme_factory.dart.
+class AppleSegmentedControl<T> extends StatelessWidget {
+  const AppleSegmentedControl({
+    super.key,
+    required this.segments,
+    required this.selected,
+    required this.onChanged,
+  });
+
+  final List<AppleSegment<T>> segments;
+  final T selected;
+  final ValueChanged<T> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final dark = scheme.brightness == Brightness.dark;
+    final index = segments.indexWhere((s) => s.value == selected);
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    return Container(
+      height: AppleControlTokens.segmentedHeight,
+      padding: const EdgeInsets.all(AppleControlTokens.segmentedInset),
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainer,
+        borderRadius: BorderRadius.circular(AppleControlTokens.segmentedRadius),
+      ),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final cell = constraints.maxWidth / segments.length;
+          return Stack(
+            children: [
+              if (index >= 0)
+                AnimatedPositioned(
+                  duration: reduceMotion
+                      ? Duration.zero
+                      : AppleControlTokens.sliderDuration,
+                  curve: Curves.easeOutCubic,
+                  left: index * cell,
+                  width: cell,
+                  top: 0,
+                  bottom: 0,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: dark ? const Color(0xFF636366) : Colors.white,
+                      borderRadius: BorderRadius.circular(
+                        AppleControlTokens.segmentedThumbRadius,
+                      ),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withValues(
+                            alpha: dark ? 0.35 : 0.12,
+                          ),
+                          blurRadius: 6,
+                          offset: const Offset(0, 2),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              Row(
+                children: [
+                  for (final segment in segments)
+                    Expanded(
+                      child: Semantics(
+                        button: true,
+                        selected: segment.value == selected,
+                        label: segment.label,
+                        child: GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTap: () => onChanged(segment.value),
+                          child: Center(
+                            child: Text(
+                              segment.label,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: segment.value == selected
+                                    ? FontWeight.w600
+                                    : FontWeight.w500,
+                                color: segment.value == selected
+                                    ? scheme.onSurface
+                                    : scheme.onSurfaceVariant,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+/// iOS round check: blue filled circle with a white tick when on,
+/// hairline grey ring when off. Same language as the circular
+/// CheckboxTheme in scheme_factory.dart.
+class AppleCheckCircle extends StatelessWidget {
+  const AppleCheckCircle({
+    super.key,
+    required this.value,
+    required this.onChanged,
+    this.size = AppleControlTokens.checkSize,
+  });
+
+  final bool value;
+  final ValueChanged<bool>? onChanged;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Semantics(
+      checked: value,
+      button: true,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onChanged == null ? null : () => onChanged!(!value),
+        child: SizedBox(
+          width: 44,
+          height: 44,
+          child: Center(
+            child: AnimatedContainer(
+              duration: MediaQuery.disableAnimationsOf(context)
+                  ? Duration.zero
+                  : const Duration(milliseconds: 180),
+              curve: Curves.easeOut,
+              width: size,
+              height: size,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: value ? scheme.primary : Colors.transparent,
+                border: Border.all(
+                  color: value ? scheme.primary : scheme.outline,
+                  width: 1.6,
+                ),
+              ),
+              child: value
+                  ? Icon(Icons.check, size: size * 0.68, color: Colors.white)
+                  : null,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// iOS stepper: pill track split by a hairline, minus / plus halves,
+/// the unavailable direction dimmed at the bounds. Cheap painted
+/// material only; long-press is intentionally not faked.
+class AppleStepper extends StatelessWidget {
+  const AppleStepper({
+    super.key,
+    required this.value,
+    required this.onChanged,
+    this.min = 0,
+    this.max = 99,
+    this.step = 1,
+  });
+
+  final int value;
+  final ValueChanged<int> onChanged;
+  final int min;
+  final int max;
+  final int step;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    Widget half(IconData icon, bool enabled, VoidCallback onTap, String label) {
+      return Expanded(
+        child: Semantics(
+          button: true,
+          enabled: enabled,
+          label: label,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: enabled ? onTap : null,
+            child: Icon(
+              icon,
+              size: 18,
+              color: enabled
+                  ? scheme.onSurface
+                  : scheme.onSurfaceVariant.withValues(alpha: 0.4),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Container(
+      width: AppleControlTokens.stepperWidth,
+      height: AppleControlTokens.stepperHeight,
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainer,
+        borderRadius: BorderRadius.circular(AppleControlTokens.capsuleRadius),
+      ),
+      child: Row(
+        children: [
+          half(
+            Icons.remove,
+            value > min,
+            () => onChanged((value - step).clamp(min, max)),
+            '减少',
+          ),
+          Container(width: 0.6, height: 20, color: scheme.outlineVariant),
+          half(
+            Icons.add,
+            value < max,
+            () => onChanged((value + step).clamp(min, max)),
+            '增加',
+          ),
+        ],
+      ),
+    );
+  }
+}

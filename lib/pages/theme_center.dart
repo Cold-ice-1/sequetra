@@ -4,32 +4,25 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../data/backup.dart';
 import '../data/services.dart';
-import '../perf/frame_stats.dart';
 import '../theme/design_tokens.dart';
 import '../theme/scheme_factory.dart';
 import '../theme/theme_settings.dart';
 import '../theme/theme_store.dart';
 import '../ui/controls.dart';
 import '../ui/global_glass.dart';
-import '../ui/glass_adapter.dart';
-import '../ui/liquid_glass.dart';
-import '../ui/navigation_dock.dart';
-import 'glass_lab_page.dart';
 import 'page_widgets.dart';
 
 /// Settings, iOS grouped-list paradigm: inset groups on the grouped
 /// background, hairline separators aligned to the row title, and rows
-/// of icon + title + current value + chevron. Detail controls
-/// (segmented appearance / glass quality, accent palette, text scale,
-/// diagnostics) expand in place inside their group.
+/// of system-blue outline icon + title + current value + chevron.
+/// The accent palette expands in place inside its group.
 ///
 /// Inventory: appearance (follow system / light / dark, pure black,
-/// blue accent palette, colour style, dock, tab animation, font, text
-/// scale) with a live preview sample · liquid-glass quality + proof +
-/// glass-lab entry · plaintext JSON backup export/import + pre-import
-/// snapshot restore + data health · notifications (honestly not
-/// enabled: no notification plugin is bundled) · about (version
-/// 1.0.0+20, licences) · developer frame/glass diagnostics.
+/// blue accent palette, colour style, dock, tab animation) ·
+/// plaintext JSON backup export/import +
+/// pre-import snapshot restore + data health · notifications
+/// (honestly not enabled: no notification plugin is bundled) · about
+/// (version 1.0.1+21, licences).
 class ThemeCenterPage extends StatefulWidget {
   const ThemeCenterPage({super.key, required this.store, required this.onBack});
 
@@ -108,6 +101,7 @@ class _ThemeCenterPageState extends State<ThemeCenterPage> {
                               icon: const Icon(
                                 Icons.arrow_back_ios_new,
                                 size: 19,
+                                color: kSystemBlue,
                               ),
                               tooltip: '返回',
                             ),
@@ -138,11 +132,9 @@ class _ThemeCenterPageState extends State<ThemeCenterPage> {
                           ),
                         ),
                         _appearanceGroup(context, brightness),
-                        _glassGroup(context),
                         _dataGroup(context, services),
                         _notificationGroup(context),
                         _aboutGroup(context),
-                        _developerGroup(context),
                       ],
                     ),
                   ],
@@ -175,10 +167,8 @@ class _ThemeCenterPageState extends State<ThemeCenterPage> {
         const _GroupHeader('外观'),
         _GroupCard(
           children: [
-            _PreviewSample(store: store),
             _SegmentedCell<ThemeMode>(
               icon: Icons.contrast,
-              iconColor: const Color(0xFF007AFF),
               title: '外观',
               values: ThemeMode.values,
               labels: [for (final m in ThemeMode.values) m.label],
@@ -187,7 +177,6 @@ class _ThemeCenterPageState extends State<ThemeCenterPage> {
             ),
             _SettingsRow(
               icon: Icons.dark_mode_outlined,
-              iconColor: const Color(0xFF3634A3),
               title: '纯黑模式',
               subtitle: darkActive ? '深色背景使用纯黑' : '仅在深色外观下生效',
               enabled: darkActive,
@@ -203,18 +192,17 @@ class _ThemeCenterPageState extends State<ThemeCenterPage> {
             ),
             _SettingsRow(
               icon: Icons.palette_outlined,
-              iconColor: const Color(0xFF32ADE6),
               title: '主题色',
               value: s.seedColor == null ? '跟随系统' : xushiSeedHex(s.seedColor!),
               chevron: true,
               expanded: _expanded.contains('accent'),
               onTap: () => _toggle('accent'),
             ),
-            if (_expanded.contains('accent')) _accentPalette(context),
+            if (_expanded.contains('accent'))
+              _ExpandedCell(child: _accentPalette(context)),
             _popupRow<XushiColorStyle>(
               context,
               icon: Icons.color_lens_outlined,
-              iconColor: const Color(0xFF5856D6),
               title: '配色风格',
               value: s.colorStyle.label,
               values: XushiColorStyle.values,
@@ -225,7 +213,6 @@ class _ThemeCenterPageState extends State<ThemeCenterPage> {
             _popupRow<XushiNavStyle>(
               context,
               icon: Icons.view_sidebar_outlined,
-              iconColor: const Color(0xFF0057D9),
               title: '底栏样式',
               value: s.navStyle.label,
               values: XushiNavStyle.values,
@@ -236,7 +223,6 @@ class _ThemeCenterPageState extends State<ThemeCenterPage> {
             _popupRow<XushiTabAnimation>(
               context,
               icon: Icons.animation_outlined,
-              iconColor: const Color(0xFF0A84FF),
               title: '选项卡动画',
               value: s.tabAnimation.label,
               values: XushiTabAnimation.values,
@@ -244,19 +230,6 @@ class _ThemeCenterPageState extends State<ThemeCenterPage> {
               selected: s.tabAnimation,
               onSelected: (v) => store.update(s.copyWith(tabAnimation: v)),
             ),
-            _fontRow(context),
-            _SettingsRow(
-              icon: Icons.format_size,
-              iconColor: const Color(0xFF64D2FF),
-              title: '文字缩放',
-              value: s.textScaleEnabled
-                  ? '${s.textScale.toStringAsFixed(2)}×'
-                  : '跟随系统',
-              chevron: true,
-              expanded: _expanded.contains('textScale'),
-              onTap: () => _toggle('textScale'),
-            ),
-            if (_expanded.contains('textScale')) _textScaleControls(context),
           ],
         ),
       ],
@@ -382,153 +355,6 @@ class _ThemeCenterPageState extends State<ThemeCenterPage> {
     }
   }
 
-  Widget _fontRow(BuildContext context) {
-    final current = xushiFontOptions.entries
-        .firstWhere(
-          (e) => e.value == s.fontFamily,
-          orElse: () => xushiFontOptions.entries.first,
-        )
-        .key;
-    return PopupMenuButton<String>(
-      onSelected: (key) {
-        final value = xushiFontOptions[key];
-        store.update(
-          value == null
-              ? s.copyWith(clearFont: true)
-              : s.copyWith(fontFamily: value),
-        );
-      },
-      itemBuilder: (context) => [
-        for (final entry in xushiFontOptions.entries)
-          PopupMenuItem(
-            value: entry.key,
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    entry.key,
-                    style: TextStyle(fontFamily: entry.value),
-                  ),
-                ),
-                if (s.fontFamily == entry.value)
-                  Icon(
-                    Icons.check,
-                    size: 18,
-                    color: Theme.of(context).colorScheme.primary,
-                  ),
-              ],
-            ),
-          ),
-      ],
-      child: _SettingsRow(
-        icon: Icons.text_fields,
-        iconColor: const Color(0xFF00A8A8),
-        title: '字体',
-        value: current,
-        chevron: true,
-      ),
-    );
-  }
-
-  Widget _textScaleControls(BuildContext context) {
-    final theme = Theme.of(context);
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SettingRow(
-            title: '自定义文字大小',
-            subtitle: '关闭时跟随系统字体大小',
-            trailing: XushiToggle(
-              value: s.textScaleEnabled,
-              onChanged: (v) => store.update(s.copyWith(textScaleEnabled: v)),
-            ),
-          ),
-          Opacity(
-            opacity: s.textScaleEnabled ? 1 : 0.4,
-            child: IgnorePointer(
-              ignoring: !s.textScaleEnabled,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Slider(
-                          value: s.textScale,
-                          min: 0.8,
-                          max: 1.4,
-                          divisions: 12,
-                          onChanged: (v) =>
-                              store.update(s.copyWith(textScale: v)),
-                        ),
-                      ),
-                      Text(
-                        '${s.textScale.toStringAsFixed(2)}×',
-                        style: theme.textTheme.labelLarge,
-                      ),
-                    ],
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 4),
-                    child: Text(
-                      '序时，让每一天都有秩序。',
-                      style: theme.textTheme.bodyLarge?.copyWith(
-                        fontSize:
-                            (theme.textTheme.bodyLarge?.fontSize ?? 16) *
-                            (s.textScaleEnabled ? s.textScale : 1.0),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  // ------------------------------------------------------------ glass
-
-  Widget _glassGroup(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const _GroupHeader('液态玻璃'),
-        _GroupCard(
-          children: [
-            _SegmentedCell<XushiGlassLevel>(
-              icon: Icons.diamond_outlined,
-              iconColor: const Color(0xFF32ADE6),
-              title: '玻璃质量',
-              subtitle: s.glassLevel.detail,
-              values: XushiGlassLevel.values,
-              labels: [for (final l in XushiGlassLevel.values) l.label],
-              selected: s.glassLevel,
-              onChanged: (level) => store.update(s.copyWith(glassLevel: level)),
-            ),
-            const Padding(
-              padding: EdgeInsets.fromLTRB(16, 12, 16, 4),
-              child: _GlassProofCard(),
-            ),
-            _SettingsRow(
-              icon: Icons.science_outlined,
-              iconColor: const Color(0xFF5856D6),
-              title: '玻璃验证',
-              subtitle: '独立验证页：可滚动彩色内容 + 可拖动折射镜片 + 参数开关',
-              chevron: true,
-              onTap: () => Navigator.of(
-                context,
-              ).push(MaterialPageRoute(builder: (_) => const GlassLabPage())),
-            ),
-          ],
-        ),
-      ],
-    );
-  }
-
   // ------------------------------------------------------------ data
 
   Widget _dataGroup(BuildContext context, Services? services) {
@@ -541,7 +367,6 @@ class _ThemeCenterPageState extends State<ThemeCenterPage> {
           children: [
             _SettingsRow(
               icon: Icons.ios_share,
-              iconColor: const Color(0xFF007AFF),
               title: '导出备份',
               subtitle: '明文 JSON，未加密，请妥善保管',
               value: '复制文本',
@@ -550,7 +375,6 @@ class _ThemeCenterPageState extends State<ThemeCenterPage> {
             ),
             _SettingsRow(
               icon: Icons.download_outlined,
-              iconColor: const Color(0xFF0057D9),
               title: '导入备份',
               subtitle: '粘贴备份文本，先预览条数再确认',
               value: '粘贴文本',
@@ -559,7 +383,6 @@ class _ThemeCenterPageState extends State<ThemeCenterPage> {
             ),
             _SettingsRow(
               icon: Icons.history,
-              iconColor: const Color(0xFF3634A3),
               title: '恢复导入前快照',
               subtitle: _snapshotAt == null
                   ? '每次导入前会自动保存一份'
@@ -577,9 +400,6 @@ class _ThemeCenterPageState extends State<ThemeCenterPage> {
               icon: issues.isEmpty
                   ? Icons.check_circle_outline
                   : Icons.warning_amber_outlined,
-              iconColor: issues.isEmpty
-                  ? const Color(0xFF32ADE6)
-                  : const Color(0xFFFF9500),
               title: '数据状态',
               subtitle: issues.isEmpty
                   ? '全部模块加载正常'
@@ -840,7 +660,6 @@ class _ThemeCenterPageState extends State<ThemeCenterPage> {
           children: [
             _SettingsRow(
               icon: Icons.notifications_outlined,
-              iconColor: Color(0xFFFF9500),
               title: '通知',
               subtitle: '当前版本未接入系统通知插件，专注结束与日程提醒不会推送。',
               value: '未启用',
@@ -862,7 +681,6 @@ class _ThemeCenterPageState extends State<ThemeCenterPage> {
           children: [
             _SettingsRow(
               icon: Icons.info_outline,
-              iconColor: const Color(0xFF007AFF),
               title: '关于序时',
               subtitle: '序时 Sequetra · 数据仅保存在本机',
               value: SequetraBackup.appVersion,
@@ -889,7 +707,6 @@ class _ThemeCenterPageState extends State<ThemeCenterPage> {
             ),
             _SettingsRow(
               icon: Icons.description_outlined,
-              iconColor: const Color(0xFF64D2FF),
               title: '开源许可',
               chevron: true,
               onTap: () => showLicensePage(
@@ -904,124 +721,9 @@ class _ThemeCenterPageState extends State<ThemeCenterPage> {
     );
   }
 
-  // ------------------------------------------------------------ developer
-
-  Widget _developerGroup(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const _GroupHeader('开发者'),
-        _GroupCard(
-          children: [
-            _SettingsRow(
-              icon: Icons.speed_outlined,
-              iconColor: const Color(0xFF3634A3),
-              title: '帧耗时与玻璃诊断',
-              value: '开发者',
-              chevron: true,
-              expanded: _expanded.contains('perf'),
-              onTap: () => _toggle('perf'),
-            ),
-            if (_expanded.contains('perf')) _perfControls(context),
-          ],
-        ),
-      ],
-    );
-  }
-
-  Widget _perfControls(BuildContext context) {
-    final theme = Theme.of(context);
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-      child: AnimatedBuilder(
-        animation: Listenable.merge([
-          FrameStats.instance,
-          GlassDiagnostics.instance,
-          PackageGlassDiagnostics.instance,
-        ]),
-        builder: (context, _) {
-          final f = FrameStats.instance;
-          final gd = GlassDiagnostics.instance;
-          final pgd = PackageGlassDiagnostics.instance;
-          final brightness = _brightness(context);
-          final level = s.glassLevel;
-          final dockQuality = switch (level) {
-            XushiGlassLevel.none => '纯色条（无滤镜）',
-            XushiGlassLevel.standard => '液态玻璃 · 真折射（弱透镜，无色散）',
-            XushiGlassLevel.ultra => '液态玻璃 · Kyant 全配方（折射 + 色散）',
-          };
-          final hasSamples = f.sampleCount > 0;
-          String ms(double v) => '${v.toStringAsFixed(2)} ms';
-          String pair(double a, double b) =>
-              hasSamples ? '${ms(a)} / ${ms(b)}' : '暂无样本';
-          String single(double v) => hasSamples ? ms(v) : '暂无样本';
-          String percentage(double v) =>
-              hasSamples ? '${v.toStringAsFixed(1)}%' : '暂无样本';
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Align(
-                alignment: Alignment.centerRight,
-                child: TextButton(
-                  onPressed: FrameStats.instance.reset,
-                  child: const Text('重置统计'),
-                ),
-              ),
-              _PerfRow('采样帧（最近 ${f.sampleCount} 帧 / 累计 ${f.totalFrames}）', ''),
-              _PerfRow('构建耗时 平均 / P95', pair(f.avgBuildMs, f.p95BuildMs)),
-              _PerfRow('光栅耗时 平均 / P95', pair(f.avgRasterMs, f.p95RasterMs)),
-              _PerfRow('单帧总耗时 P95 / P99', pair(f.p95TotalMs, f.p99TotalMs)),
-              _PerfRow('最差单帧总耗时', single(f.worstTotalMs)),
-              _PerfRow('超 16.7ms 帧预算占比（60Hz）', percentage(f.overBudget60)),
-              _PerfRow('超 11.1ms 帧预算占比（90Hz）', percentage(f.overBudget90)),
-              _PerfRow('超 8.3ms 帧预算占比（120Hz）', percentage(f.overBudget120)),
-              const SizedBox(height: 6),
-              _PerfRow('玻璃渲染后端', gd.backendLabel),
-              _PerfRow('Package 玻璃后端', PackageGlassBackend.backendLabel),
-              _PerfRow('玻璃 Shader 状态', gd.programState.name),
-              _PerfRow(
-                '玻璃降级中',
-                gd.fallbackActive ? '是 — ${gd.fallbackReason ?? ''}' : '否',
-              ),
-              if (gd.failureReason != null)
-                _PerfRow('Shader 失败原因', gd.failureReason!),
-              _PerfRow('Package Shader 程序状态', pgd.packageProgramState.name),
-              _PerfRow(
-                '减透明信号',
-                'highContrast=${MediaQuery.highContrastOf(context)}, '
-                    'accessibleNavigation=${MediaQuery.accessibleNavigationOf(context)}'
-                    '（已强制渲染）',
-              ),
-              _PerfRow(
-                '生效玻璃级别与 Dock 实现',
-                '${level.label} · $dockQuality · '
-                    '${brightness == Brightness.dark ? '深色' : '浅色'}',
-              ),
-              if (pgd.packageProgramFailureReason != null)
-                _PerfRow(
-                  'Package Shader 失败原因',
-                  pgd.packageProgramFailureReason!,
-                ),
-              const SizedBox(height: 6),
-              Text(
-                '数据来自当前正在运行的这台设备/模拟器（FrameTiming 实测）。'
-                '模拟器软件渲染的数值不代表真机，本应用不作刷新率宣称。'
-                '总耗时阈值占比不等于实际掉帧率。',
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
-                ),
-              ),
-            ],
-          );
-        },
-      ),
-    );
-  }
-
   Widget _popupRow<T>(
     BuildContext context, {
     required IconData icon,
-    required Color iconColor,
     required String title,
     required String value,
     required List<T> values,
@@ -1039,18 +741,13 @@ class _ThemeCenterPageState extends State<ThemeCenterPage> {
               children: [
                 Expanded(child: Text(labelOf(v))),
                 if (v == selected)
-                  Icon(
-                    Icons.check,
-                    size: 18,
-                    color: Theme.of(context).colorScheme.primary,
-                  ),
+                  Icon(Icons.check, size: 18, color: kSystemBlue),
               ],
             ),
           ),
       ],
       child: _SettingsRow(
         icon: icon,
-        iconColor: iconColor,
         title: title,
         value: value,
         chevron: true,
@@ -1061,7 +758,7 @@ class _ThemeCenterPageState extends State<ThemeCenterPage> {
 
 // ------------------------------------------------------------ grouped list
 
-/// iOS inset-grouped section header: small grey label above the group.
+/// iOS inset-grouped section header: small secondary label above the group.
 class _GroupHeader extends StatelessWidget {
   const _GroupHeader(this.text);
   final String text;
@@ -1105,18 +802,21 @@ class _GroupFooter extends StatelessWidget {
   }
 }
 
-/// One inset-grouped card: white (light) / elevated grey (dark) cell
-/// surface, hairline separators inset to the row title between rows.
+/// One inset-grouped card: grouped surface, hairline separators
+/// inset to the row title between rows.
 class _GroupCard extends StatelessWidget {
   const _GroupCard({required this.children});
   final List<Widget> children;
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
     final rows = <Widget>[];
     for (var i = 0; i < children.length; i++) {
-      if (i > 0) {
+      // No separator into or out of an expanded cell: it belongs to
+      // the row above it, and the next row starts fresh below it.
+      if (i > 0 &&
+          children[i] is! _ExpandedCell &&
+          children[i - 1] is! _ExpandedCell) {
         rows.add(
           const Padding(padding: EdgeInsets.only(left: 57), child: Hairline()),
         );
@@ -1124,20 +824,28 @@ class _GroupCard extends StatelessWidget {
       rows.add(children[i]);
     }
     return Material(
-      color: scheme.surfaceContainerLow,
-      borderRadius: BorderRadius.circular(12),
+      color: groupedSurfaceOf(context),
+      borderRadius: BorderRadius.circular(LayoutTokens.featuredCardRadius),
       clipBehavior: Clip.antiAlias,
       child: Column(mainAxisSize: MainAxisSize.min, children: rows),
     );
   }
 }
 
-/// iOS settings row: coloured icon tile + title (+ subtitle) +
+/// Marker wrapper for in-place expanded content inside a group.
+class _ExpandedCell extends StatelessWidget {
+  const _ExpandedCell({required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => child;
+}
+
+/// iOS settings row: system-blue outline icon + title (+ subtitle) +
 /// current value + chevron, or a trailing control.
 class _SettingsRow extends StatelessWidget {
   const _SettingsRow({
     required this.icon,
-    required this.iconColor,
     required this.title,
     this.subtitle,
     this.value,
@@ -1149,7 +857,6 @@ class _SettingsRow extends StatelessWidget {
   });
 
   final IconData icon;
-  final Color iconColor;
   final String title;
   final String? subtitle;
   final String? value;
@@ -1169,14 +876,11 @@ class _SettingsRow extends StatelessWidget {
         constraints: const BoxConstraints(minHeight: 32),
         child: Row(
           children: [
-            Container(
+            // System-blue outline icon, no coloured tile: one icon
+            // language for every row, status carried by the text.
+            SizedBox(
               width: 29,
-              height: 29,
-              decoration: BoxDecoration(
-                color: iconColor,
-                borderRadius: BorderRadius.circular(7),
-              ),
-              child: Icon(icon, size: 17, color: Colors.white),
+              child: Icon(icon, size: 22, color: kSystemBlue),
             ),
             const SizedBox(width: 12),
             Expanded(
@@ -1234,11 +938,10 @@ class _SettingsRow extends StatelessWidget {
 }
 
 /// A row whose control is a segmented picker under the title
-/// (appearance, glass quality).
+/// (appearance).
 class _SegmentedCell<T> extends StatelessWidget {
   const _SegmentedCell({
     required this.icon,
-    required this.iconColor,
     required this.title,
     this.subtitle,
     required this.values,
@@ -1248,7 +951,6 @@ class _SegmentedCell<T> extends StatelessWidget {
   });
 
   final IconData icon;
-  final Color iconColor;
   final String title;
   final String? subtitle;
   final List<T> values;
@@ -1261,12 +963,7 @@ class _SegmentedCell<T> extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _SettingsRow(
-          icon: icon,
-          iconColor: iconColor,
-          title: title,
-          subtitle: subtitle,
-        ),
+        _SettingsRow(icon: icon, title: title, subtitle: subtitle),
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
           child: _Segmented<T>(
@@ -1281,7 +978,7 @@ class _SegmentedCell<T> extends StatelessWidget {
   }
 }
 
-/// iOS segmented control: grey track, raised selected segment.
+/// iOS segmented control: neutral track, raised selected segment.
 class _Segmented<T> extends StatelessWidget {
   const _Segmented({
     required this.values,
@@ -1368,169 +1065,7 @@ class _Segmented<T> extends StatelessWidget {
   }
 }
 
-// ------------------------------------------------------------ preview sample
-
-/// Live preview sample: a miniature blue-white home surface that
-/// follows appearance, accent and glass quality as they change.
-/// Deliberately a sample, not the real pages — cheap to keep mounted
-/// and honest about being a preview.
-class _PreviewSample extends StatefulWidget {
-  const _PreviewSample({required this.store});
-  final ThemeStore store;
-
-  @override
-  State<_PreviewSample> createState() => _PreviewSampleState();
-}
-
-class _PreviewSampleState extends State<_PreviewSample> {
-  int _tab = 0;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final settings = widget.store.settings;
-    return Semantics(
-      label: '实时外观预览',
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 6),
-        child: Container(
-          decoration: BoxDecoration(
-            color: scheme.surface,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(
-              color: scheme.outlineVariant.withValues(alpha: 0.7),
-              width: 0.6,
-            ),
-          ),
-          padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Container(
-                    width: 30,
-                    height: 30,
-                    decoration: BoxDecoration(
-                      color: scheme.primary,
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: const Icon(
-                      Icons.schedule,
-                      size: 17,
-                      color: Colors.white,
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          '序时',
-                          style: theme.textTheme.titleMedium?.copyWith(
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                        Text(
-                          'SEQUETRA · 今天也要有秩序',
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: scheme.onSurfaceVariant,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 7,
-                    ),
-                    decoration: BoxDecoration(
-                      color: scheme.primary,
-                      borderRadius: BorderRadius.circular(999),
-                    ),
-                    child: Text(
-                      '开始专注',
-                      style: theme.textTheme.labelMedium?.copyWith(
-                        color: scheme.onPrimary,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              Container(
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  color: scheme.surfaceContainerLow,
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            '下一个重要日',
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: scheme.onSurfaceVariant,
-                            ),
-                          ),
-                          Text(
-                            '示例 · 重要日倒计时',
-                            style: theme.textTheme.bodyLarge?.copyWith(
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    Text(
-                      '示例',
-                      style: theme.textTheme.headlineSmall?.copyWith(
-                        color: scheme.primary,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 12),
-              NavigationDock(
-                items: const [
-                  DockItem(Icons.today_outlined, '今天'),
-                  DockItem(Icons.auto_stories_outlined, '计划'),
-                  DockItem(Icons.event_note_outlined, '日程'),
-                  DockItem(Icons.timer_outlined, '专注'),
-                ],
-                selectedIndex: _tab,
-                onSelect: (i) => setState(() => _tab = i),
-                glassLevel: settings.glassLevel,
-                floating: settings.navStyle == XushiNavStyle.floating,
-                height: 40 + MediaQuery.textScalerOf(context).scale(14),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                '实时预览 · ${settings.themeMode.label} · '
-                '${settings.seedColor == null ? '跟随系统色' : xushiSeedHex(settings.seedColor!)} · '
-                '玻璃${settings.glassLevel.label}',
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: scheme.onSurfaceVariant,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-// ------------------------------------------------------------ colour dots
+// ------------------------------------------------------------ accent palette
 
 class _ColorDot extends StatelessWidget {
   const _ColorDot({
@@ -1576,7 +1111,7 @@ class _ColorDot extends StatelessWidget {
                         )
                       : null,
                   border: Border.all(
-                    color: selected ? scheme.primary : scheme.outlineVariant,
+                    color: selected ? kSystemBlue : scheme.outlineVariant,
                     width: selected ? 2.4 : 0.8,
                   ),
                 ),
@@ -1592,7 +1127,7 @@ class _ColorDot extends StatelessWidget {
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: theme.textTheme.bodySmall?.copyWith(
-                    color: selected ? scheme.primary : scheme.onSurfaceVariant,
+                    color: selected ? kSystemBlue : scheme.onSurfaceVariant,
                     fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
                   ),
                 ),
@@ -1800,7 +1335,7 @@ class _ThemeSaveFeedback extends StatelessWidget {
                 Semantics(
                   liveRegion: true,
                   child: Text(
-                    failed ? '主题设置保存失败，当前预览尚未保存。' : '正在保存主题设置…',
+                    failed ? '主题设置保存失败，当前设置尚未保存。' : '正在保存主题设置…',
                     style: theme.textTheme.bodyMedium?.copyWith(
                       color: failed
                           ? scheme.onErrorContainer
@@ -1824,198 +1359,4 @@ class _ThemeSaveFeedback extends StatelessWidget {
       ),
     );
   }
-}
-
-class _PerfRow extends StatelessWidget {
-  const _PerfRow(this.label, this.value);
-  final String label;
-  final String value;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 5),
-      child: Wrap(
-        alignment: WrapAlignment.spaceBetween,
-        spacing: LayoutTokens.relatedGap,
-        runSpacing: LayoutTokens.compactGap,
-        children: [
-          Text(label, style: theme.textTheme.bodyMedium),
-          Text(
-            value,
-            style: theme.textTheme.bodyMedium?.copyWith(
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// Glass proof surface: a vivid, textured backdrop with a standard and
-/// an ultra glass pill over it — the ultra pill is draggable, so the
-/// refraction (or a recorded fallback) is directly visible instead of
-/// a matter of faith. Static pages with flat backgrounds are exactly
-/// where glass goes invisible; this card exists to make it checkable.
-class _GlassProofCard extends StatefulWidget {
-  const _GlassProofCard();
-
-  @override
-  State<_GlassProofCard> createState() => _GlassProofCardState();
-}
-
-class _GlassProofCardState extends State<_GlassProofCard> {
-  double _dx = 0;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        ClipRRect(
-          borderRadius: BorderRadius.circular(24),
-          child: SizedBox(
-            height: 148,
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                final maxDx = (constraints.maxWidth - 16 - 118 - 16).clamp(
-                  0.0,
-                  190.0,
-                );
-                final dx = _dx.clamp(0.0, maxDx);
-                return Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    const DecoratedBox(
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
-                          colors: [
-                            Color(0xFF2B6CDE),
-                            Color(0xFF18B7B0),
-                            Color(0xFFF2A93B),
-                            Color(0xFFE5484D),
-                          ],
-                        ),
-                      ),
-                    ),
-                    const IgnorePointer(
-                      child: CustomPaint(painter: _GlassProofTexture()),
-                    ),
-                    Positioned(
-                      left: 16,
-                      top: 12,
-                      child: Text(
-                        '序时 SEQUETRA · 折射对比',
-                        style: theme.textTheme.titleSmall?.copyWith(
-                          color: Colors.white,
-                        ),
-                      ),
-                    ),
-                    Positioned(
-                      left: 16,
-                      bottom: 12,
-                      child: Text(
-                        '纹理背景上的玻璃才看得出折射',
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: Colors.white70,
-                        ),
-                      ),
-                    ),
-                    const Positioned(
-                      right: 16,
-                      top: 52,
-                      child: LiquidGlassSurface(
-                        level: XushiGlassLevel.standard,
-                        borderRadius: BorderRadius.all(Radius.circular(20)),
-                        child: SizedBox(
-                          width: 118,
-                          height: 46,
-                          child: Center(
-                            child: Text(
-                              '标准',
-                              style: TextStyle(
-                                color: Colors.white,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                    Positioned(
-                      left: 16 + dx,
-                      top: 52,
-                      child: GestureDetector(
-                        onPanUpdate: (d) => setState(() {
-                          _dx = (_dx.clamp(0.0, maxDx) + d.delta.dx).clamp(
-                            0.0,
-                            maxDx,
-                          );
-                        }),
-                        child: const LiquidGlassSurface(
-                          level: XushiGlassLevel.ultra,
-                          borderRadius: BorderRadius.all(Radius.circular(20)),
-                          child: SizedBox(
-                            width: 118,
-                            height: 46,
-                            child: Center(
-                              child: Text(
-                                '极致 · 可拖动',
-                                style: TextStyle(
-                                  color: Colors.white,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                );
-              },
-            ),
-          ),
-        ),
-        const SizedBox(height: 6),
-        Text(
-          '把「极致」切换到上方选项后，拖动左侧药丸对比边缘折射；无效果时请看下方开发者区的降级原因。',
-          style: theme.textTheme.bodySmall?.copyWith(
-            color: theme.colorScheme.onSurfaceVariant,
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-/// Fine diagonal markers make displacement observable without obscuring the
-/// card's labels. This is a static vector layer, not another backdrop filter.
-class _GlassProofTexture extends CustomPainter {
-  const _GlassProofTexture();
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    canvas.save();
-    canvas.clipRect(Rect.fromLTWH(0, 44, size.width, 60));
-    final shadow = Paint()
-      ..color = Colors.black.withValues(alpha: 0.18)
-      ..strokeWidth = 1.2;
-    final highlight = Paint()
-      ..color = Colors.white.withValues(alpha: 0.38)
-      ..strokeWidth = 1.5;
-    for (var x = -48.0; x < size.width + 24; x += 24) {
-      canvas.drawLine(Offset(x + 3, 44), Offset(x + 39, 104), shadow);
-      canvas.drawLine(Offset(x, 44), Offset(x + 36, 104), highlight);
-    }
-    canvas.restore();
-  }
-
-  @override
-  bool shouldRepaint(covariant _GlassProofTexture oldDelegate) => false;
 }

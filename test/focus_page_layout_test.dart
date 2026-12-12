@@ -7,7 +7,6 @@ import 'package:xushi/data/services.dart';
 import 'package:xushi/pages/focus_page.dart';
 import 'package:xushi/theme/scheme_factory.dart';
 import 'package:xushi/theme/theme_settings.dart';
-import 'package:xushi/ui/global_glass.dart';
 
 void _phone(WidgetTester tester, {Size size = const Size(320, 568)}) {
   tester.view.devicePixelRatio = 1;
@@ -180,10 +179,18 @@ void main() {
     final prefs = await _showFocus(tester);
 
     void expectPhasesEnabled(bool enabled) {
-      final chips = tester.widgetList<LiquidChip>(find.byType(LiquidChip));
-      expect(chips, hasLength(3));
+      // Apple segmented control: three Semantics buttons, no chips.
+      final segments = tester
+          .widgetList<Semantics>(find.byWidgetPredicate((widget) =>
+              widget is Semantics &&
+              const {'专注 25', '短休 5', '长休 15'}
+                  .contains(widget.properties.label)))
+          .toList();
+      expect(segments, hasLength(3));
       expect(
-          chips.every((chip) => (chip.onSelected != null) == enabled), isTrue);
+          segments.every(
+              (segment) => segment.properties.enabled == enabled),
+          isTrue);
     }
 
     Future<void> press(String label) async {
@@ -236,7 +243,10 @@ void main() {
     await press('短休 5');
     expect(
         tester
-            .widget<LiquidChip>(find.widgetWithText(LiquidChip, '短休 5'))
+            .widget<Semantics>(find.byWidgetPredicate((widget) =>
+                widget is Semantics &&
+                widget.properties.label == '短休 5'))
+            .properties
             .selected,
         isTrue);
     expect(tester.getSemantics(_timer('准备开始')).label, '短休息，剩余 5 分钟 0 秒，准备开始');

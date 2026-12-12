@@ -255,16 +255,16 @@ class _DockSpring {
 ///
 /// The panel and the moving selection pill are both real
 /// [DrawBackdrop] elements sampling a captured page backdrop: the
-/// effect order is vibrancy (saturation 1.5) -> blur -> SDF lens
-/// refraction. Ultra uses the Kyant LiquidBottomTabs optics
-/// (panel blur 8, lens 24/24; pill lens 10/14 with chromatic
-/// aberration) but not its neutral-white container: on Sequetra's
+/// effect order is blur -> SDF lens refraction (no vibrancy, no
+/// chromatic aberration at any level — quiet, even, fringe-free).
+/// Ultra keeps Kyant-scale optics (panel blur 8, lens 20/18; pill
+/// lens 10/12) but not its neutral-white container: on Sequetra's
 /// tinted pages a #FAFAFA slab and a grey rest pill read as a
 /// foreign object, so the container and pill surfaces are resolved
 /// from the theme's primary-container hue and the pill keeps a
 /// resident rest lens instead of appearing only while pressed.
-/// Standard keeps true refraction at reduced strength and without
-/// dispersion, so the two levels differ in optics, not in honesty:
+/// Standard keeps true refraction at reduced strength, so the two
+/// levels differ in optics, not in honesty:
 /// neither is a plain blur pretending to bend content.
 /// [XushiGlassLevel.none] mounts no backdrop element at all.
 @immutable
@@ -284,20 +284,10 @@ class DockLiquidStyle {
     required this.glowPeak,
   });
 
-  /// Vivid selected-glyph colour: the seed primary is muted, so
-  /// saturation is raised for the clear blue selected state of the
-  /// reference look while keeping the theme hue.
-  static Color vividAccent(ColorScheme scheme) {
-    final hsl = HSLColor.fromColor(scheme.primary);
-    return hsl
-        .withSaturation((hsl.saturation + 0.28).clamp(0.0, 1.0))
-        .withLightness(
-          scheme.brightness == Brightness.dark
-              ? hsl.lightness.clamp(0.58, 0.72)
-              : hsl.lightness.clamp(0.40, 0.52),
-        )
-        .toColor();
-  }
+  /// Selected-glyph colour: exactly the scheme primary (system blue
+  /// #007AFF / #0A84FF). No saturation/lightness boosting — the thin
+  /// outlined glyph reads blue by hue alone, iOS-style.
+  static Color vividAccent(ColorScheme scheme) => scheme.primary;
 
   factory DockLiquidStyle.resolve({
     required XushiGlassLevel level,
@@ -329,34 +319,35 @@ class DockLiquidStyle {
     // contrast raises opacity for legibility but never disables the
     // refraction the user explicitly selected.
     // Translucent system material over the grouped background.
-    final baseAlpha = ultra ? 0.52 : 0.72;
+    final baseAlpha = ultra ? 0.42 : 0.68;
     final alpha = highContrast ? math.min(baseAlpha + 0.18, 0.96) : baseAlpha;
     final containerBase = dark
         ? const Color(0xFF1C1C1E)
         : const Color(0xFFF9F9FB);
     return DockLiquidStyle(
       level: level,
+      // Quiet, even refraction: moderate lens, and chromatic
+      // aberration is OFF at every level — no rainbow fringe.
       panelBlur: ultra ? 8 : 4,
-      panelLensHeight: ultra ? 24 : 12,
-      panelLensAmount: ultra ? 24 : 12,
+      panelLensHeight: ultra ? 20 : 12,
+      panelLensAmount: ultra ? 18 : 10,
       pillLensHeight: ultra ? 10 : 8,
-      pillLensAmount: ultra ? 14 : 10,
-      chromaticAberration: ultra,
+      pillLensAmount: ultra ? 12 : 8,
+      chromaticAberration: false,
       containerColor: containerBase.withValues(alpha: alpha),
       // Accent-tinted translucent pill surface: visible as glass at
       // rest, never the flat grey of Kyant's black-alpha surface.
       // Clearer surface: the resident lens must be seen bending the
       // backdrop, not hidden under an opaque tint. Same lens caps
-      // (10/14) and dispersion as before — only the paint values
-      // change, so the strong-optics budget is untouched.
-      pillSurfaceColor: Color.lerp(
-        scheme.primaryContainer,
-        scheme.primary,
-        dark ? 0.30 : 0.10,
-      )!.withValues(alpha: ultra ? 0.62 : 0.72),
+      // Water-droplet pill: pale-blue translucent lens surface
+      // (primaryContainer), clearer at ultra so the refraction —
+      // not an opaque tint — is what the eye sees.
+      pillSurfaceColor: scheme.primaryContainer.withValues(
+        alpha: ultra ? 0.45 : 0.65,
+      ),
       // Resident rest lens: the pill refracts before any press, then
       // grows to full strength while pressed/travelling.
-      pillRestLensFactor: ultra ? 0.72 : 0.50,
+      pillRestLensFactor: ultra ? 1.0 : 0.65,
       accentColor: vividAccent(scheme),
       glowPeak: ultra
           ? GlassTokens.dockGlowPeakUltra
@@ -385,7 +376,7 @@ class DockLiquidStyle {
 /// The Dock glass panel: one [DrawBackdrop] over the captured page.
 ///
 /// At glass levels the panel refracts the real page content sliding
-/// underneath (vibrancy -> blur -> lens). Quality is pinned to
+/// underneath (blur -> lens, colour-neutral). Quality is pinned to
 /// [GlassQuality.liquid] so device-tier classification or a high
 /// contrast signal cannot silently veto the level the user picked;
 /// on a backend without Impeller runtime shaders the package itself
@@ -441,15 +432,16 @@ class DockLiquidSurface extends StatelessWidget {
     return DrawBackdrop(
       backdrop: backdrop,
       shape: () => floating ? const Capsule() : const Rectangle(),
+      // No vibrancy(): its saturation lift coloured the fringe.
+      // Blur + lens only — quiet, even, colour-neutral refraction.
       effects: (scope) => scope
-        ..vibrancy()
         ..blur(style.panelBlur)
         ..lens(style.panelLensHeight, style.panelLensAmount),
       highlight: () => Highlight.standard.copyWith(
-        alpha: level == XushiGlassLevel.ultra ? 0.92 : 0.65,
+        alpha: level == XushiGlassLevel.ultra ? 0.65 : 0.5,
       ),
-      shadow: () => GlassShadow.standard.copyWith(alpha: 0.55),
-      innerShadow: () => GlassInnerShadow(radius: 6, alpha: 0.35),
+      shadow: () => GlassShadow.standard.copyWith(alpha: 0.4),
+      innerShadow: () => GlassInnerShadow(radius: 6, alpha: 0.22),
       quality: GlassQuality.liquid,
       onDrawSurface: (canvas, size) {
         canvas.drawRect(
@@ -467,8 +459,8 @@ class DockLiquidSurface extends StatelessWidget {
 ///
 /// At glass levels it is a second [DrawBackdrop] whose backdrop is the
 /// page combined with the accent-tinted tab row, so pressing it bends
-/// and magnifies the selected glyph through the lens (Ultra adds
-/// chromatic aberration), as in the Kyant recipe. Unlike Kyant, the
+/// and magnifies the selected glyph through the lens, as in the
+/// Kyant recipe but without chromatic aberration. Unlike Kyant, the
 /// lens never drops to zero: a resident rest fraction plus an
 /// accent-tinted translucent surface and a standing highlight keep
 /// the pill reading as glass while idle instead of a grey slab.
@@ -535,8 +527,7 @@ class DockLiquidLens extends StatelessWidget {
         ),
       );
     }
-    // Travelling reaches full lens strength (with dispersion at
-    // ultra), not 90% of it: the moving pill is where the liquid
+    // Travelling reaches full lens strength, not 90% of it: the moving pill is where the liquid
     // read matters most.
     final progress = math.max(
       elevation.clamp(0.0, 1.0),
@@ -548,7 +539,7 @@ class DockLiquidLens extends StatelessWidget {
       backdrop: backdrop,
       shape: () => const Capsule(),
       effects: (scope) {
-        scope.vibrancy();
+        // No vibrancy, no chromatic aberration: clear droplet lens.
         scope.lens(
           style.pillLensHeight * lensFactor,
           style.pillLensAmount * lensFactor,
@@ -561,12 +552,12 @@ class DockLiquidLens extends StatelessWidget {
       // Standing highlight rim: visible at rest, full while pressed
       // or travelling. Paint values only — no extra backdrop sample.
       highlight: () =>
-          Highlight.standard.copyWith(alpha: 0.85 + 0.15 * progress),
+          Highlight.standard.copyWith(alpha: 0.55 + 0.25 * progress),
       shadow: () =>
-          GlassShadow.standard.copyWith(alpha: 0.50 + 0.50 * progress),
+          GlassShadow.standard.copyWith(alpha: 0.35 + 0.35 * progress),
       innerShadow: () => GlassInnerShadow(
         radius: 5 + 3 * progress,
-        alpha: 0.60 + 0.40 * progress,
+        alpha: 0.35 + 0.30 * progress,
       ),
       quality: GlassQuality.liquid,
       receivesLight: false,
@@ -598,12 +589,12 @@ class DockLiquidLens extends StatelessWidget {
           RRect.fromRectAndRadius(rimRect, Radius.circular(rimRect.height / 2)),
           Paint()
             ..style = PaintingStyle.stroke
-            ..strokeWidth = 1.5
+            ..strokeWidth = 1.2
             ..color = Color.lerp(
               Colors.white,
               style.accentColor,
               0.30,
-            )!.withValues(alpha: 0.38 + 0.42 * progress),
+            )!.withValues(alpha: 0.45 + 0.30 * progress),
         );
       },
       isolateSurface: false,
@@ -709,9 +700,11 @@ class _DockGlowPainter extends CustomPainter {
 /// sibling [BackdropLayer] in the shell. When it is omitted (theme
 /// thumbnails, tests) the panel refracts the solid surface colour —
 /// still a real lens over a plain source, never a fake background.
-/// Standard and Ultra both refract; Ultra uses the full Kyant recipe
-/// with chromatic aberration, Standard a weaker lens without
-/// dispersion. None is a clean solid surface with no backdrop work.
+/// Standard and Ultra both refract with chromatic aberration OFF;
+/// Ultra is the stronger lens, Standard the weaker. None is a clean
+/// solid surface with no backdrop work. True-refraction budget:
+/// this panel + pill are 2 of the at-most-3 backdrop surfaces in
+/// the shell, and both are still at rest (no ticker, no repaint).
 class NavigationDock extends StatelessWidget {
   const NavigationDock({
     super.key,
@@ -1699,7 +1692,7 @@ class _DockGlyph extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final color = Color.lerp(
-      scheme.onSurface.withValues(alpha: 0.78),
+      scheme.onSurfaceVariant,
       DockLiquidStyle.vividAccent(scheme),
       proximity,
     )!;

@@ -15,10 +15,7 @@ class BrandMark extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return CustomPaint(
-      size: Size.square(size),
-      painter: _BrandMarkPainter(),
-    );
+    return CustomPaint(size: Size.square(size), painter: _BrandMarkPainter());
   }
 }
 
@@ -47,8 +44,12 @@ class _BrandMarkPainter extends CustomPainter {
     for (var i = 0; i < 3; i++) {
       canvas.drawRRect(
         RRect.fromRectAndRadius(
-          Rect.fromLTRB(x(0.428), y(ys[i] - 0.030), x(rights[i]),
-              y(ys[i] + 0.030)),
+          Rect.fromLTRB(
+            x(0.428),
+            y(ys[i] - 0.030),
+            x(rights[i]),
+            y(ys[i] + 0.030),
+          ),
           Radius.circular(0.030 * s),
         ),
         bluePaint,

@@ -217,7 +217,13 @@ void main() {
       await tester.pump();
       expect(repo.today.sessions, 1);
       expect(prefs.disk[_key], isNull);
-      expect(find.text('短休息'), findsOneWidget);
+      // Timer phase (the 短休息 stepper row may be off-screen).
+      expect(
+        find.byWidgetPredicate((widget) =>
+            widget is Semantics &&
+            (widget.properties.label ?? '').startsWith('短休息，剩余')),
+        findsOneWidget,
+      );
       expect(errors, hasLength(2));
       await tester.pumpWidget(const SizedBox.shrink());
     } finally {

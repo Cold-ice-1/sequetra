@@ -9,8 +9,9 @@ enum ThemeSaveStatus { saved, saving, failed }
 
 /// Holds [ThemeSettings], persists them as one JSON document in
 /// SharedPreferences (single key, debounced), and notifies listeners.
-/// Dynamic (wallpaper) seeds are fed in by the app root when the platform
-/// provides them.
+/// iOS 27: the scheme is forced blue-white-grey, so wallpaper dynamic
+/// colour and stored seed choices no longer tint anything; the seed
+/// plumbing below is kept only so existing callers/settings load.
 class ThemeStore extends ChangeNotifier {
   ThemeStore() : this.withPreferences(SharedPreferences.getInstance);
 
@@ -131,24 +132,14 @@ class ThemeStore extends ChangeNotifier {
     super.dispose();
   }
 
-  void setDynamicSeeds(int? light, int? dark) {
-    if (_disposed) return;
-    if (light == dynamicLightSeed && dark == dynamicDarkSeed) return;
-    dynamicLightSeed = light;
-    dynamicDarkSeed = dark;
-    if (_settings.seedColor == null) notifyListeners();
-  }
+  /// Dynamic colour is deliberately ignored (forced iOS 27 palette):
+  /// accepting and dropping it here means no grey-purple wallpaper
+  /// tint can reach the scheme, and no listener rebuilds for it.
+  void setDynamicSeeds(int? light, int? dark) {}
 
-  /// Effective seed for a brightness: user choice, else dynamic, else the
-  /// curated default.
-  int seedFor(Brightness brightness) {
-    final chosen = _settings.seedColor;
-    if (chosen != null) return chosen;
-    final dynamic = brightness == Brightness.light
-        ? dynamicLightSeed
-        : dynamicDarkSeed;
-    return dynamic ?? xushiDefaultSeed;
-  }
+  /// Effective seed: always system blue. Stored seed choices remain
+  /// persisted for compatibility but no longer drive the scheme.
+  int seedFor(Brightness brightness) => xushiDefaultSeed;
 
   Brightness brightnessFor(Brightness platform) =>
       switch (_settings.themeMode) {

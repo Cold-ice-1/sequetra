@@ -34,19 +34,24 @@ class StudyPage extends StatelessWidget {
         final progress = denom == 0 ? 0.0 : (done + subDone) / denom;
         return ModulePage(
           children: [
-            PageHeading(
-              title: '计划',
-              description: total == 0
-                  ? '把目标拆成今天能完成的任务。'
-                  : '已完成 $done / $total 个任务。',
-              action: LiquidAddButton(onPressed: onNewTask, tooltip: '新建任务'),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    total == 0 ? '把目标拆成今天能完成的任务。' : '按上午 / 下午 / 晚上安排今天的任务。',
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+                SmallBlueAddButton(onPressed: onNewTask, tooltip: '新建任务'),
+              ],
             ),
-            const SizedBox(height: LayoutTokens.sectionGap),
-            // The goal card is glass now: same content, sampled from
-            // the scrolling page behind it. At level none it falls
-            // back to the old primaryContainer fill.
+            const SizedBox(height: LayoutTokens.actionGap),
+            // Goal surface: pale blue (never the seed's grey-purple
+            // primaryContainer), tick ruler under the progress.
             GlassCard(
-              fallbackColor: scheme.surfaceContainerLow,
+              fallbackColor: lightBlueContainerOf(context),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -60,10 +65,9 @@ class StudyPage extends StatelessWidget {
                           ),
                         ),
                       ),
-                      IconButton(
+                      QuietIconButton(
                         onPressed: () => _editGoal(context, repo),
-                        icon: const Icon(Icons.edit_outlined),
-                        color: scheme.onSurfaceVariant,
+                        icon: Icons.edit_outlined,
                         tooltip: '编辑目标',
                       ),
                     ],
@@ -81,14 +85,14 @@ class StudyPage extends StatelessWidget {
                     value: progress,
                     semanticsLabel: '学习总进度',
                     color: kSystemBlue,
-                    backgroundColor: scheme.surfaceContainerHighest.withValues(
-                      alpha: 0.12,
-                    ),
+                    backgroundColor: Colors.white.withValues(alpha: 0.65),
                     borderRadius: BorderRadius.circular(
                       LayoutTokens.compactGap,
                     ),
                     minHeight: 8,
                   ),
+                  const SizedBox(height: LayoutTokens.relatedGap),
+                  TickRuler(leadFraction: progress, height: 10),
                   const SizedBox(height: LayoutTokens.relatedGap),
                   Text(
                     '已完成 $done / $total 个任务',
@@ -109,10 +113,6 @@ class StudyPage extends StatelessWidget {
               ),
             ),
             const SizedBox(height: LayoutTokens.sectionGap),
-            SectionHeader(
-              title: '学习任务',
-              trailing: total == 0 ? null : '已完成 $done / $total',
-            ),
             if (repo.items.isEmpty)
               EmptyState(
                 icon: Icons.auto_stories_outlined,
@@ -122,30 +122,43 @@ class StudyPage extends StatelessWidget {
                 onAction: onNewTask,
               )
             else
-              for (final task in repo.items)
-                _TaskCard(
-                  key: ValueKey(task.id),
-                  task: task,
-                  // Old callbacks can survive until the replacement is built.
-                  canInteract: () =>
-                      !repo.isUpdating(task.id) && repo.items.contains(task),
-                  onSave: repo.update,
-                  onEdit: () => _editTask(context, repo, task),
-                  onDelete: () async {
-                    // Capture before removal for the undo SnackBar.
-                    final messenger = ScaffoldMessenger.maybeOf(context);
-                    final index = repo.items.indexWhere((e) => e.id == task.id);
-                    final snapshot = StudyTask.fromJson(task.toJson());
-                    await repo.remove(task.id);
-                    if (messenger != null) {
-                      showDeleteUndoSnackBar(
-                        messenger,
-                        label: snapshot.title,
-                        onUndo: () => repo.restore(snapshot, index),
+              for (final group in _groupTasks(repo.items)) ...[
+                _GroupHeader(title: group.title, range: group.range),
+                for (final (i, task) in group.tasks.indexed) ...[
+                  if (i > 0)
+                    Divider(
+                      height: 0.5,
+                      indent: 48,
+                      color: scheme.outlineVariant,
+                    ),
+                  _TaskCard(
+                    key: ValueKey(task.id),
+                    task: task,
+                    // Old callbacks can survive until the replacement is built.
+                    canInteract: () =>
+                        !repo.isUpdating(task.id) && repo.items.contains(task),
+                    onSave: repo.update,
+                    onEdit: () => _editTask(context, repo, task),
+                    onDelete: () async {
+                      // Capture before removal for the undo SnackBar.
+                      final messenger = ScaffoldMessenger.maybeOf(context);
+                      final index = repo.items.indexWhere(
+                        (e) => e.id == task.id,
                       );
-                    }
-                  },
-                ),
+                      final snapshot = StudyTask.fromJson(task.toJson());
+                      await repo.remove(task.id);
+                      if (messenger != null) {
+                        showDeleteUndoSnackBar(
+                          messenger,
+                          label: snapshot.title,
+                          onUndo: () => repo.restore(snapshot, index),
+                        );
+                      }
+                    },
+                  ),
+                ],
+                const SizedBox(height: LayoutTokens.sectionGap),
+              ],
           ],
         );
       },
@@ -167,6 +180,125 @@ class StudyPage extends StatelessWidget {
     if (repo.isUpdating(task.id)) return;
     await showEditorSheet<void>(context, _TaskEditor(repo: repo, task: task));
   }
+}
+
+/// One day-part group （上午/下午/晚上） with its tasks in list order.
+class _TaskGroup {
+  const _TaskGroup(this.title, this.range, this.tasks);
+  final String title;
+  final String range;
+  final List<StudyTask> tasks;
+}
+
+/// Groups tasks into 上午/下午/晚上. A task whose due date carries a
+/// time of day goes to that day-part; untimed tasks are spread by
+/// their list order across the three parts (all into 上午 when there
+/// are fewer than three) so the page keeps its rhythm. Empty groups
+/// are omitted — no hollow headers, no gaps.
+List<_TaskGroup> _groupTasks(List<StudyTask> items) {
+  const titles = ['上午', '下午', '晚上'];
+  const ranges = ['08:00 – 12:00', '13:00 – 18:00', '19:00 – 22:00'];
+  final buckets = <int, List<StudyTask>>{0: [], 1: [], 2: []};
+  final untimed = <StudyTask>[];
+  for (final task in items) {
+    final due = task.due;
+    if (due != null && (due.hour != 0 || due.minute != 0)) {
+      buckets[due.hour < 12
+              ? 0
+              : due.hour < 18
+              ? 1
+              : 2]!
+          .add(task);
+    } else {
+      untimed.add(task);
+    }
+  }
+  if (untimed.length < 3) {
+    buckets[0]!.addAll(untimed);
+  } else {
+    final per = (untimed.length / 3).ceil();
+    for (var i = 0; i < untimed.length; i++) {
+      buckets[(i ~/ per).clamp(0, 2)]!.add(untimed[i]);
+    }
+  }
+  // Restore original list order inside each bucket.
+  final order = {for (var i = 0; i < items.length; i++) items[i].id: i};
+  return [
+    for (var g = 0; g < 3; g++)
+      if (buckets[g]!.isNotEmpty)
+        _TaskGroup(
+          titles[g],
+          ranges[g],
+          buckets[g]!..sort((a, b) => order[a.id]!.compareTo(order[b.id]!)),
+        ),
+  ];
+}
+
+/// Group header: tick bars + day-part, dotted leader, time range.
+class _GroupHeader extends StatelessWidget {
+  const _GroupHeader({required this.title, required this.range});
+  final String title;
+  final String range;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: LayoutTokens.compactGap),
+      child: Row(
+        children: [
+          const TickBars(),
+          const SizedBox(width: LayoutTokens.relatedGap),
+          Semantics(
+            header: true,
+            child: Text(
+              title,
+              style: theme.textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+          const SizedBox(width: LayoutTokens.relatedGap),
+          Expanded(
+            child: CustomPaint(
+              painter: _DottedLeaderPainter(scheme.outlineVariant),
+              size: const Size(double.infinity, 1),
+            ),
+          ),
+          const SizedBox(width: LayoutTokens.relatedGap),
+          // Flexible so the time range wraps at large text sizes
+          // instead of overflowing the group header.
+          Flexible(
+            flex: 2,
+            child: Text(
+              range,
+              textAlign: TextAlign.end,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: scheme.onSurfaceVariant,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _DottedLeaderPainter extends CustomPainter {
+  _DottedLeaderPainter(this.color);
+  final Color color;
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()..color = color;
+    for (var x = 0.0; x < size.width; x += 7) {
+      canvas.drawCircle(Offset(x, 0.5), 1, paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_DottedLeaderPainter old) => old.color != color;
 }
 
 class _GoalEditorDialog extends StatefulWidget {
@@ -479,108 +611,117 @@ class _TaskCardState extends State<_TaskCard>
       decoration: done ? TextDecoration.lineThrough : TextDecoration.none,
       color: done ? scheme.onSurfaceVariant : scheme.onSurface,
     );
-    return Card(
-      elevation: 0,
-      color: groupedSurfaceOf(context),
-      margin: const EdgeInsets.only(bottom: LayoutTokens.compactGap),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(LayoutTokens.cardRadius),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: Padding(
-        padding: const EdgeInsets.all(LayoutTokens.cardInset),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            CheckboxListTile(
-              contentPadding: EdgeInsets.zero,
-              controlAffinity: ListTileControlAffinity.leading,
-              value: task.done,
-              onChanged: !enabled ? null : (v) => _setDone(current, v ?? false),
-              title: Text(
-                task.title,
-                style: titleStyle(
-                  theme.textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w600,
-                  ),
-                  task.done,
-                ),
-              ),
-            ),
-            if (task.done || task.due != null || task.repeatLabel != null) ...[
-              const SizedBox(height: LayoutTokens.compactGap),
-              _meta(theme),
-            ],
-            if (!enabled) ...[
-              const SizedBox(height: LayoutTokens.compactGap),
-              Semantics(
-                liveRegion: true,
-                child: Text(
-                  _deleting ? '正在删除任务…' : '正在保存任务…',
-                  style: theme.textTheme.bodySmall,
-                ),
-              ),
-            ],
-            if (failedDraft != null || deleteFailed) ...[
-              const SizedBox(height: LayoutTokens.relatedGap),
-              Semantics(
-                key: _errorKey,
-                liveRegion: true,
-                child: Text(
-                  deleteFailed ? '删除失败，请重试。' : '完成状态保存失败，请重试。',
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: scheme.error,
+    // Pure list row: no card, hairlines come from the group list.
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: LayoutTokens.compactGap),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: CheckboxListTile(
+                  contentPadding: EdgeInsets.zero,
+                  controlAffinity: ListTileControlAffinity.leading,
+                  // Circular check, blue when done (定稿图圆勾选）.
+                  checkboxShape: const CircleBorder(),
+                  activeColor: kSystemBlue,
+                  checkColor: Colors.white,
+                  side: BorderSide(color: scheme.onSurfaceVariant),
+                  value: task.done,
+                  onChanged: !enabled
+                      ? null
+                      : (v) => _setDone(current, v ?? false),
+                  title: Text(
+                    task.title,
+                    style: titleStyle(
+                      theme.textTheme.bodyLarge?.copyWith(
+                        fontWeight: FontWeight.w500,
+                      ),
+                      task.done,
+                    ),
                   ),
                 ),
               ),
-              TextButton(
+              QuietIconButton(
                 onPressed: !enabled
                     ? null
                     : () {
-                        if (deleteFailed) {
-                          if (_deleteFailed) _delete(current);
-                        } else if (failedDraft != null &&
-                            identical(_failedDraft, failedDraft)) {
-                          _save(current, failedDraft);
-                        }
+                        if (canInteract()) widget.onEdit();
                       },
-                child: Text(deleteFailed ? '重试删除' : '重试保存'),
+                icon: Icons.edit_outlined,
+                tooltip: '编辑',
+              ),
+              QuietIconButton(
+                onPressed: !enabled ? null : () => _delete(current),
+                icon: Icons.delete_outline,
+                tooltip: '删除',
               ),
             ],
-            const SizedBox(height: LayoutTokens.compactGap),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.end,
-              children: [
-                IconButton(
-                  onPressed: !enabled
-                      ? null
-                      : () {
-                          if (canInteract()) widget.onEdit();
-                        },
-                  icon: const Icon(Icons.edit_outlined),
-                  tooltip: '编辑',
-                ),
-                IconButton(
-                  onPressed: !enabled ? null : () => _delete(current),
-                  icon: const Icon(Icons.delete_outline),
-                  tooltip: '删除',
-                ),
-              ],
+          ),
+          if (task.done || task.due != null || task.repeatLabel != null)
+            Padding(
+              padding: const EdgeInsets.only(left: 48),
+              child: _meta(theme),
             ),
-            if (task.subtasks.isNotEmpty) ...[
-              const SizedBox(height: LayoutTokens.relatedGap),
-              const Divider(height: 1),
-              const SizedBox(height: LayoutTokens.relatedGap),
-              Text(
+          if (!enabled) ...[
+            const SizedBox(height: LayoutTokens.compactGap),
+            Semantics(
+              liveRegion: true,
+              child: Text(
+                _deleting ? '正在删除任务…' : '正在保存任务…',
+                style: theme.textTheme.bodySmall,
+              ),
+            ),
+          ],
+          if (failedDraft != null || deleteFailed) ...[
+            const SizedBox(height: LayoutTokens.relatedGap),
+            Semantics(
+              key: _errorKey,
+              liveRegion: true,
+              child: Text(
+                deleteFailed ? '删除失败，请重试。' : '完成状态保存失败，请重试。',
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: scheme.error,
+                ),
+              ),
+            ),
+            TextButton(
+              onPressed: !enabled
+                  ? null
+                  : () {
+                      if (deleteFailed) {
+                        if (_deleteFailed) _delete(current);
+                      } else if (failedDraft != null &&
+                          identical(_failedDraft, failedDraft)) {
+                        _save(current, failedDraft);
+                      }
+                    },
+              child: Text(deleteFailed ? '重试删除' : '重试保存'),
+            ),
+          ],
+          if (task.subtasks.isNotEmpty) ...[
+            const SizedBox(height: LayoutTokens.relatedGap),
+            Padding(
+              padding: const EdgeInsets.only(left: 48),
+              child: Text(
                 '子任务 ${task.subtasks.where((sub) => sub.done).length} / ${task.subtasks.length}',
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: scheme.onSurfaceVariant,
                 ),
               ),
-              for (final sub in task.subtasks)
-                CheckboxListTile(
+            ),
+            for (final sub in task.subtasks)
+              Padding(
+                padding: const EdgeInsets.only(left: 36),
+                child: CheckboxListTile(
                   contentPadding: EdgeInsets.zero,
                   controlAffinity: ListTileControlAffinity.leading,
+                  checkboxShape: const CircleBorder(),
+                  activeColor: kSystemBlue,
+                  checkColor: Colors.white,
+                  side: BorderSide(color: scheme.onSurfaceVariant),
                   value: sub.done,
                   onChanged: !enabled
                       ? null
@@ -590,9 +731,9 @@ class _TaskCardState extends State<_TaskCard>
                     style: titleStyle(theme.textTheme.bodyMedium, sub.done),
                   ),
                 ),
-            ],
+              ),
           ],
-        ),
+        ],
       ),
     );
   }
@@ -610,7 +751,7 @@ class _TaskCardState extends State<_TaskCard>
         if (task.done)
           Text(
             '已完成',
-            style: theme.textTheme.labelMedium?.copyWith(color: scheme.primary),
+            style: theme.textTheme.labelMedium?.copyWith(color: kSystemBlue),
           )
         else if (task.overdue)
           Chip(
@@ -856,7 +997,7 @@ class _TaskEditorState extends State<_TaskEditor> {
                         padding: const EdgeInsets.all(LayoutTokens.cardInset),
                         child: Row(
                           children: [
-                            Icon(Icons.event_outlined, color: scheme.primary),
+                            Icon(Icons.event_outlined, color: kSystemBlue),
                             const SizedBox(width: LayoutTokens.relatedGap),
                             Expanded(
                               child: Column(
@@ -919,6 +1060,12 @@ class _TaskEditorState extends State<_TaskEditor> {
                     label: Text(repeat ?? '不重复'),
                     selected: _repeat == repeat,
                     showCheckmark: false,
+                    selectedColor: lightBlueContainerOf(context),
+                    labelStyle: TextStyle(
+                      color: _repeat == repeat
+                          ? onLightBlueContainerOf(context)
+                          : scheme.onSurface,
+                    ),
                     onSelected: _saving
                         ? null
                         : (_) => setState(() => _repeat = repeat),

@@ -130,13 +130,21 @@ Future<void> _scrollPageToTop(WidgetTester tester) async {
 
 Future<void> _expectSelected(WidgetTester tester, DateTime day) async {
   await _scrollPageToTop(tester);
+  // Month-calendar cells carry selection in Semantics, not a chip.
+  final selectedCells = find
+      .byWidgetPredicate(
+        (widget) => widget is Semantics && widget.properties.selected == true,
+      )
+      .evaluate();
+  expect(selectedCells, hasLength(1));
   expect(
     tester
-        .widgetList<ChoiceChip>(find.byType(ChoiceChip))
-        .where((chip) => chip.selected),
-    hasLength(1),
+        .getSemantics(_dateChip(day))
+        .getSemanticsData()
+        .flagsCollection
+        .isSelected,
+    Tristate.isTrue,
   );
-  expect(tester.widget<ChoiceChip>(_dateChip(day)).selected, isTrue);
   final data = tester.getSemantics(_dateChip(day)).getSemanticsData();
   expect(data.flagsCollection.isSelected, Tristate.isTrue);
   expect(data.label, contains('${fmtDate(day)}，${_weekday(day)}'));
@@ -186,7 +194,8 @@ void main() {
       );
       await _showSchedule(tester, [event], textScale: 2);
       expect(tester.takeException(), isNull);
-      for (final text in [event.title, event.timeLabel, event.note!]) {
+      // Timeline rows show start and end as separate texts.
+      for (final text in [event.title, '09:15', '23:45', event.note!]) {
         await _reach(tester, _rowText(event.id, text));
         expect(tester.widget<Text>(_rowText(event.id, text)).maxLines, isNull);
       }
@@ -194,57 +203,58 @@ void main() {
     },
   );
 
-  testWidgets(
-    'date strip exposes labels and selection across all fourteen days',
-    (tester) async {
-      _phone(tester, size: const Size(320, 568));
-      final prefs = await _showSchedule(tester, [], textScale: 2);
-      final original = prefs.getString('seq.schedule.v1');
-      expect(find.byType(ChoiceChip), findsNWidgets(14));
-      await tester.ensureVisible(_dateChip(_day()));
-      await tester.pumpAndSettle();
-      await _expectSelected(tester, _day());
+  testWidgets('month calendar exposes labels and selection across its grid', (
+    tester,
+  ) async {
+    _phone(tester, size: const Size(320, 568));
+    final prefs = await _showSchedule(tester, [], textScale: 2);
+    final original = prefs.getString('seq.schedule.v1');
+    // Monday-first month grid: whole weeks only, adjacent-month
+    // days included, so the cell count is rows * 7 for this month.
+    final today = _day();
+    final first = DateTime(today.year, today.month);
+    final daysInMonth = DateTime(today.year, today.month + 1, 0).day;
+    final rows = ((first.weekday - 1 + daysInMonth) / 7).ceil();
+    final cells = find.byWidgetPredicate(
+      (widget) => widget is InkWell && widget.key is ValueKey<DateTime>,
+    );
+    expect(cells, findsNWidgets(rows * 7));
+    await tester.ensureVisible(_dateChip(today));
+    await tester.pumpAndSettle();
+    await _expectSelected(tester, today);
+    expect(
+      tester.getSemantics(_dateChip(today)).getSemanticsData().label,
+      contains('今天'),
+    );
+    // Another day in this month, then back to today.
+    final other = today.day == 1 ? DateTime(today.year, today.month, 2) : first;
+    for (final day in [other, today]) {
+      await _selectDay(tester, day);
+      await _expectSelected(tester, day);
       expect(
-        tester.getSemantics(_dateChip(_day())).getSemanticsData().label,
-        contains('今天'),
+        find.descendant(of: _dateChip(day), matching: find.text('${day.day}')),
+        findsOneWidget,
       );
-      final dateScroll = find.byWidgetPredicate(
-        (widget) =>
-            widget is SingleChildScrollView &&
-            widget.scrollDirection == Axis.horizontal,
+      expect(
+        tester.getSemantics(_dateChip(day)).getSemanticsData().label,
+        contains(_weekday(day)),
       );
-      final position = tester
-          .state<ScrollableState>(
-            find.descendant(of: dateScroll, matching: find.byType(Scrollable)),
-          )
-          .position;
-      final initialOffset = position.pixels;
-      await tester.drag(dateScroll, const Offset(-160, 0));
-      await tester.pumpAndSettle();
-      expect(position.pixels, greaterThan(initialOffset));
-      for (final offset in [-3, 10, 0]) {
-        final day = _day(offset);
-        await _selectDay(tester, day);
-        await _expectSelected(tester, day);
-        expect(
-          find.descendant(
-            of: _dateChip(day),
-            matching: find.text('${day.day}'),
-          ),
-          findsOneWidget,
-        );
-        expect(
-          find.descendant(
-            of: _dateChip(day),
-            matching: find.text(offset == 0 ? '今天' : _weekday(day)),
-          ),
-          findsOneWidget,
-        );
-      }
-      expect(prefs.getString('seq.schedule.v1'), original);
-      expect(tester.takeException(), isNull);
-    },
-  );
+    }
+    // Next month via the chevron, pick a day there, return via 今天.
+    await tester.tap(find.byTooltip('下个月'));
+    await tester.pumpAndSettle();
+    final nextMonth = DateTime(today.year, today.month + 1);
+    expect(find.text('${nextMonth.year}年${nextMonth.month}月'), findsOneWidget);
+    final nextDay = DateTime(nextMonth.year, nextMonth.month, 15);
+    await _selectDay(tester, nextDay);
+    await _expectSelected(tester, nextDay);
+    await tester.ensureVisible(find.text('今天'));
+    await tester.tap(find.text('今天'));
+    await tester.pumpAndSettle();
+    await _expectSelected(tester, today);
+    expect(prefs.getString('seq.schedule.v1'), original);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('events are time sorted and filtered by selected calendar day', (
     tester,
@@ -276,8 +286,9 @@ void main() {
       tester.getTopLeft(_row(early.id)).dy,
       lessThan(tester.getTopLeft(_row(late.id)).dy),
     );
-    expect(_rowText(late.id, late.timeLabel), findsOneWidget);
-    expect(_rowText(early.id, early.timeLabel), findsOneWidget);
+    expect(_rowText(late.id, '16:00'), findsOneWidget);
+    expect(_rowText(early.id, '08:30'), findsOneWidget);
+    expect(_rowText(early.id, '10:00'), findsOneWidget);
     expect(_row(other.id), findsNothing);
     await _selectDay(tester, _day(1));
     expect(_rowText(other.id, other.title), findsOneWidget);
@@ -318,8 +329,17 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('编辑日程'), findsOneWidget);
       expect(find.text(fmtDate(edited.date)), findsOneWidget);
-      expect(find.text('13:40'), findsOneWidget);
-      expect(find.text('15:25'), findsOneWidget);
+      // The timeline row behind the sheet shows the same times, so
+      // scope the editor's start/end fields to the sheet.
+      final sheet = find.byType(BottomSheet);
+      expect(
+        find.descendant(of: sheet, matching: find.text('13:40')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: sheet, matching: find.text('15:25')),
+        findsOneWidget,
+      );
       await tester.enterText(find.byType(TextField).first, '取消的日程标题');
       await tester.enterText(find.byType(TextField).last, '取消的日程备注');
       await tester.binding.handlePopRoute();
@@ -346,7 +366,8 @@ void main() {
       ]);
       expect(_rowText(edited.id, '更新后的日程'), findsOneWidget);
       expect(_rowText(edited.id, '更新后的备注'), findsOneWidget);
-      expect(_rowText(edited.id, edited.timeLabel), findsOneWidget);
+      expect(_rowText(edited.id, '13:40'), findsOneWidget);
+      expect(_rowText(edited.id, '15:25'), findsOneWidget);
       await _mountSchedule(tester);
       expect(_rowText(edited.id, '更新后的日程'), findsOneWidget);
       expect(tester.takeException(), isNull);
@@ -456,21 +477,28 @@ void main() {
       await _showSchedule(tester, [
         event,
       ], theme: SchemeFactory.themeData(scheme, 'serif'));
+      // A plain in-month day: not today, not selected.
+      final plainDay = _day().day == 1
+          ? DateTime(_day().year, _day().month, 2)
+          : DateTime(_day().year, _day().month, 1);
       for (final item in [
         (text: _rowText(event.id, event.title), color: scheme.onSurface),
-        (text: _rowText(event.id, event.timeLabel), color: scheme.primary),
+        // Timeline column: start onSurface, end muted.
+        (text: _rowText(event.id, '08:15'), color: scheme.onSurface),
+        (text: _rowText(event.id, '10:45'), color: scheme.onSurfaceVariant),
         (text: _rowText(event.id, event.note!), color: scheme.onSurfaceVariant),
+        // Selected day is a solid blue circle with white numerals.
         (
           text: find.descendant(
             of: _dateChip(_day()),
-            matching: find.text('今天'),
+            matching: find.text('${_day().day}'),
           ),
-          color: scheme.onPrimaryContainer,
+          color: Colors.white,
         ),
         (
           text: find.descendant(
-            of: _dateChip(_day(-3)),
-            matching: find.text('${_day(-3).day}'),
+            of: _dateChip(plainDay),
+            matching: find.text('${plainDay.day}'),
           ),
           color: scheme.onSurface,
         ),
@@ -479,14 +507,18 @@ void main() {
         expect(style.color, item.color);
         expect(style.fontFamily, 'serif');
       }
-      final card = find.descendant(
+      // The event sits on one grouped Material surface (no Card).
+      final surface = find.descendant(
         of: _row(event.id),
-        matching: find.byType(Card),
+        matching: find.byWidgetPredicate(
+          (widget) =>
+              widget is Material && widget.color == scheme.surfaceContainerLow,
+        ),
       );
-      expect(tester.widget<Card>(card).color, scheme.surfaceContainerLow);
+      expect(surface, findsOneWidget);
       if (mode == 'black') {
         expect(
-          Theme.of(tester.element(card)).scaffoldBackgroundColor,
+          Theme.of(tester.element(_row(event.id))).scaffoldBackgroundColor,
           Colors.black,
         );
       }

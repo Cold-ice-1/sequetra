@@ -392,30 +392,22 @@ class _FocusPageState extends State<FocusPage> {
               ],
             ),
           const SizedBox(height: LayoutTokens.sectionGap),
-          Wrap(
-            alignment: WrapAlignment.center,
-            spacing: LayoutTokens.compactGap,
-            runSpacing: LayoutTokens.compactGap,
-            children: [
-              for (final phase in _Phase.values)
-                LiquidChip(
-                  label: switch (phase) {
-                    _Phase.focus => '专注 ${repo.focusMinutes}',
-                    _Phase.shortBreak => '短休 ${repo.shortBreakMinutes}',
-                    _Phase.longBreak => '长休 ${repo.longBreakMinutes}',
-                  },
-                  selected: _phase == phase,
-                  onSelected: _run == _Run.idle
-                      ? (_) => _switchPhase(phase, repo)
-                      : null,
-                ),
+          _PhaseSegmented(
+            labels: [
+              '专注 ${repo.focusMinutes}',
+              '短休 ${repo.shortBreakMinutes}',
+              '长休 ${repo.longBreakMinutes}',
             ],
+            selected: _phase.index,
+            enabled: _run == _Run.idle,
+            onSelected: (index) => _switchPhase(_Phase.values[index], repo),
           ),
           const SizedBox(height: LayoutTokens.actionGap),
           Wrap(
             alignment: WrapAlignment.center,
-            spacing: LayoutTokens.relatedGap,
-            runSpacing: LayoutTokens.relatedGap,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: LayoutTokens.compactGap,
+            runSpacing: LayoutTokens.compactGap,
             children: [
               FilledButton.icon(
                 onPressed: _failedSettlement != null
@@ -427,6 +419,7 @@ class _FocusPageState extends State<FocusPage> {
                   _run == _Run.running
                       ? Icons.pause_rounded
                       : Icons.play_arrow_rounded,
+                  size: 22,
                 ),
                 label: Text(switch (_run) {
                   _Run.running => '暂停',
@@ -441,21 +434,22 @@ class _FocusPageState extends State<FocusPage> {
                   disabledBackgroundColor: scheme.surfaceContainerHighest,
                   disabledForegroundColor: scheme.onSurfaceVariant,
                   elevation: 0,
-                  minimumSize: const Size(140, LayoutTokens.controlMinHeight),
+                  minimumSize: const Size(168, LayoutTokens.controlMinHeight),
                   shape: const StadiumBorder(),
                   textStyle: theme.textTheme.titleMedium?.copyWith(
                     fontWeight: FontWeight.w600,
                   ),
                 ),
               ),
-              OutlinedButton.icon(
+              // Reset stays quiet: a plain text action beside the
+              // capsule, no outline box competing with it.
+              TextButton.icon(
                 onPressed: () => _reset(repo),
                 icon: const Icon(Icons.restart_alt, size: 18),
                 label: const Text('重置'),
-                style: OutlinedButton.styleFrom(
+                style: TextButton.styleFrom(
                   foregroundColor: scheme.onSurfaceVariant,
-                  side: BorderSide(color: scheme.outlineVariant),
-                  minimumSize: const Size(110, LayoutTokens.controlMinHeight),
+                  minimumSize: const Size(0, LayoutTokens.controlMinHeight),
                   shape: const StadiumBorder(),
                 ),
               ),
@@ -493,32 +487,45 @@ class _FocusPageState extends State<FocusPage> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               const SectionHeader(title: '时长设置', trailing: '分钟'),
-              _StepperRow(
-                label: '专注时长',
-                value: repo.focusMinutes,
-                onChanged: _run == _Run.idle
-                    ? (v) {
-                        repo.focusMinutes = v;
+              Material(
+                color: groupedSurfaceOf(context),
+                borderRadius: BorderRadius.circular(
+                  LayoutTokens.featuredCardRadius,
+                ),
+                clipBehavior: Clip.antiAlias,
+                child: Column(
+                  children: [
+                    _StepperRow(
+                      label: '专注时长',
+                      value: repo.focusMinutes,
+                      onChanged: _run == _Run.idle
+                          ? (v) {
+                              repo.focusMinutes = v;
+                              unawaited(_saveSettings(repo));
+                              if (_phase == _Phase.focus) _reset(repo);
+                            }
+                          : null,
+                    ),
+                    _StepperHairline(),
+                    _StepperRow(
+                      label: '短休息',
+                      value: repo.shortBreakMinutes,
+                      onChanged: (v) {
+                        repo.shortBreakMinutes = v;
                         unawaited(_saveSettings(repo));
-                        if (_phase == _Phase.focus) _reset(repo);
-                      }
-                    : null,
-              ),
-              _StepperRow(
-                label: '短休息',
-                value: repo.shortBreakMinutes,
-                onChanged: (v) {
-                  repo.shortBreakMinutes = v;
-                  unawaited(_saveSettings(repo));
-                },
-              ),
-              _StepperRow(
-                label: '长休息',
-                value: repo.longBreakMinutes,
-                onChanged: (v) {
-                  repo.longBreakMinutes = v;
-                  unawaited(_saveSettings(repo));
-                },
+                      },
+                    ),
+                    _StepperHairline(),
+                    _StepperRow(
+                      label: '长休息',
+                      value: repo.longBreakMinutes,
+                      onChanged: (v) {
+                        repo.longBreakMinutes = v;
+                        unawaited(_saveSettings(repo));
+                      },
+                    ),
+                  ],
+                ),
               ),
               if (_settingsSaving) ...[
                 const SizedBox(height: LayoutTokens.relatedGap),
@@ -567,8 +574,9 @@ class _FocusPageState extends State<FocusPage> {
             ],
           ),
           // Bottom clearance beyond ModulePage's Dock padding, so the
-          // last stepper scrolls fully clear of the floating Dock.
-          const SizedBox(height: LayoutTokens.sectionGap),
+          // last stepper scrolls fully clear of the floating Dock
+          // (real-device screenshot showed it half hidden).
+          const SizedBox(height: 72),
         ],
       ),
     );
@@ -598,7 +606,11 @@ class _FocusTimer extends StatelessWidget {
     final seconds = remaining.inSeconds % 60;
     final mm = minutes.toString().padLeft(2, '0');
     final ss = seconds.toString().padLeft(2, '0');
-    final metricStyle = theme.textTheme.displaySmall!.copyWith(
+    // Display numerals (DESIGN.md 56-72): the countdown is the page.
+    var metricStyle = theme.textTheme.displaySmall!.copyWith(
+      fontSize: 60,
+      height: 1.05,
+      letterSpacing: -1,
       fontWeight: FontWeight.w600,
       fontFeatures: const [FontFeature.tabularFigures()],
     );
@@ -635,13 +647,31 @@ class _FocusTimer extends StatelessWidget {
             return size;
           }
 
+          // The countdown sits on the dial's centre line, where the
+          // chord is far wider than the inscribed square the phase
+          // and status lines must respect.
+          final centreWidth = diameter - 2 * LayoutTokens.timerStrokeWidth - 24;
+          var metricSize = measure('$mm:$ss', metricStyle);
+          if (metricSize.width > centreWidth && scaler.scale(10) <= 12.5) {
+            // At normal text sizes a wide user font must shrink the
+            // numerals a little rather than lose the dial entirely;
+            // large-text users keep the split readout below, which
+            // honours their scaler instead of shrinking it away.
+            final factor = centreWidth / metricSize.width;
+            if (factor >= 0.62) {
+              metricStyle = metricStyle.copyWith(fontSize: 60 * factor);
+              metricSize = measure('$mm:$ss', metricStyle);
+            }
+          }
           final sizes = [
             measure(phase, phaseStyle),
-            measure('$mm:$ss', metricStyle),
+            metricSize,
             measure(status, statusStyle),
           ];
           final fits =
-              sizes.every((size) => size.width <= inside) &&
+              sizes[0].width <= inside &&
+              sizes[1].width <= centreWidth &&
+              sizes[2].width <= inside &&
               sizes.fold(
                     2 * LayoutTokens.compactGap,
                     (height, size) => height + size.height,
@@ -670,7 +700,7 @@ class _FocusTimer extends StatelessWidget {
                       ),
                     ),
                     SizedBox(
-                      width: inside,
+                      width: centreWidth,
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
@@ -738,6 +768,7 @@ class _Stat extends StatelessWidget {
           value,
           style: theme.textTheme.titleMedium?.copyWith(
             fontWeight: FontWeight.w600,
+            fontFeatures: const [FontFeature.tabularFigures()],
           ),
         ),
         const SizedBox(height: 2),
@@ -752,6 +783,114 @@ class _Stat extends StatelessWidget {
   }
 }
 
+/// Apple segmented control for the three phases: neutral track,
+/// raised selected segment. Disabled (dimmed) while a session is
+/// running/paused.
+class _PhaseSegmented extends StatelessWidget {
+  const _PhaseSegmented({
+    required this.labels,
+    required this.selected,
+    required this.enabled,
+    required this.onSelected,
+  });
+
+  final List<String> labels;
+  final int selected;
+  final bool enabled;
+  final ValueChanged<int> onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final dark = scheme.brightness == Brightness.dark;
+    return Opacity(
+      opacity: enabled ? 1 : 0.45,
+      child: Container(
+        padding: const EdgeInsets.all(3),
+        decoration: BoxDecoration(
+          color: scheme.surfaceContainerHighest.withValues(alpha: 0.65),
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Row(
+          children: [
+            for (var i = 0; i < labels.length; i++)
+              Expanded(
+                child: Semantics(
+                  button: true,
+                  enabled: enabled,
+                  selected: i == selected,
+                  label: labels[i],
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(10),
+                    onTap: enabled ? () => onSelected(i) : null,
+                    child: Container(
+                      constraints: const BoxConstraints(minHeight: 40),
+                      alignment: Alignment.center,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 4,
+                        vertical: 8,
+                      ),
+                      decoration: BoxDecoration(
+                        color: i == selected
+                            ? (dark
+                                  ? scheme.surfaceContainerHigh
+                                  : Colors.white)
+                            : Colors.transparent,
+                        borderRadius: BorderRadius.circular(10),
+                        boxShadow: i == selected
+                            ? [
+                                BoxShadow(
+                                  color: Colors.black.withValues(
+                                    alpha: dark ? 0.35 : 0.12,
+                                  ),
+                                  blurRadius: 6,
+                                  offset: const Offset(0, 2),
+                                ),
+                              ]
+                            : null,
+                      ),
+                      child: ExcludeSemantics(
+                        child: Text(
+                          labels[i],
+                          textAlign: TextAlign.center,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            fontWeight: i == selected
+                                ? FontWeight.w600
+                                : FontWeight.w500,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                            color: i == selected
+                                ? scheme.onSurface
+                                : scheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _StepperHairline extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) => Divider(
+    height: 1,
+    thickness: 0.6,
+    indent: LayoutTokens.cardInset,
+    color: Theme.of(context).colorScheme.outlineVariant.withValues(alpha: 0.7),
+  );
+}
+
+/// One duration row with an iOS UIStepper: label and tabular value
+/// on the left, a single rounded − / + control (hairline between
+/// the halves, system-blue symbols) on the right.
 class _StepperRow extends StatelessWidget {
   const _StepperRow({
     required this.label,
@@ -765,39 +904,81 @@ class _StepperRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    Widget half({
+      required IconData icon,
+      required String tooltip,
+      required VoidCallback? onPressed,
+    }) => IconButton(
+      onPressed: onPressed,
+      tooltip: tooltip,
+      icon: Icon(icon, size: 20),
+      color: kSystemBlue,
+      disabledColor: scheme.onSurfaceVariant.withValues(alpha: 0.4),
+      constraints: const BoxConstraints(minWidth: 46, minHeight: 38),
+      padding: EdgeInsets.zero,
+      style: IconButton.styleFrom(
+        shape: const RoundedRectangleBorder(),
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      ),
+    );
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: LayoutTokens.compactGap),
+      padding: const EdgeInsets.symmetric(
+        horizontal: LayoutTokens.cardInset,
+        vertical: LayoutTokens.relatedGap,
+      ),
       child: Wrap(
         alignment: WrapAlignment.spaceBetween,
         crossAxisAlignment: WrapCrossAlignment.center,
         spacing: LayoutTokens.relatedGap,
         runSpacing: LayoutTokens.compactGap,
         children: [
-          Text(label, style: Theme.of(context).textTheme.titleMedium),
+          Text(label, style: theme.textTheme.bodyLarge),
           Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              IconButton(
-                onPressed: onChanged == null || value <= 1
-                    ? null
-                    : () => onChanged!(value - 1),
-                tooltip: '减少$label',
-                icon: const Icon(Icons.remove_circle_outline),
-              ),
               ConstrainedBox(
-                constraints: const BoxConstraints(minWidth: 34),
+                constraints: const BoxConstraints(minWidth: 40),
                 child: Text(
                   '$value',
-                  textAlign: TextAlign.center,
-                  style: Theme.of(context).textTheme.titleMedium,
+                  textAlign: TextAlign.end,
+                  style: theme.textTheme.bodyLarge?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
                 ),
               ),
-              IconButton(
-                onPressed: onChanged == null || value >= 180
-                    ? null
-                    : () => onChanged!(value + 1),
-                tooltip: '增加$label',
-                icon: const Icon(Icons.add_circle_outline),
+              const SizedBox(width: LayoutTokens.relatedGap),
+              Container(
+                decoration: BoxDecoration(
+                  color: scheme.surfaceContainerHighest.withValues(alpha: 0.65),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    half(
+                      icon: Icons.remove,
+                      tooltip: '减少$label',
+                      onPressed: onChanged == null || value <= 1
+                          ? null
+                          : () => onChanged!(value - 1),
+                    ),
+                    Container(
+                      width: 1,
+                      height: 22,
+                      color: scheme.outlineVariant.withValues(alpha: 0.7),
+                    ),
+                    half(
+                      icon: Icons.add,
+                      tooltip: '增加$label',
+                      onPressed: onChanged == null || value >= 180
+                          ? null
+                          : () => onChanged!(value + 1),
+                    ),
+                  ],
+                ),
               ),
             ],
           ),
@@ -807,7 +988,7 @@ class _StepperRow extends StatelessWidget {
   }
 }
 
-/// Tick dial + progress arc, replacing the thick grey ring: 60 minute
+/// Tick dial + progress arc: 60 minute
 /// ticks (major every 5) inside a slim vivid-blue arc. Static paint,
 /// no backdrop sampling; repaints only when progress or colours change.
 class _DialPainter extends CustomPainter {

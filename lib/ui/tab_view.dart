@@ -33,8 +33,10 @@ class XushiTabView extends StatefulWidget {
 
 class _XushiTabViewState extends State<XushiTabView>
     with SingleTickerProviderStateMixin {
-  late final PageController _controller =
-      PageController(initialPage: widget.index, keepPage: false);
+  late final PageController _controller = PageController(
+    initialPage: widget.index,
+    keepPage: false,
+  );
   late final AnimationController _fade = AnimationController(
     vsync: this,
     duration: MotionTokens.tabFade,

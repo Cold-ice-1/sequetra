@@ -51,7 +51,7 @@ void main() {
       expect(scheme.surfaceContainerLowest, Colors.black);
     });
 
-    test('four styles produce distinguishable schemes', () {
+    test('all styles produce the single Apple blue palette', () {
       final seen = <int>{};
       for (final style in XushiColorStyle.values) {
         final scheme = SchemeFactory.generate(
@@ -62,7 +62,7 @@ void main() {
         );
         seen.add(scheme.primary.toARGB32());
       }
-      expect(seen.length, greaterThan(1));
+      expect(seen, {0xFF007AFF});
     });
   });
 
@@ -70,7 +70,8 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     await tester.pumpWidget(const XushiLabApp());
     await tester.pump(const Duration(milliseconds: 100));
-    expect(find.text('序时'), findsWidgets);
+    // The 序时 top bar is gone in the iOS 27 shell; tabs carry it.
+    expect(find.text('序时'), findsNothing);
     expect(find.text('今天'), findsWidgets);
     expect(find.text('计划'), findsWidgets);
     expect(find.text('专注'), findsWidgets);

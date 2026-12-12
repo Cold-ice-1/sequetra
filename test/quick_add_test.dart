@@ -414,16 +414,7 @@ void main() {
           size: const Size(320, 568),
           scale: scale,
         );
-        for (final label in ['序时', '设置']) {
-          final text = find.text(label);
-          final rendered = tester.widget<RichText>(
-            find.descendant(of: text, matching: find.byType(RichText)),
-          );
-          expect(rendered.textScaler.scale(20), 20 * scale);
-          expect(tester.getRect(text).left, greaterThanOrEqualTo(0));
-          expect(tester.getRect(text).right, lessThanOrEqualTo(320));
-        }
-        final settings = find.widgetWithText(TextButton, '设置');
+        final settings = find.byTooltip('设置');
         expect(settings.hitTestable(), findsOneWidget);
         expect(tester.getRect(settings).right, lessThanOrEqualTo(320));
         await _open(tester);
@@ -480,7 +471,7 @@ void main() {
           expect(style.color, scheme.onSurface);
         }
         for (final item in [
-          (finder: _save, text: '保存任务', color: scheme.onPrimaryContainer),
+          (finder: _save, text: '保存任务', color: scheme.onPrimary),
           (finder: _cancel, text: '取消', color: scheme.primary),
         ]) {
           await _reach(tester, item.finder);
