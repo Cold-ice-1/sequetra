@@ -31,6 +31,36 @@ android {
         // flag during build.
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+
+        // Size budget (<20 MB, target ~10 MB): arm64-v8a only.
+        // The user's device and virtually all modern phones are
+        // arm64; shipping armeabi-v7a + x86_64 native libraries
+        // tripled the APK (~54 MB universal). abiFilters also
+        // guards a plain `flutter build apk --release` (no
+        // --target-platform flag) from silently going universal.
+        // versionCode is untouched (unlike --split-per-abi).
+        ndk {
+            abiFilters += "arm64-v8a"
+        }
+    }
+
+    packaging {
+        jniLibs {
+            // Compress native libraries inside the APK instead of
+            // storing them page-aligned uncompressed (legacy
+            // packaging; installer extracts them,
+            // extractNativeLibs=true). Proven route: arm64 +
+            // compressed libs took 1.0.1 from 53.9 MB to 9.28 MiB
+            // (CI apk-arm64 #4), 16 KB page compatible.
+            useLegacyPackaging = true
+        }
+        resources {
+            // Drop dependency metadata files that serve no runtime
+            // purpose.
+            excludes += "/META-INF/{AL2.0,LGPL2.1}"
+            excludes += "/META-INF/DEPENDENCIES"
+            excludes += "/META-INF/*.version"
+        }
     }
 
     buildTypes {
@@ -39,6 +69,17 @@ android {
             // signing config (fail-closed, fingerprint pinned). Keep
             // exactly one debug signingConfig line for its assertion.
             signingConfig = signingConfigs.getByName("debug")
+            // R8 code shrinking + resource shrinking, in-repo so
+            // every release build is small without CI sed patches.
+            // (CI's legacy sed may re-add isMinifyEnabled /
+            // proguardFiles after the signingConfig line; duplicate
+            // assignment and duplicate rule files are harmless.)
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro",
+            )
         }
     }
 }
