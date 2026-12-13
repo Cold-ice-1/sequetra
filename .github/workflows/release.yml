@@ -112,9 +112,9 @@ jobs:
       - name: Compose release notes
         run: |
           {
-            echo "Sequetra $VERSION (pre-release test build)"
+            echo "Sequetra $VERSION"
             echo
-            echo "- Debug-signed test build for evaluation only; not a store release."
+            echo "- Official release build."
             echo "- Rebuilt entirely in Flutter; data model and features are being migrated in stages."
             echo "- applicationId remains com.coldice.xushi."
             if [ -n "$NOTES" ]; then
