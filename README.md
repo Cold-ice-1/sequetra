@@ -29,13 +29,17 @@ Glass 液态玻璃导航层，标志性母题是「刻度」。
 
 ## 下载与安装
 
-前往本仓库的 **Releases** 页面下载 `sequetra-<版本号>.apk`，
+前往本仓库的 **Releases** 页面下载 `sequetra-v<版本号>.apk`
+（当前 v1.0.1 资产名；首个正式签名版起改用 `Sequetra-v<版本号>.apk`
+并附同名 `.sha256`，见 [docs/RELEASE.md](docs/RELEASE.md)），
 允许「安装未知应用」后安装。applicationId 为
 `com.coldice.xushi`。调试签名期间换版无法覆盖安装：先导出备份，卸载旧版，安装新版后导入备份。
 
 ## 构建
 
-见 [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)。简版：
+见 [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)。简版（仅验证
+编译；缺图标/品牌/ProGuard/签名等发布步骤，产物为调试签名，
+不可作发布包）：
 
 ```bash
 flutter create --project-name xushi --org com.coldice .
@@ -52,7 +56,8 @@ flutter build apk --release
 ## 文档
 
 - [DESIGN.md](DESIGN.md) — 设计规范（色彩 / 字阶 / 玻璃地图 / 动效）
-- [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) — 开发与发布说明
+- [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) — 开发说明
+- [docs/RELEASE.md](docs/RELEASE.md) — 发布与签名规范
 - [CHANGELOG.md](CHANGELOG.md) — 变更记录
 - [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) — 第三方组件与许可证声明
 - [CONTRIBUTING.md](CONTRIBUTING.md) — 贡献说明
@@ -60,4 +65,5 @@ flutter build apk --release
 ## 许可证
 
 本项目采用 Apache License 2.0，见 [LICENSE](LICENSE)。
-第三方组件许可证见 THIRD_PARTY_NOTICES.md。
+第三方组件许可证见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)，
+归属声明见 [NOTICE](NOTICE)。

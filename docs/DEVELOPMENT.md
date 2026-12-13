@@ -2,15 +2,17 @@
 
 ## 技术栈
 
-Flutter 3.47.7 / Dart，Android applicationId 保持 `com.coldice.xushi`，
-以便旧版本用户覆盖升级。平台脚手架（android/ 等）不入库，由本地或 CI 用
-`flutter create` 生成。
+Flutter 3.47.7 / Dart，Android applicationId 保持 `com.coldice.xushi`。
+注意：覆盖升级还要求签名证书相同；调试签名期间每包证书不同，
+换版需导出备份、卸载、重装、导入（见 [RELEASE.md](RELEASE.md)）。
+平台脚手架（android/ 等）不入库，由本地或 CI 用 `flutter create` 生成。
 
 ## 本地构建
 
 ```bash
 flutter create --project-name xushi --org com.coldice .
-rm -f test/widget_test.dart analysis_options.yaml
+rm -f test/widget_test.dart
+# analysis_options.yaml 为仓库配置，保留，不要删
 flutter pub get
 # 平台脚手架默认仍是 Flutter 图标；与 CI 一样安装 Sequetra 图标。
 sed -i 's/android:label="xushi"/android:label="Sequetra"/' android/app/src/main/AndroidManifest.xml
@@ -39,9 +41,9 @@ Flutter 3.47.7 的 `--no-pub` 也会跳过平台插件注册文件更新；从�
 - 普通提交只跑 CI（分析、测试、构建），不自动发版。
 - 发版由维护者在 Actions 中手动运行 Release 工作流并填写语义化版本号
   （如 `v0.1.0-beta.1`）；测试版自动标记为 Pre-release。
-- 正式签名密钥只允许存放在 GitHub Secrets 等受保护环境，严禁进入仓库、
-  构建日志与 Release 附件。未配置正式签名时，Release 仅发布明确标注的
-  测试包（调试签名）。
+- 正式签名密钥只允许存放在 GitHub Environment `release` 的 Secrets，
+  严禁进入仓库、构建日志与 Release 附件。缺签名配置时发布终止，
+  绝不降级 debug 签名（规范见 [RELEASE.md](RELEASE.md)）。
 
 ## 提交身份（贡献归属）
 
@@ -52,15 +54,17 @@ Flutter 3.47.7 的 `--no-pub` 也会跳过平台插件注册文件更新；从�
 - 不得使用私人邮箱创建开发提交，不得伪造他人或机器人署名，
   不得以空提交刷贡献统计。
 
-## Beta.3 structure notes
+## 目录结构（以代码为准）
 
-- `lib/data/` — module repositories (SharedPreferences JSON) + the
-  verified lunar calendar (`lunar.dart`, anchor-tested).
-- `lib/pages/` — the four real module pages, the theme center, and
-  shared page furniture (`page_widgets.dart`).
-- `lib/ui/tab_view.dart` — PageView (slide) / IndexedStack (fade)
-  tab container with keep-alive page state.
-- Launcher icons are generated, not committed as PNGs:
-  `dart run tool/generate_icons.dart` writes `assets/icon/android-res/`
-  from the vector source `assets/icon/icon.svg`; CI runs it before
-  copying the tree into the scaffolded Android project.
+- `lib/data/` — 各模块仓库（SharedPreferences JSON）、备份导入导出
+  与农历（`lunar.dart`，锚点测试覆盖）。
+- `lib/pages/` — 今天 / 计划 / 日程 / 专注四页、设置与主题中心，
+  及共享页面组件（`page_widgets.dart`）。
+- `lib/ui/` — Liquid Glass 导航层：`navigation_dock.dart`（底栏与
+  选中透镜）、`global_glass.dart`、`tab_view.dart`（PageView 滑动 /
+  IndexedStack 淡入淡出，保活页面状态）。
+- `lib/theme/` — 蓝白灰语义色与设计 token；配色强制，不跟随系统
+  动态取色种子。
+- 启动器图标生成而非入库 PNG：`dart run tool/generate_icons.dart`
+  由 `assets/icon/icon.svg` 写出 `assets/icon/android-res/`，CI 在
+  复制进脚手架 Android 工程前运行。
