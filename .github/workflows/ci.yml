@@ -106,62 +106,6 @@ jobs:
           path: build/app/outputs/flutter-apk/app-debug.apk
           if-no-files-found: error
           retention-days: 3
-      - name: Upload release APK to file host (quota fallback)
-        if: always() && github.event_name == 'workflow_dispatch'
-        timeout-minutes: 30
-        run: |
-          APK=build/app/outputs/flutter-apk/app-release.apk
-          URL=""
-          pick_url() { grep -oE 'https://[^"'\'' )]*' | head -n 1; }
-          # 1. Gofile (guest, no token; try new endpoint, then legacy)
-          if [ -z "$URL" ]; then
-            echo "Trying gofile.io..."
-            SERVER=$(curl -sS --max-time 30 https://api.gofile.io/servers | python3 -c "import sys,json; print(json.load(sys.stdin)['data']['servers'][0]['name'])" 2>/dev/null || true)
-            if [ -n "$SERVER" ]; then
-              RESP=$(curl -sS --max-time 180 -F "file=@$APK" "https://${SERVER}.gofile.io/contents/uploadfile" || true)
-              echo "gofile.io response: $RESP"
-              URL=$(echo "$RESP" | python3 -c "import sys,json; print(json.load(sys.stdin)['data']['downloadPage'])" 2>/dev/null || true)
-              if [ -z "$URL" ]; then
-                RESP=$(curl -sS --max-time 180 -F "file=@$APK" "https://${SERVER}.gofile.io/uploadFile" || true)
-                echo "gofile.io legacy response: $RESP"
-                URL=$(echo "$RESP" | python3 -c "import sys,json; print(json.load(sys.stdin)['data']['downloadPage'])" 2>/dev/null || true)
-              fi
-            fi
-          fi
-          # 2. upload.83blue.com (no signup, bot use welcome; password is in the logged response)
-          if [ -z "$URL" ]; then
-            echo "Trying upload.83blue.com..."
-            RESP=$(curl -sS --max-time 300 -F "file=@$APK" -F "expires_days=30" https://upload.83blue.com/api/upload || true)
-            echo "83blue response: $RESP"
-            URL=$(echo "$RESP" | python3 -c "import sys,json; print(json.load(sys.stdin)['url'])" 2>/dev/null || true)
-          fi
-          # 3. tmpfiles.org (60-minute expiry; convert page URL to /dl/ direct link)
-          if [ -z "$URL" ]; then
-            echo "Trying tmpfiles.org..."
-            RESP=$(curl -sS --max-time 300 -F "file=@$APK" https://tmpfiles.org/api/v1/upload || true)
-            echo "tmpfiles.org response: $RESP"
-            URL=$(echo "$RESP" | pick_url | sed 's|tmpfiles.org/|tmpfiles.org/dl/|' || true)
-          fi
-          # 4. transfer.sh retry (60s cap)
-          if [ -z "$URL" ]; then
-            echo "Trying transfer.sh..."
-            RESP=$(curl -sS --max-time 60 --upload-file "$APK" "https://transfer.sh/Sequetra-v0.3.2-beta.1.apk" || true)
-            echo "transfer.sh response: $RESP"
-            case "$RESP" in https://*) URL="$RESP";; esac
-          fi
-          # 5. catbox as .zip (tests whether the block is by extension; rename back to .apk after download)
-          if [ -z "$URL" ]; then
-            echo "Trying catbox.moe as .zip..."
-            cp "$APK" Sequetra-v0.3.2-beta.1.zip
-            RESP=$(curl -sS --max-time 300 -F "reqtype=fileupload" -F "fileToUpload=@Sequetra-v0.3.2-beta.1.zip" "https://catbox.moe/user/api.php" || true)
-            echo "catbox.moe (.zip) response: $RESP"
-            case "$RESP" in https://*) URL="$RESP";; esac
-          fi
-          if [ -n "$URL" ]; then
-            echo "FILE_HOST_URL=$URL"
-          else
-            echo "FILE_HOST_URL=none (all hosts failed)"
-          fi
 
   tour:
     name: Emulator tour and screenshots
