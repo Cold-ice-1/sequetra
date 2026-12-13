@@ -13,14 +13,11 @@ dependencies:
   shared_preferences: ^2.5.0
   dynamic_color: ^1.7.0
   material_color_utilities: ^0.13.0
-  flutter_liquid_glasses: ^0.1.3
   # fluid_glass is the Kyant AndroidLiquidGlass/Shapes Flutter port
   # (Apache-2.0). The navigation Dock uses its DrawBackdrop/
   # BackdropLayer primitives for true SDF lens refraction; pinned
   # exactly so a silent minor upgrade cannot change the optics.
   fluid_glass: 0.6.0
-  # flutter_liquid_glasses stays ONLY for the lab page and the hero
-  # GlassCards (see glass_adapter.dart).
 
 dev_dependencies:
   flutter_test:
@@ -30,6 +27,4 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
-  shaders:
-    - shaders/liquid_glass.frag
 
