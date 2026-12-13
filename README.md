@@ -6,8 +6,8 @@ Sequetra（序时）是一款围绕「今天 · 计划 · 日程 · 专注」的
 应用，Flutter 实现，Android 优先。设计语言为蓝白苹果风 + Liquid
 Glass 液态玻璃导航层，标志性母题是「刻度」。
 
-> 当前版本：**1.0.1**。安装包为调试签名（debug-signed），可覆盖
-> 升级；正式签名与应用商店上架尚未进行。
+> 当前版本：**1.0.1**。安装包为调试签名（debug-signed），每包证书不同，
+> 换版需先在设置里导出备份、卸载旧版再安装并导入；正式签名版发布后可覆盖升级。
 
 ## 界面预览
 
@@ -31,7 +31,7 @@ Glass 液态玻璃导航层，标志性母题是「刻度」。
 
 前往本仓库的 **Releases** 页面下载 `sequetra-<版本号>.apk`，
 允许「安装未知应用」后安装。applicationId 为
-`com.coldice.xushi`，可覆盖旧版升级；升级前建议先在设置里导出备份。
+`com.coldice.xushi`。调试签名期间换版无法覆盖安装：先导出备份，卸载旧版，安装新版后导入备份。
 
 ## 构建
 
@@ -59,5 +59,5 @@ flutter build apk --release
 
 ## 许可证
 
-本仓库许可证见 [LICENSE](LICENSE)（待维护者选定后随公开一并生效）。
+本项目采用 Apache License 2.0，见 [LICENSE](LICENSE)。
 第三方组件许可证见 THIRD_PARTY_NOTICES.md。

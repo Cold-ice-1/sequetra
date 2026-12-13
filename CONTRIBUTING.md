@@ -19,3 +19,6 @@
 
 请使用与你 GitHub 账号关联的邮箱（推荐 noreply 隐私邮箱）提交，
 不要伪造他人或机器人署名。
+
+
+提交贡献即表示同意你的贡献按 Apache License 2.0 授权（inbound = outbound）。
