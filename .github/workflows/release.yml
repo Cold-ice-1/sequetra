@@ -1,5 +1,13 @@
 name: Sequetra Release
 
+# Formal release build. Signing is fail-closed (see docs/RELEASE.md):
+# the job runs in the protected `release` environment and aborts before
+# building if any signing secret or the certificate fingerprint variable
+# is missing or mismatched. It never falls back to debug signing, and it
+# only creates a draft release for manual verification before publishing.
+# Configure the environment (required reviewer, main branch only) and its
+# secrets/variables before the first formal release.
+
 on:
   workflow_dispatch:
     inputs:
@@ -17,6 +25,10 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: sequetra-release
+  cancel-in-progress: false
+
 env:
   # Workflow inputs are passed through the environment, never
   # interpolated into shell code: free-text inputs (especially notes)
@@ -27,11 +39,45 @@ env:
 
 jobs:
   release:
-    name: Build and publish APK
+    name: Build and draft release APK
     runs-on: ubuntu-latest
+    timeout-minutes: 60
+    environment: release
     steps:
+      - name: Validate release signing configuration (fail closed)
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ANDROID_CERT_SHA256: ${{ vars.ANDROID_CERT_SHA256 }}
+        run: |
+          if [ "$GITHUB_REF" != "refs/heads/main" ]; then
+            echo "::error::Formal releases must run from main, got $GITHUB_REF."
+            exit 1
+          fi
+          missing=0
+          for name in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD \
+                      ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD ANDROID_CERT_SHA256; do
+            if [ -z "${!name:-}" ]; then
+              echo "::error::Missing required release configuration: $name"
+              missing=1
+            fi
+          done
+          if [ "$missing" -ne 0 ]; then
+            echo "::error::Aborting. Configure the release environment per docs/RELEASE.md; debug signing is never used for formal releases."
+            exit 1
+          fi
+          if ! printf '%s' "$ANDROID_CERT_SHA256" | grep -Eq '^[0-9a-f]{64}$'; then
+            echo "::error::ANDROID_CERT_SHA256 must be 64 lowercase hex characters without colons."
+            exit 1
+          fi
+          echo "Release signing configuration present."
+
       - name: Check out
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
 
       - name: Validate version format
         run: |
@@ -43,40 +89,106 @@ jobs:
       - name: Secret and privacy scan
         run: |
           # Never print matching secret values or file paths to CI logs.
-          if grep -rIlE '([A-Za-z0-9._%+-]+@(gmail|outlook|hotmail|qq|163)\.com)|(BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY)|((ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9_]{20,})|(github_pat_[A-Za-z0-9_]{20,})|(AKIA[0-9A-Z]{16})' lib shaders test integration_test docs README.md CHANGELOG.md pubspec.yaml 2>/dev/null | grep -q .; then
+          if grep -rIlE '([A-Za-z0-9._%+-]+@(gmail|outlook|hotmail|qq|163)\.com)|(BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY)|(gh[pousr]_[A-Za-z0-9]{20,})|(AKIA[0-9A-Z]{16})|(api[_-]?key|secret|password|token)[[:space:]]*[:=][[:space:]]*["'"'"'][^"'"'"']{8,}' \
+              lib test integration_test tool assets docs .github \
+              pubspec.yaml pubspec.lock README.md CHANGELOG.md DESIGN.md \
+              CONTRIBUTING.md SECURITY.md THIRD_PARTY_NOTICES.md 2>/dev/null | grep -q .; then
             echo 'Potential sensitive data detected. Aborting without revealing matches.' >&2
             exit 1
           fi
           echo 'Scan clean.'
 
       - name: Set up JDK 21
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
         with:
           distribution: temurin
           java-version: '21'
 
       - name: Set up Flutter
-        uses: subosito/flutter-action@v2
+        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
         with:
           flutter-version: 3.47.7
           channel: stable
 
-      - name: Scaffold platform folders (not kept in git)
+      - name: Scaffold Android platform
         run: |
           flutter create --project-name xushi --org com.coldice. --platforms android .
           rm -f test/widget_test.dart analysis_options.yaml
 
-      - name: Brand the Android scaffold
+      - name: Brand the app
         run: |
           APP=android/app/build.gradle.kts
           grep -q 'applicationId = "com.coldice.xushi"' "$APP"
           sed -i 's/android:label="xushi"/android:label="Sequetra"/' android/app/src/main/AndroidManifest.xml
-          grep -q 'Sequetra' android/app/src/main/AndroidManifest.xml
+          # Permissions used by reminders/calendar (same as CI builds).
+          # No INTERNET permission: Sequetra is fully offline.
+          sed -i 's|<application|<uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>\n    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM"/>\n    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>\n    <uses-permission android:name="android.permission.READ_CALENDAR"/>\n    <application|' android/app/src/main/AndroidManifest.xml
+          grep -q 'android:label="Sequetra"' android/app/src/main/AndroidManifest.xml
+          grep -q 'POST_NOTIFICATIONS' android/app/src/main/AndroidManifest.xml
           dart run tool/generate_icons.dart
           cp -r assets/icon/android-res/. android/app/src/main/res/
           cp tool/proguard-rules.pro android/app/proguard-rules.pro
-          sed -i 's|signingConfig = signingConfigs.getByName("debug")|signingConfig = signingConfigs.getByName("debug")\n            isMinifyEnabled = true\n            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")|' android/app/build.gradle.kts
-          grep -q 'proguard-rules.pro' android/app/build.gradle.kts
+          # Release build type: release signing config (injected below from
+          # environment secrets, never debug) + R8 minify/shrink.
+          sed -i 's|signingConfig = signingConfigs.getByName("debug")|signingConfig = signingConfigs.getByName("release")\n            isMinifyEnabled = true\n            isShrinkResources = true\n            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")|' "$APP"
+          grep -q 'proguard-rules.pro' "$APP"
+          grep -q 'getByName("release")' "$APP"
+          if grep -q 'getByName("debug")' "$APP"; then
+            echo '::error::Debug signing config still referenced. Aborting.'
+            exit 1
+          fi
+
+      - name: Configure release signing (fail closed)
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ANDROID_CERT_SHA256: ${{ vars.ANDROID_CERT_SHA256 }}
+        run: |
+          umask 077
+          KEYSTORE_PATH="$RUNNER_TEMP/sequetra-release.jks"
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
+          if [ ! -s "$KEYSTORE_PATH" ]; then
+            echo '::error::Decoded keystore is empty. Aborting.'
+            exit 1
+          fi
+          chmod 600 "$KEYSTORE_PATH"
+          # Verify the keystore certificate fingerprint before building.
+          keytool -list -v -keystore "$KEYSTORE_PATH" \
+            -alias "$ANDROID_KEY_ALIAS" \
+            -storepass:env ANDROID_KEYSTORE_PASSWORD \
+            > "$RUNNER_TEMP/keytool.txt"
+          ACTUAL="$(sed -n 's/.*SHA256: //p' "$RUNNER_TEMP/keytool.txt" | head -n 1 | tr -d ': ' | tr '[:upper:]' '[:lower:]')"
+          if [ -z "$ACTUAL" ] || [ "$ACTUAL" != "$ANDROID_CERT_SHA256" ]; then
+            echo "::error::Keystore certificate SHA-256 mismatch (got ${ACTUAL:-none}). Aborting before build."
+            exit 1
+          fi
+          echo "Keystore certificate fingerprint verified."
+          echo "ANDROID_KEYSTORE_PATH=$KEYSTORE_PATH" >> "$GITHUB_ENV"
+          python3 - <<'PY'
+          import pathlib
+          path = pathlib.Path('android/app/build.gradle.kts')
+          text = path.read_text()
+          if 'signingConfigs {' in text:
+              raise SystemExit('signingConfigs already present; refusing to patch')
+          if text.count('    buildTypes {') != 1:
+              raise SystemExit('expected exactly one buildTypes block')
+          if 'getByName("debug")' in text or 'getByName("release")' not in text:
+              raise SystemExit('release signing config is not selected')
+          block = (
+              '    signingConfigs {\n'
+              '        create("release") {\n'
+              '            storeFile = file(System.getenv("ANDROID_KEYSTORE_PATH") ?: error("ANDROID_KEYSTORE_PATH is not set"))\n'
+              '            storePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD") ?: error("ANDROID_KEYSTORE_PASSWORD is not set")\n'
+              '            keyAlias = System.getenv("ANDROID_KEY_ALIAS") ?: error("ANDROID_KEY_ALIAS is not set")\n'
+              '            keyPassword = System.getenv("ANDROID_KEY_PASSWORD") ?: error("ANDROID_KEY_PASSWORD is not set")\n'
+              '        }\n'
+              '    }\n'
+          )
+          path.write_text(text.replace('    buildTypes {', block + '    buildTypes {', 1))
+          print('Release signing config injected.')
+          PY
 
       - name: Install dependencies
         run: flutter pub get
@@ -84,37 +196,69 @@ jobs:
       - name: Analyze
         run: flutter analyze
 
-      - name: Unit tests
+      - name: Test
         run: flutter test
 
       - name: Build release APK
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: flutter build apk --release
+
       - name: Verify release dex (JNI signature gate)
         run: |
           DEXDUMP=$(ls "$ANDROID_HOME"/build-tools/*/dexdump | sort -V | tail -1)
           python3 tool/verify_dex.py build/app/outputs/flutter-apk/app-release.apk "$DEXDUMP"
-      - name: Verify APK version matches the release input
+
+      - name: Verify version gate
         run: |
-          CORE="${VERSION#v}"; CORE="${CORE%%-*}"
+          CORE="${VERSION#v}"
+          CORE="${CORE%%-*}"
           PUBSPEC_VER=$(grep -E '^version:' pubspec.yaml | sed 's/^version: *//; s/+.*//')
-          if [ "$CORE" != "$PUBSPEC_VER" ]; then echo "version mismatch: release input $VERSION vs pubspec $PUBSPEC_VER"; exit 1; fi
+          if [ "$CORE" != "$PUBSPEC_VER" ]; then
+            echo "version mismatch: release input $VERSION vs pubspec $PUBSPEC_VER" >&2
+            exit 1
+          fi
           AAPT=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -1)
           BADGE_VER=$("$AAPT" dump badging build/app/outputs/flutter-apk/app-release.apk | sed -n "s/.*versionName='\([^']*\)'.*/\1/p")
-          if [ "$BADGE_VER" != "$PUBSPEC_VER" ]; then echo "APK versionName $BADGE_VER != pubspec $PUBSPEC_VER"; exit 1; fi
+          if [ "$BADGE_VER" != "$PUBSPEC_VER" ]; then
+            echo "APK versionName $BADGE_VER != pubspec $PUBSPEC_VER" >&2
+            exit 1
+          fi
           echo "version gate OK: $VERSION / pubspec $PUBSPEC_VER / APK $BADGE_VER"
 
-      - name: Stage the APK asset
+      - name: Verify APK signature (fail closed)
+        env:
+          ANDROID_CERT_SHA256: ${{ vars.ANDROID_CERT_SHA256 }}
+        run: |
+          APK=build/app/outputs/flutter-apk/app-release.apk
+          APKSIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -n 1)
+          "$APKSIGNER" verify --verbose --print-certs "$APK" > "$RUNNER_TEMP/apksigner.txt"
+          cat "$RUNNER_TEMP/apksigner.txt"
+          SIGNERS=$(grep -c 'certificate SHA-256 digest:' "$RUNNER_TEMP/apksigner.txt" || true)
+          ACTUAL="$(sed -n 's/.*certificate SHA-256 digest: //p' "$RUNNER_TEMP/apksigner.txt" | head -n 1 | tr -d '[:space:]' | tr '[:upper:]' '[:lower:]')"
+          if [ "$SIGNERS" -ne 1 ] || [ -z "$ACTUAL" ] || [ "$ACTUAL" != "$ANDROID_CERT_SHA256" ]; then
+            echo "::error::APK signer SHA-256 mismatch (signers=$SIGNERS, got ${ACTUAL:-none}). Refusing to draft a release."
+            exit 1
+          fi
+          echo "APK signature verified against ANDROID_CERT_SHA256."
+
+      - name: Stage release assets
         run: |
           mkdir -p dist
-          cp build/app/outputs/flutter-apk/app-release.apk "dist/sequetra-$VERSION.apk"
+          cp build/app/outputs/flutter-apk/app-release.apk "dist/Sequetra-$VERSION.apk"
+          (cd dist && sha256sum "Sequetra-$VERSION.apk" > "Sequetra-$VERSION.apk.sha256")
+          cat "dist/Sequetra-$VERSION.apk.sha256"
           ls -la dist
 
-      - name: Compose release notes
+      - name: Prepare release notes
         run: |
           {
             echo "Sequetra $VERSION"
             echo
-            echo "- Official release build."
+            echo "- Official release build, signed with the official release key; the signer certificate SHA-256 is verified in CI before drafting (see docs/RELEASE.md)."
+            echo "- Verify the download with the attached \`Sequetra-$VERSION.apk.sha256\` file."
             echo "- Rebuilt entirely in Flutter; data model and features are being migrated in stages."
             echo "- applicationId remains com.coldice.xushi."
             if [ -n "$NOTES" ]; then
@@ -124,10 +268,17 @@ jobs:
           } > dist/release-notes.md
           cat dist/release-notes.md
 
-      - name: Create GitHub Release
+      - name: Create draft GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          ARGS=("$VERSION" "dist/sequetra-$VERSION.apk" --title "Sequetra $VERSION" --notes-file dist/release-notes.md)
-          if [ "$PRERELEASE" = "true" ]; then ARGS+=(--prerelease); fi
+          ARGS=("$VERSION" "dist/Sequetra-$VERSION.apk" "dist/Sequetra-$VERSION.apk.sha256" --draft --title "Sequetra $VERSION" --notes-file dist/release-notes.md)
+          if [ "$PRERELEASE" = "true" ]; then
+            ARGS+=(--prerelease)
+          fi
           gh release create "${ARGS[@]}"
+          echo "Draft release $VERSION created. Verify the APK and checksum, then publish manually per docs/RELEASE.md."
+
+      - name: Remove keystore material
+        if: always()
+        run: rm -f "$RUNNER_TEMP/sequetra-release.jks" "$RUNNER_TEMP/keytool.txt" "$RUNNER_TEMP/apksigner.txt"
