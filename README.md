@@ -2,41 +2,62 @@
 
 **Time, Beautifully Ordered.**
 
-Sequetra（序时）是一款围绕「重要日 · 番茄钟 · 学习计划 · 日程」的时间管理
-应用。本仓库是序时的全新 Flutter 工程（独立实现），旧 Kotlin / Compose
-实现已停止维护并单独归档保留，本仓库不继承其 Git 历史。
+Sequetra（序时）是一款围绕「今天 · 计划 · 日程 · 专注」的时间管理
+应用，Flutter 实现，Android 优先。设计语言为蓝白苹果风 + Liquid
+Glass 液态玻璃导航层，标志性母题是「刻度」。
 
-> 当前状态：Beta.3。主题设计中心、动态 Dock、页面转场、物理 Sheet 与
-> Liquid Glass 已落地；四大模块已接入真实数据（新增/编辑/删除与本地
-> 持久化）。仍为测试版（调试签名），请勿作为正式版使用。
+> 当前版本：**1.0.1**。安装包为调试签名（debug-signed），可覆盖
+> 升级；正式签名与应用商店上架尚未进行。
+
+## 界面预览
+
+![Sequetra 设计定稿效果图（示意，非实机截图）](docs/screenshots/design-preview.webp)
+
+> 上图为 1.0.1 设计定稿效果图，仅示意界面方向；真实截图将在
+> 后续版本补入。
+
+## 功能
+
+- **今天**：大日期、倒计时刻度尺、今日任务与日程聚合，一键开始专注
+- **计划**：学习计划按上午 / 下午 / 晚上分组，重要日倒计时并入同一页
+- **日程**：月历 + 时间线，事件增删改与本地持久化
+- **专注**：刻度表盘番茄钟，结算与历史记录可靠落盘
+- **数据**：全部本地存储（SharedPreferences JSON）；支持明文 JSON
+  导出 / 导入备份，损坏记录逐模块隔离不砖机；删除可撤销
+- **外观**：跟随系统浅 / 深色，蓝白灰语义色，玻璃只在导航层
+  （底栏面板 + 选中透镜，真折射，静止零重绘）
 
 ## 下载与安装
 
-前往本仓库的 **Releases** 页面下载最新 APK（测试版会标注为 Pre-release，
-且为调试签名包，仅供体验验证）：
-
-1. 在手机上打开 Releases，下载 `sequetra-<版本号>.apk`；
-2. 点击安装，如系统提示，允许「安装未知应用」；
-3. applicationId 与旧版一致（`com.coldice.xushi`），可覆盖升级；
-   但测试阶段数据结构未定型，重要数据请先自行备份。
-
-## 功能基线（已落地）
-
-- 主题引擎：主题色管理、颜色风格四档（鲜明 / 着色 / 柔和 / 单色）、
-  纯黑模式、字体、文字缩放，全部设置即时生效并持久化
-- 主题设计中心：用真实组件构成的实时预览（非静态效果图）
-- 动态悬浮 Dock：原始指针驱动、弹簧跟手、lens 指示器形变
-- 页面转场：450ms 共享运动曲线 + 左缘拖动跟手返回
-- 物理 Sheet：双停靠点、投射选点、内容滚动仲裁
-- Liquid Glass：无 / 标准模糊 / Ultra（自定义 SDF 折射 Shader），
-  渲染失败自动降级
-- 帧耗时实测面板：滚动与手势期间的真实帧数据（软件渲染环境数据会单独标注）
+前往本仓库的 **Releases** 页面下载 `sequetra-<版本号>.apk`，
+允许「安装未知应用」后安装。applicationId 为
+`com.coldice.xushi`，可覆盖旧版升级；升级前建议先在设置里导出备份。
 
 ## 构建
 
-见 [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)。
+见 [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)。简版：
 
-## 版本
+```bash
+flutter create --project-name xushi --org com.coldice .
+rm -f test/widget_test.dart
+flutter pub get
+flutter analyze
+flutter test
+flutter build apk --release
+```
 
-采用语义化版本；测试版形如 `v0.1.0-beta.1` 并标记为 Pre-release。
-变更记录见 [CHANGELOG.md](CHANGELOG.md)。
+平台脚手架（android/ 等）不入库，由 CI / 本地 `flutter create`
+生成；启动器图标由 `tool/generate_icons.dart` 生成。
+
+## 文档
+
+- [DESIGN.md](DESIGN.md) — 设计规范（色彩 / 字阶 / 玻璃地图 / 动效）
+- [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) — 开发与发布说明
+- [CHANGELOG.md](CHANGELOG.md) — 变更记录
+- [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) — 第三方组件与许可证声明
+- [CONTRIBUTING.md](CONTRIBUTING.md) — 贡献说明
+
+## 许可证
+
+本仓库许可证见 [LICENSE](LICENSE)（待维护者选定后随公开一并生效）。
+第三方组件许可证见 THIRD_PARTY_NOTICES.md。
