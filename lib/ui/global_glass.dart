@@ -1,0 +1,808 @@
+import 'dart:math' as math;
+import 'dart:ui' as ui;
+
+import 'package:fluid_glass/fluid_glass.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/physics.dart';
+
+import '../theme/design_tokens.dart';
+import '../theme/theme_settings.dart';
+
+/// Global liquid-glass plumbing.
+///
+/// Apple HIG puts Liquid Glass on the functional layer that floats
+/// above content — tab bars, toolbars, buttons, sheets — never on the
+/// content itself, and the material only reads when there is colour
+/// and luminance variation behind it to refract. Sequetra therefore
+/// has exactly one captured backdrop for the whole shell:
+///
+/// * [LiquidBackdropBundle.field] captures the animated colour field
+///   ([LiquidBackground]) so in-page controls can refract it;
+/// * [LiquidBackdropBundle.content] captures the scrolling pages so
+///   the Dock, top bar and sheets refract real content sliding
+///   underneath, combined over the field.
+///
+/// Every glass element samples one of these through
+/// [LiquidGlassScope]; no element invents its own backdrop, and glass
+/// is never stacked on glass (elements on a glass surface use tint
+/// fills). At [XushiGlassLevel.none] nothing here mounts a backdrop
+/// element: surfaces are clean solid fills and the background is the
+/// plain grouped surface.
+class LiquidBackdropBundle {
+  LiquidBackdropBundle() : field = LayerBackdrop(), content = LayerBackdrop();
+
+  /// Captured colour field (background only).
+  final LayerBackdrop field;
+
+  /// Captured scrolling page content (transparent where empty).
+  final LayerBackdrop content;
+
+  Backdrop? _combined;
+
+  /// Field + content: what floating chrome (Dock, top bar, sheet)
+  /// refracts.
+  Backdrop get combined => _combined ??= CombinedBackdrop.of(field, content);
+
+  void dispose() {
+    field.dispose();
+    content.dispose();
+  }
+}
+
+/// Carries the shell's backdrop bundle and glass level to every
+/// control, including routes above the Navigator (dialogs, editor
+/// sheets) when provided at the app root.
+class LiquidGlassScope extends InheritedWidget {
+  const LiquidGlassScope({
+    super.key,
+    required this.backdrops,
+    required this.level,
+    required super.child,
+  });
+
+  final LiquidBackdropBundle backdrops;
+  final XushiGlassLevel level;
+
+  static LiquidGlassScope? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<LiquidGlassScope>();
+
+  @override
+  bool updateShouldNotify(LiquidGlassScope oldWidget) =>
+      backdrops != oldWidget.backdrops || level != oldWidget.level;
+}
+
+/// Resolved optics for one global glass element, by level. Values
+/// follow the Kyant catalog recipes minus colour effects: blur +
+/// lens only, chromatic aberration off at every level.
+@immutable
+class LiquidGlassStyle {
+  const LiquidGlassStyle({
+    required this.level,
+    required this.blur,
+    required this.lensHeight,
+    required this.lensAmount,
+    required this.chromaticAberration,
+    required this.surfaceColor,
+  });
+
+  factory LiquidGlassStyle.resolve({
+    required XushiGlassLevel level,
+    required ColorScheme scheme,
+    required bool prominent,
+    Color? tint,
+    bool highContrast = false,
+  }) {
+    final dark = scheme.brightness == Brightness.dark;
+    if (level == XushiGlassLevel.none) {
+      return LiquidGlassStyle(
+        level: level,
+        blur: 0,
+        lensHeight: 0,
+        lensAmount: 0,
+        chromaticAberration: false,
+        surfaceColor: tint ?? scheme.surfaceContainerLow,
+      );
+    }
+    final ultra = level == XushiGlassLevel.ultra;
+    final base =
+        tint ?? (dark ? const Color(0xFF1C1C1E) : const Color(0xFFF9F9FB));
+    var alpha = prominent ? (ultra ? 0.62 : 0.74) : (ultra ? 0.55 : 0.68);
+    if (highContrast) alpha = math.min(alpha + 0.22, 0.94);
+    return LiquidGlassStyle(
+      level: level,
+      blur: prominent ? (ultra ? 5 : 4) : (ultra ? 2 : 2),
+      lensHeight: prominent ? (ultra ? 16 : 10) : (ultra ? 12 : 8),
+      lensAmount: prominent ? (ultra ? 16 : 10) : (ultra ? 24 : 14),
+      chromaticAberration: false,
+      surfaceColor: base.withValues(alpha: alpha),
+    );
+  }
+
+  final XushiGlassLevel level;
+  final double blur;
+  final double lensHeight;
+  final double lensAmount;
+  final bool chromaticAberration;
+  final Color surfaceColor;
+
+  bool get isGlass => level != XushiGlassLevel.none;
+}
+
+/// One true liquid-glass surface sampling the shared backdrop.
+///
+/// [prominent] is for bars and sheets (Kyant tab-bar optics);
+/// otherwise the Kyant button optics apply. [overContent] samples
+/// field + scrolling content (floating chrome); in-page controls
+/// sample the colour field only, because they sit inside the captured
+/// content layer and glass must not sample itself.
+class LiquidGlassPanel extends StatelessWidget {
+  const LiquidGlassPanel({
+    super.key,
+    required this.child,
+    this.radius = 20,
+    this.capsule = false,
+    this.topOnly = false,
+    this.prominent = false,
+    this.overContent = false,
+    this.refract = false,
+    this.tint,
+  });
+
+  final Widget child;
+  final double radius;
+  final bool capsule;
+
+  /// Rounded top corners only (bottom sheets).
+  final bool topOnly;
+  final bool prominent;
+  final bool overContent;
+
+  /// True backdrop refraction is reserved for the few large chrome
+  /// surfaces (brand bar; the Dock has its own). Small controls and
+  /// sheets use the cheap translucent material below: sampling the
+  /// backdrop per chip/button/sheet was the 0.4.2 frame cost that
+  /// made the whole app stutter, for an effect invisible at that size.
+  final bool refract;
+  final Color? tint;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final scope = LiquidGlassScope.maybeOf(context);
+    final level = scope?.level ?? XushiGlassLevel.none;
+    final style = LiquidGlassStyle.resolve(
+      level: level,
+      scheme: scheme,
+      prominent: prominent,
+      tint: tint,
+      highContrast: MediaQuery.highContrastOf(context),
+    );
+    final borderRadius = topOnly
+        ? BorderRadius.vertical(top: Radius.circular(radius))
+        : BorderRadius.circular(capsule ? 999 : radius);
+    if (!style.isGlass || scope == null || !refract) {
+      final cheap = style.isGlass;
+      return DecoratedBox(
+        decoration: BoxDecoration(
+          color: cheap ? null : style.surfaceColor,
+          gradient: cheap
+              ? LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [
+                    Color.alphaBlend(
+                      Colors.white.withValues(
+                        alpha: scheme.brightness == Brightness.dark
+                            ? LiquidMaterialTokens.highlightAlphaDark
+                            : LiquidMaterialTokens.highlightAlphaLight,
+                      ),
+                      style.surfaceColor,
+                    ),
+                    style.surfaceColor,
+                  ],
+                )
+              : null,
+          borderRadius: borderRadius,
+          // Reference material rule: light surfaces separate by
+          // shadow, no stroke; dark surfaces carry a bright rim.
+          border: Border.all(
+            color: Colors.white.withValues(
+              alpha: scheme.brightness == Brightness.dark
+                  ? LiquidMaterialTokens.rimAlphaDark
+                  : LiquidMaterialTokens.rimAlphaLight,
+            ),
+            width: LiquidMaterialTokens.rimWidth,
+          ),
+          boxShadow: cheap
+              ? LiquidMaterialTokens.cardShadows(scheme.brightness)
+              : null,
+        ),
+        child: cheap
+            ? Stack(
+                fit: StackFit.passthrough,
+                children: [
+                  child,
+                  Positioned.fill(
+                    child: LiquidRimOverlay(
+                      radius: capsule ? 999 : radius,
+                      topOnly: topOnly,
+                    ),
+                  ),
+                ],
+              )
+            : child,
+      );
+    }
+    return DrawBackdrop(
+      backdrop: overContent ? scope.backdrops.combined : scope.backdrops.field,
+      shape: () => topOnly
+          ? UnevenRoundedRectangle.only(topStart: radius, topEnd: radius)
+          : capsule
+          ? const Capsule()
+          : RoundedRectangle(radius),
+      // No vibrancy(): colour-neutral refraction, no rainbow fringe.
+      effects: (scope2) => scope2
+        ..blur(style.blur)
+        ..lens(
+          style.lensHeight,
+          style.lensAmount,
+          chromaticAberration: style.chromaticAberration,
+        ),
+      highlight: () => Highlight.standard.copyWith(
+        alpha: level == XushiGlassLevel.ultra ? 0.7 : 0.5,
+      ),
+      shadow: () => GlassShadow.standard.copyWith(alpha: 0.45),
+      innerShadow: () => GlassInnerShadow(radius: 5, alpha: 0.3),
+      quality: GlassQuality.liquid,
+      onDrawSurface: (canvas, size) {
+        canvas.drawRect(
+          Offset.zero & size,
+          Paint()..color = style.surfaceColor,
+        );
+      },
+      isolateSurface: false,
+      child: child,
+    );
+  }
+}
+
+/// Static rim light for cheap material: bright top edge, faint
+/// bottom shade, painted once — the at-rest glass cue that costs
+/// no backdrop sample and no per-frame work.
+class LiquidRimOverlay extends StatelessWidget {
+  const LiquidRimOverlay({
+    super.key,
+    required this.radius,
+    this.topOnly = false,
+  });
+
+  final double radius;
+  final bool topOnly;
+
+  @override
+  Widget build(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return IgnorePointer(
+      child: CustomPaint(
+        painter: LiquidRimPainter(radius: radius, topOnly: topOnly, dark: dark),
+        size: Size.infinite,
+      ),
+    );
+  }
+}
+
+class LiquidRimPainter extends CustomPainter {
+  const LiquidRimPainter({
+    required this.radius,
+    required this.topOnly,
+    required this.dark,
+  });
+
+  final double radius;
+  final bool topOnly;
+  final bool dark;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = Offset.zero & size;
+    final rrect = topOnly
+        ? RRect.fromRectAndCorners(
+            rect,
+            topLeft: Radius.circular(radius),
+            topRight: Radius.circular(radius),
+          )
+        : RRect.fromRectAndRadius(rect, Radius.circular(radius));
+    // Edge gradient: highlight at the top rim fading down, shade
+    // gathering at the bottom rim — one stroked pass.
+    final paint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.2
+      ..shader = ui.Gradient.linear(
+        rect.topCenter,
+        rect.bottomCenter,
+        [
+          Colors.white.withValues(
+            alpha: dark
+                ? LiquidMaterialTokens.topRimAlphaDark
+                : LiquidMaterialTokens.topRimAlphaLight,
+          ),
+          Colors.white.withValues(alpha: 0),
+          Colors.black.withValues(
+            alpha: dark
+                ? LiquidMaterialTokens.bottomShadeAlphaDark
+                : LiquidMaterialTokens.bottomShadeAlphaLight,
+          ),
+        ],
+        const [0.0, 0.45, 1.0],
+      );
+    canvas.drawRRect(rrect.deflate(0.6), paint);
+  }
+
+  @override
+  bool shouldRepaint(covariant LiquidRimPainter old) =>
+      old.radius != radius || old.topOnly != topOnly || old.dark != dark;
+}
+
+/// The animated colour field behind everything.
+///
+/// Light: restrained system-blue pools over a near-neutral base —
+/// one hue family, not a pastel rainbow. Dark: deep blue-grey pools
+/// over a near-black base. Lightness is pinned so text contrast and
+/// the grouped cards stay readable in both modes — this replaces both
+/// the old flat grey/black background (nothing to refract) and the
+/// earlier muddy lavender wash. The field is static (see
+/// [LiquidBackground.phase]); level-none renders the plain surface.
+class LiquidBackground extends StatelessWidget {
+  const LiquidBackground({super.key, required this.level});
+
+  final XushiGlassLevel level;
+
+  /// Fixed pool arrangement. The field used to drift on a 28s
+  /// controller: every frame repainted four full-screen radial
+  /// gradients, invalidated the captured field backdrop and forced
+  /// every glass surface to re-sample — the main 0.4.2 stutter.
+  /// A static field is captured once and costs nothing per frame;
+  /// the colour variation the glass refracts is unchanged.
+  static const double phase = 0.18;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    if (level == XushiGlassLevel.none) {
+      return ColoredBox(color: scheme.surface);
+    }
+    return RepaintBoundary(
+      child: CustomPaint(
+        painter: LiquidFieldPainter(scheme: scheme, phase: phase),
+        size: Size.infinite,
+      ),
+    );
+  }
+}
+
+/// Paints the colour field. Pure function of scheme + phase so tests
+/// can assert the palette without a device.
+class LiquidFieldPainter extends CustomPainter {
+  const LiquidFieldPainter({required this.scheme, required this.phase});
+
+  final ColorScheme scheme;
+
+  /// 0..1 drift phase.
+  final double phase;
+
+  bool get dark => scheme.brightness == Brightness.dark;
+
+  /// Base colour under the pools.
+  Color get baseColor =>
+      dark ? const Color(0xFF000000) : const Color(0xFFF2F2F7);
+
+  /// Pool colours: hue pinned to system blue (~210°) with low
+  /// saturation — a quiet blue-grey field for the glass to refract,
+  /// never a seed/dynamic-colour wash.
+  List<Color> get poolColors {
+    Color pool(double hueOffset, double saturation, double lightness) {
+      return HSLColor.fromAHSL(
+        1,
+        210 + hueOffset,
+        saturation,
+        lightness,
+      ).toColor();
+    }
+
+    if (dark) {
+      return [
+        pool(0, 0.34, 0.20),
+        pool(8, 0.30, 0.18),
+        pool(-8, 0.28, 0.19),
+        pool(14, 0.27, 0.16),
+      ];
+    }
+    return [
+      pool(0, 0.22, 0.93),
+      pool(8, 0.16, 0.94),
+      pool(-8, 0.13, 0.95),
+      pool(14, 0.11, 0.96),
+    ];
+  }
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.drawRect(Offset.zero & size, Paint()..color = baseColor);
+    final pools = poolColors;
+    final t = phase * math.pi * 2;
+    // Pool centres drift on small Lissajous paths; radii are large so
+    // the field stays soft and never forms a hard edge behind text.
+    final centres = <Offset>[
+      Offset(
+        size.width * (0.18 + 0.07 * math.sin(t)),
+        size.height * (0.10 + 0.05 * math.cos(t * 0.8)),
+      ),
+      Offset(
+        size.width * (0.88 + 0.06 * math.cos(t * 0.9)),
+        size.height * (0.30 + 0.06 * math.sin(t * 0.7)),
+      ),
+      Offset(
+        size.width * (0.22 + 0.08 * math.cos(t * 0.6)),
+        size.height * (0.72 + 0.05 * math.sin(t)),
+      ),
+      Offset(
+        size.width * (0.82 + 0.05 * math.sin(t * 0.75)),
+        size.height * (0.94 + 0.04 * math.cos(t * 0.85)),
+      ),
+    ];
+    final radii = <double>[
+      size.width * 0.85,
+      size.width * 0.75,
+      size.width * 0.80,
+      size.width * 0.90,
+    ];
+    final alphas = dark
+        ? const [0.38, 0.30, 0.27, 0.20]
+        : const [0.30, 0.24, 0.20, 0.15];
+    for (var i = 0; i < pools.length; i++) {
+      final paint = Paint()
+        ..shader = ui.Gradient.radial(centres[i], radii[i], [
+          pools[i].withValues(alpha: alphas[i]),
+          pools[i].withValues(alpha: 0),
+        ]);
+      canvas.drawCircle(centres[i], radii[i], paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant LiquidFieldPainter oldDelegate) =>
+      oldDelegate.phase != phase || oldDelegate.scheme != scheme;
+}
+
+/// Press swell for cheap-material controls: the control grows a
+/// little under the pointer with a highlight that follows the
+/// touch point, then springs back on release — the reference
+/// Button behaviour, faked with scale + a painted gradient so it
+/// never samples the backdrop. The spring runs only while moving
+/// and stops completely at rest; reduced motion disables it.
+class LiquidPressable extends StatefulWidget {
+  const LiquidPressable({super.key, required this.child, this.enabled = true});
+
+  final Widget child;
+  final bool enabled;
+
+  /// Scale for a swell progress in 0..1 (pure, for tests).
+  static double scaleFor(double progress) =>
+      1 + LiquidMaterialTokens.pressSwellScale * progress.clamp(0.0, 1.0);
+
+  @override
+  State<LiquidPressable> createState() => _LiquidPressableState();
+}
+
+class _LiquidPressableState extends State<LiquidPressable>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _swell = AnimationController.unbounded(
+    vsync: this,
+  );
+  Alignment _highlight = Alignment.center;
+
+  @override
+  void dispose() {
+    _swell.dispose();
+    super.dispose();
+  }
+
+  void _springTo(double target) {
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _swell.value = 0;
+      return;
+    }
+    _swell.animateWith(
+      SpringSimulation(
+        const SpringDescription(mass: 1, stiffness: 340, damping: 21),
+        _swell.value,
+        target,
+        _swell.velocity,
+      ),
+    );
+  }
+
+  void _down(PointerDownEvent e) {
+    if (!widget.enabled) return;
+    final box = context.findRenderObject() as RenderBox?;
+    if (box != null && box.hasSize && box.size.width > 0) {
+      final local = box.globalToLocal(e.position);
+      _highlight = Alignment(
+        (local.dx / box.size.width * 2 - 1).clamp(-1.0, 1.0),
+        (local.dy / box.size.height * 2 - 1).clamp(-1.0, 1.0),
+      );
+    }
+    _springTo(1);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Listener(
+      onPointerDown: _down,
+      onPointerUp: (_) => _springTo(0),
+      onPointerCancel: (_) => _springTo(0),
+      child: AnimatedBuilder(
+        animation: _swell,
+        builder: (context, child) {
+          final progress = _swell.value.clamp(0.0, 1.0);
+          return Transform.scale(
+            scale: LiquidPressable.scaleFor(_swell.value),
+            child: Stack(
+              // Passthrough keeps the child's own sizing (a button
+              // in a list still fills the row); a loose Stack would
+              // shrink it to content at the top-left.
+              fit: StackFit.passthrough,
+              clipBehavior: Clip.none,
+              children: [
+                child!,
+                if (progress > 0.01)
+                  Positioned.fill(
+                    child: IgnorePointer(
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(999),
+                          gradient: RadialGradient(
+                            center: _highlight,
+                            radius: 1.1,
+                            colors: [
+                              Colors.white.withValues(
+                                alpha:
+                                    LiquidMaterialTokens.pressHighlightAlpha *
+                                    progress,
+                              ),
+                              Colors.white.withValues(alpha: 0),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          );
+        },
+        child: widget.child,
+      ),
+    );
+  }
+}
+
+/// A glass primary/tonal button (Kyant LiquidButton optics).
+class LiquidGlassButton extends StatelessWidget {
+  const LiquidGlassButton({
+    super.key,
+    required this.onPressed,
+    required this.child,
+    this.icon,
+    this.tinted = false,
+    this.minimumSize = const Size(0, 52),
+  });
+
+  final VoidCallback? onPressed;
+  final Widget child;
+  final IconData? icon;
+
+  /// Accent-tinted glass for the primary action; plain glass otherwise.
+  final bool tinted;
+  final Size minimumSize;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final enabled = onPressed != null;
+    final foreground = tinted ? scheme.onPrimary : scheme.primary;
+    return Semantics(
+      button: true,
+      enabled: enabled,
+      child: Opacity(
+        opacity: enabled ? 1 : 0.45,
+        child: LiquidPressable(
+          enabled: enabled,
+          // Capsule button: tinted is solid system blue with white
+          // text; plain is a white (dark: #2C2C2E) capsule with blue
+          // text. Cheap painted material — no backdrop sample.
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: tinted
+                  ? scheme.primary
+                  : (scheme.brightness == Brightness.dark
+                        ? const Color(0xFF2C2C2E)
+                        : Colors.white),
+              borderRadius: BorderRadius.circular(
+                AppleControlTokens.capsuleRadius,
+              ),
+              boxShadow: LiquidMaterialTokens.cardShadows(scheme.brightness),
+            ),
+            child: Material(
+              color: Colors.transparent,
+              child: InkWell(
+                onTap: onPressed,
+                customBorder: const StadiumBorder(),
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    minWidth: minimumSize.width,
+                    minHeight: minimumSize.height,
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 20),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        if (icon != null) ...[
+                          Icon(icon, size: 20, color: foreground),
+                          const SizedBox(width: 8),
+                        ],
+                        DefaultTextStyle(
+                          style:
+                              (Theme.of(context).textTheme.labelLarge ??
+                                      const TextStyle())
+                                  .copyWith(
+                                    color: foreground,
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                          child: child,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The circular glass add button used by the module headings.
+class LiquidAddButton extends StatelessWidget {
+  const LiquidAddButton({
+    super.key,
+    required this.onPressed,
+    required this.tooltip,
+  });
+
+  final VoidCallback onPressed;
+  final String tooltip;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Tooltip(
+      message: tooltip,
+      child: Semantics(
+        button: true,
+        label: tooltip,
+        child: LiquidPressable(
+          child: LiquidGlassPanel(
+            capsule: true,
+            tint: scheme.primaryContainer,
+            child: Material(
+              color: Colors.transparent,
+              child: InkWell(
+                onTap: onPressed,
+                customBorder: const CircleBorder(),
+                child: SizedBox(
+                  width: 48,
+                  height: 48,
+                  child: Icon(Icons.add, size: 24, color: scheme.primary),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A selectable glass chip; the selected state is accent-tinted glass.
+class LiquidChip extends StatelessWidget {
+  const LiquidChip({
+    super.key,
+    required this.label,
+    required this.selected,
+    required this.onSelected,
+  });
+
+  final String label;
+  final bool selected;
+  final ValueChanged<bool>? onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final enabled = onSelected != null;
+    final foreground = selected ? scheme.primary : scheme.onSurface;
+    return Semantics(
+      button: true,
+      selected: selected,
+      enabled: enabled,
+      label: label,
+      child: Opacity(
+        opacity: enabled ? 1 : 0.45,
+        child: LiquidPressable(
+          enabled: enabled,
+          child: LiquidGlassPanel(
+            capsule: true,
+            tint: selected ? scheme.primaryContainer : null,
+            child: Material(
+              color: Colors.transparent,
+              child: InkWell(
+                onTap: enabled ? () => onSelected!(!selected) : null,
+                customBorder: const StadiumBorder(),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 10,
+                  ),
+                  child: Text(
+                    label,
+                    style: TextStyle(
+                      color: foreground,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Content-layer grouped surface colour: translucent over the colour
+/// field at glass levels, clean opaque at level none.
+Color groupedSurfaceOf(BuildContext context) {
+  final scheme = Theme.of(context).colorScheme;
+  final level = LiquidGlassScope.maybeOf(context)?.level;
+  if (level == null || level == XushiGlassLevel.none) {
+    return scheme.surfaceContainerLow;
+  }
+  return scheme.surfaceContainerLow.withValues(
+    alpha: scheme.brightness == Brightness.dark
+        ? LiquidMaterialTokens.groupedAlphaDark
+        : LiquidMaterialTokens.groupedAlphaLight,
+  );
+}
+
+/// Featured (hero) card surface: the reference Card tint — white
+/// 0.85 in light, deep grey 0.62 in dark. For one or two small
+/// cards per page only; long-form surfaces use [groupedSurfaceOf].
+Color featuredSurfaceOf(BuildContext context, {Color? base}) {
+  final scheme = Theme.of(context).colorScheme;
+  final level = LiquidGlassScope.maybeOf(context)?.level;
+  final fill = base ?? scheme.surfaceContainerLow;
+  if (level == null || level == XushiGlassLevel.none) return fill;
+  return fill.withValues(
+    alpha: scheme.brightness == Brightness.dark
+        ? LiquidMaterialTokens.featuredTintAlphaDark
+        : LiquidMaterialTokens.featuredTintAlphaLight,
+  );
+}

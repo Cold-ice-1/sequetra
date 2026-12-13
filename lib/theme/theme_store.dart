@@ -5,63 +5,144 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'theme_settings.dart';
 
+enum ThemeSaveStatus { saved, saving, failed }
+
 /// Holds [ThemeSettings], persists them as one JSON document in
 /// SharedPreferences (single key, debounced), and notifies listeners.
-/// Dynamic (wallpaper) seeds are fed in by the app root when the platform
-/// provides them.
+/// iOS 27: the scheme is forced blue-white-grey, so wallpaper dynamic
+/// colour and stored seed choices no longer tint anything; the seed
+/// plumbing below is kept only so existing callers/settings load.
 class ThemeStore extends ChangeNotifier {
-  ThemeStore() {
+  ThemeStore() : this.withPreferences(SharedPreferences.getInstance);
+
+  @visibleForTesting
+  ThemeStore.withPreferences(this._getPreferences) {
     _load();
   }
 
-  static const String _prefsKey = 'xushi_theme_v1';
+  final Future<SharedPreferences> Function() _getPreferences;
+
+  /// SharedPreferences key for the theme document. Public so backup
+  /// export/import and the data reset can preserve or restore the
+  /// theme without duplicating the literal.
+  static const String prefsKey = 'xushi_theme_v1';
+  static const String _prefsKey = prefsKey;
 
   ThemeSettings _settings = const ThemeSettings();
   ThemeSettings get settings => _settings;
+  ThemeSaveStatus _saveStatus = ThemeSaveStatus.saved;
+  ThemeSaveStatus get saveStatus => _saveStatus;
 
   int? dynamicLightSeed;
   int? dynamicDarkSeed;
 
   Timer? _saveTimer;
+  bool _disposed = false;
+  int _revision = 0;
+  int _savedRevision = 0;
+  Future<void> _pendingSave = Future<void>.value();
 
   Future<void> _load() async {
-    final prefs = await SharedPreferences.getInstance();
-    final decoded = ThemeSettings.tryDecode(prefs.getString(_prefsKey));
-    if (decoded != null) {
-      _settings = decoded;
-      notifyListeners();
+    try {
+      final prefs = await _getPreferences();
+      // An explicit user choice always wins over the startup snapshot.
+      if (_disposed || _revision != 0) return;
+      final decoded = ThemeSettings.tryDecode(prefs.getString(_prefsKey));
+      if (decoded != null) {
+        _settings = decoded;
+        notifyListeners();
+      }
+    } catch (error, stack) {
+      _reportStorageError(error, stack);
     }
   }
 
   void update(ThemeSettings next) {
-    if (next == _settings) return;
+    if (_disposed || (next == _settings && _revision != 0)) return;
     _settings = next;
-    notifyListeners();
+    _revision++;
+    _saveStatus = ThemeSaveStatus.saving;
     _saveTimer?.cancel();
-    _saveTimer = Timer(const Duration(milliseconds: 250), () async {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(_prefsKey, _settings.encode());
+    _saveTimer = Timer(const Duration(milliseconds: 250), () {
+      _saveTimer = null;
+      _save();
+    });
+    // Schedule first: a listener may update again or dispose this store.
+    notifyListeners();
+  }
+
+  void retrySave() {
+    if (_disposed || _saveStatus != ThemeSaveStatus.failed) return;
+    _saveStatus = ThemeSaveStatus.saving;
+    _saveTimer?.cancel();
+    _saveTimer = null;
+    // Queue before notifying: listeners may choose a newer theme or dispose.
+    _save();
+    notifyListeners();
+  }
+
+  void _setSaveStatus(ThemeSaveStatus status) {
+    if (_saveStatus == status) return;
+    _saveStatus = status;
+    if (!_disposed) notifyListeners();
+  }
+
+  void _save() {
+    // Serialize writes, taking the latest snapshot when each queued save starts.
+    _pendingSave = _pendingSave.then((_) async {
+      if (_savedRevision == _revision) return;
+      _setSaveStatus(ThemeSaveStatus.saving);
+      final revision = _revision;
+      try {
+        final encoded = _settings.encode();
+        final prefs = await _getPreferences();
+        if (!await prefs.setString(_prefsKey, encoded)) {
+          throw StateError('Theme preferences could not be saved');
+        }
+        _savedRevision = revision;
+        if (revision == _revision) _setSaveStatus(ThemeSaveStatus.saved);
+      } catch (error, stack) {
+        // Leave the revision dirty so a later update/dispose can retry.
+        // An older result must not hide a newer choice waiting to be saved.
+        if (revision == _revision) _setSaveStatus(ThemeSaveStatus.failed);
+        _reportStorageError(error, stack);
+      }
     });
   }
 
-  void setDynamicSeeds(int? light, int? dark) {
-    if (light == dynamicLightSeed && dark == dynamicDarkSeed) return;
-    dynamicLightSeed = light;
-    dynamicDarkSeed = dark;
-    if (_settings.seedColor == null) notifyListeners();
+  void _reportStorageError(Object error, StackTrace stack) {
+    FlutterError.reportError(
+      FlutterErrorDetails(
+        exception: error,
+        stack: stack,
+        library: 'ThemeStore',
+        context: ErrorDescription('while accessing theme preferences'),
+      ),
+    );
   }
 
-  /// Effective seed for a brightness: user choice, else dynamic, else the
-  /// curated default.
-  int seedFor(Brightness brightness) {
-    final chosen = _settings.seedColor;
-    if (chosen != null) return chosen;
-    final dynamic =
-        brightness == Brightness.light ? dynamicLightSeed : dynamicDarkSeed;
-    return dynamic ?? xushiDefaultSeed;
+  @override
+  void dispose() {
+    _disposed = true;
+    _saveTimer?.cancel();
+    _saveTimer = null;
+    // dispose cannot await I/O. Keep the final write queued even after teardown;
+    // this is best effort, not a guarantee against process termination.
+    _save();
+    super.dispose();
   }
 
-  Brightness brightnessFor(Brightness platform) => switch (_settings.themeMode) {
+  /// Dynamic colour is deliberately ignored (forced iOS 27 palette):
+  /// accepting and dropping it here means no grey-purple wallpaper
+  /// tint can reach the scheme, and no listener rebuilds for it.
+  void setDynamicSeeds(int? light, int? dark) {}
+
+  /// Effective seed: always system blue. Stored seed choices remain
+  /// persisted for compatibility but no longer drive the scheme.
+  int seedFor(Brightness brightness) => xushiDefaultSeed;
+
+  Brightness brightnessFor(Brightness platform) =>
+      switch (_settings.themeMode) {
         ThemeMode.system => platform,
         ThemeMode.light => Brightness.light,
         ThemeMode.dark => Brightness.dark,

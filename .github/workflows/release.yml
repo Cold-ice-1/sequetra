@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Version tag, e.g. v0.1.0-beta.2'
+        description: 'Version tag, e.g. v0.3.2-beta.1'
         required: true
       prerelease:
         description: 'Mark as pre-release'
@@ -74,6 +74,9 @@ jobs:
           grep -q 'Sequetra' android/app/src/main/AndroidManifest.xml
           dart run tool/generate_icons.dart
           cp -r assets/icon/android-res/. android/app/src/main/res/
+          cp tool/proguard-rules.pro android/app/proguard-rules.pro
+          sed -i 's|signingConfig = signingConfigs.getByName("debug")|signingConfig = signingConfigs.getByName("debug")\n            isMinifyEnabled = true\n            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")|' android/app/build.gradle.kts
+          grep -q 'proguard-rules.pro' android/app/build.gradle.kts
 
       - name: Install dependencies
         run: flutter pub get
@@ -86,6 +89,19 @@ jobs:
 
       - name: Build release APK
         run: flutter build apk --release
+      - name: Verify release dex (JNI signature gate)
+        run: |
+          DEXDUMP=$(ls "$ANDROID_HOME"/build-tools/*/dexdump | sort -V | tail -1)
+          python3 tool/verify_dex.py build/app/outputs/flutter-apk/app-release.apk "$DEXDUMP"
+      - name: Verify APK version matches the release input
+        run: |
+          CORE="${VERSION#v}"; CORE="${CORE%%-*}"
+          PUBSPEC_VER=$(grep -E '^version:' pubspec.yaml | sed 's/^version: *//; s/+.*//')
+          if [ "$CORE" != "$PUBSPEC_VER" ]; then echo "version mismatch: release input $VERSION vs pubspec $PUBSPEC_VER"; exit 1; fi
+          AAPT=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -1)
+          BADGE_VER=$("$AAPT" dump badging build/app/outputs/flutter-apk/app-release.apk | sed -n "s/.*versionName='\([^']*\)'.*/\1/p")
+          if [ "$BADGE_VER" != "$PUBSPEC_VER" ]; then echo "APK versionName $BADGE_VER != pubspec $PUBSPEC_VER"; exit 1; fi
+          echo "version gate OK: $VERSION / pubspec $PUBSPEC_VER / APK $BADGE_VER"
 
       - name: Stage the APK asset
         run: |

@@ -65,6 +65,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "3.0.7"
+  cupertino_ui:
+    dependency: transitive
+    description:
+      name: cupertino_ui
+      sha256: c3eaf7f5bdfee36deb0b14a4cbf7602f1b6b8d8b8576b81f38fc08c25881c94c
+      url: "https://pub.dev"
+    source: hosted
+    version: "1.1.7"
   dynamic_color:
     dependency: "direct main"
     description:
@@ -97,12 +105,33 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "7.0.1"
+  fluid_glass:
+    dependency: "direct main"
+    description:
+      name: fluid_glass
+      sha256: "0609bf3c221efcb5071aa3df51415df638ee3d6772617a96d1cfb260db29268f"
+      url: "https://pub.dev"
+    source: hosted
+    version: "0.6.0"
   flutter:
     dependency: "direct main"
     description: flutter
     source: sdk
     version: "0.0.0"
   flutter_driver:
+    dependency: transitive
+    description: flutter
+    source: sdk
+    version: "0.0.0"
+  flutter_liquid_glasses:
+    dependency: "direct main"
+    description:
+      name: flutter_liquid_glasses
+      sha256: b279db528c496cac4327e886e27e4f3afacdf47a1094ab9162e51c1b5b465092
+      url: "https://pub.dev"
+    source: hosted
+    version: "0.1.3"
+  flutter_localizations:
     dependency: transitive
     description: flutter
     source: sdk
@@ -135,6 +164,14 @@ packages:
     description: flutter
     source: sdk
     version: "0.0.0"
+  intl:
+    dependency: transitive
+    description:
+      name: intl
+      sha256: "1ca20c894b1717686a2319b8548763d812bc0aabdac580420a44c5178c57a867"
+      url: "https://pub.dev"
+    source: hosted
+    version: "0.20.3"
   jni:
     dependency: transitive
     description:
@@ -199,6 +236,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "0.13.0"
+  material_ui:
+    dependency: transitive
+    description:
+      name: material_ui
+      sha256: "222670e8b0340f8dd873b21e7a5fcc7fd1872402faa3b21848cd6d96366a3c88"
+      url: "https://pub.dev"
+    source: hosted
+    version: "1.12.0"
   meta:
     dependency: transitive
     description:
@@ -469,5 +514,5 @@ packages:
     source: hosted
     version: "3.1.4"
 sdks:
-  dart: ">=3.13.0 <4.0.0"
+  dart: ">=3.13.3 <4.0.0"
   flutter: ">=3.47.0"

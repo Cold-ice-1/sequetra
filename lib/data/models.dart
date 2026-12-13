@@ -4,6 +4,18 @@ String _id() =>
     '${DateTime.now().microsecondsSinceEpoch}-${_counter++}';
 int _counter = 0;
 
+/// A solar date in [year], clamping Feb 29 to Feb 28 in non-leap years
+/// (a plain DateTime would overflow to Mar 1).
+DateTime _solarDate(int year, int month, int day) {
+  if (month == 2 && day == 29 && !_isLeapYear(year)) {
+    return DateTime(year, 2, 28);
+  }
+  return DateTime(year, month, day);
+}
+
+bool _isLeapYear(int year) =>
+    year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
+
 /// An important day (anniversary / countdown).
 class ImportantDay {
   ImportantDay({
@@ -45,10 +57,10 @@ class ImportantDay {
       }
     }
     for (var y = f.year; y <= f.year + 2; y++) {
-      final c = DateTime(y, date.month, date.day);
+      final c = _solarDate(y, date.month, date.day);
       if (!c.isBefore(f)) return c;
     }
-    return DateTime(f.year + 1, date.month, date.day);
+    return _solarDate(f.year + 1, date.month, date.day);
   }
 
   int daysUntil(DateTime from) {
@@ -101,8 +113,15 @@ class StudyTask {
   String? repeatLabel;
   final List<SubTask> subtasks;
 
-  bool get overdue =>
-      !done && due != null && due!.isBefore(DateTime.now());
+  /// Overdue by calendar date: a task due today is not overdue, even
+  /// after its stored time-of-day has passed.
+  bool get overdue {
+    if (done || due == null) return false;
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final dueDay = DateTime(due!.year, due!.month, due!.day);
+    return dueDay.isBefore(today);
+  }
 
   Map<String, dynamic> toJson() => {
         'id': id,

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/physics.dart';
 
+import 'global_glass.dart';
 import 'springs.dart';
 
 /// A physical bottom sheet with proportional detents (original
@@ -29,8 +30,7 @@ class SnapSheet extends StatefulWidget {
 
   /// Builds the scrollable content; drive scrolling through the given
   /// controller (the sheet owns and arbitrates it).
-  final Widget Function(BuildContext context, ScrollController scroll)
-      builder;
+  final Widget Function(BuildContext context, ScrollController scroll) builder;
 
   @override
   State<SnapSheet> createState() => SnapSheetState();
@@ -168,7 +168,11 @@ class SnapSheetState extends State<SnapSheet>
     if (target == 0) {
       close();
     } else {
-      _springTo(target, _pointerVelocity, strong: _pointerVelocity.abs() >= 300);
+      _springTo(
+        target,
+        _pointerVelocity,
+        strong: _pointerVelocity.abs() >= 300,
+      );
     }
   }
 
@@ -190,22 +194,15 @@ class SnapSheetState extends State<SnapSheet>
               onPointerMove: (e) => _onMove(e, available),
               onPointerUp: (e) => _onUp(e, available),
               onPointerCancel: (e) => _onCancel(e, available),
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: scheme.surfaceContainerLow,
-                  borderRadius:
-                      const BorderRadius.vertical(top: Radius.circular(28)),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.18),
-                      blurRadius: 32,
-                      offset: const Offset(0, -8),
-                    ),
-                  ],
-                ),
+              child: LiquidGlassPanel(
+                radius: 28,
+                topOnly: true,
+                prominent: true,
+                overContent: true,
                 child: ClipRRect(
-                  borderRadius:
-                      const BorderRadius.vertical(top: Radius.circular(28)),
+                  borderRadius: const BorderRadius.vertical(
+                    top: Radius.circular(28),
+                  ),
                   child: Stack(
                     children: [
                       Positioned.fill(
@@ -221,8 +218,9 @@ class SnapSheetState extends State<SnapSheet>
                             width: 36,
                             height: 4.5,
                             decoration: BoxDecoration(
-                              color: scheme.onSurfaceVariant
-                                  .withValues(alpha: 0.35),
+                              color: scheme.onSurfaceVariant.withValues(
+                                alpha: 0.35,
+                              ),
                               borderRadius: BorderRadius.circular(3),
                             ),
                           ),

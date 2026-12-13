@@ -9,6 +9,10 @@ import 'package:xushi/ui/navigation_dock.dart';
 /// visual geometry share one source, drags follow the finger directly,
 /// releases commit the right cell, cancels never commit, second pointers
 /// are ignored, and the shell page always matches the dock selection.
+///
+/// NOTE on the shell tests: the visible Dock draws each glyph once;
+/// the accent copy the pill magnifies is CustomPaint pixels, not a
+/// second Icon widget, so `find.byIcon` matches one widget.
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -64,10 +68,8 @@ void main() {
 
   Rect dockRect(WidgetTester tester) =>
       tester.getRect(find.byType(NavigationDock));
-  Offset cellCenter(WidgetTester tester, int i) {
-    final r = dockRect(tester);
-    return Offset(r.left + (i + 0.5) * r.width / 4, r.center.dy);
-  }
+  Offset cellCenter(WidgetTester tester, int i) =>
+      tester.getRect(find.byKey(ValueKey('dock-item-$i'))).center;
 
   Future<void> pumpDock(WidgetTester tester) async {
     tester.view.physicalSize = const Size(400, 220);
@@ -77,8 +79,9 @@ void main() {
     await tester.pump(const Duration(milliseconds: 50));
   }
 
-  testWidgets('tap at each cell center selects exactly that item',
-      (tester) async {
+  testWidgets('tap at each cell center selects exactly that item', (
+    tester,
+  ) async {
     await pumpDock(tester);
     for (var i = 0; i < 4; i++) {
       calls.clear();
@@ -89,17 +92,18 @@ void main() {
     }
   });
 
-  testWidgets('tap near a cell border lands in the touched cell',
-      (tester) async {
+  testWidgets('tap near a cell border lands in the touched cell', (
+    tester,
+  ) async {
     await pumpDock(tester);
     final r = dockRect(tester);
-    final cellW = r.width / 4;
+    final border = tester.getRect(find.byKey(const ValueKey('dock-item-0'))).right;
     // 1 px inside cell 0's right edge -> cell 0 (already selected: no call)
-    await tester.tapAt(Offset(r.left + cellW - 1, r.center.dy));
+    await tester.tapAt(Offset(border - 1, r.center.dy));
     await tester.pump(const Duration(milliseconds: 30));
     expect(selected.value, 0);
     // 1 px past the border -> cell 1
-    await tester.tapAt(Offset(r.left + cellW + 1, r.center.dy));
+    await tester.tapAt(Offset(border + 1, r.center.dy));
     await tester.pump(const Duration(milliseconds: 30));
     expect(selected.value, 1);
   });
@@ -108,20 +112,27 @@ void main() {
       'commits the nearest cell', (tester) async {
     await pumpDock(tester);
     final g = await tester.startGesture(cellCenter(tester, 0));
-    final target = Offset(cellCenter(tester, 2).dx + 20, dockRect(tester).center.dy);
+    final target = Offset(
+      cellCenter(tester, 2).dx + 20,
+      dockRect(tester).center.dy,
+    );
     await g.moveTo(target);
     await tester.pump();
     final lens = tester.getRect(find.byKey(const ValueKey('dock-lens')));
-    expect((lens.center.dx - target.dx).abs(), lessThan(3),
-        reason: 'lens must sit under the finger with no chase lag');
+    expect(
+      (lens.center.dx - target.dx).abs(),
+      lessThan(3),
+      reason: 'lens must sit under the finger with no chase lag',
+    );
     await g.up();
     await settle(tester, 700);
     expect(selected.value, 2);
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('fast back-and-forth drag ends on the final cell, no desync',
-      (tester) async {
+  testWidgets('fast back-and-forth drag ends on the final cell, no desync', (
+    tester,
+  ) async {
     await pumpDock(tester);
     final g = await tester.startGesture(cellCenter(tester, 0));
     await g.moveTo(cellCenter(tester, 3));
@@ -138,8 +149,9 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('cancel never commits and the lens returns to the selection',
-      (tester) async {
+  testWidgets('cancel never commits and the lens returns to the selection', (
+    tester,
+  ) async {
     await pumpDock(tester);
     final g = await tester.startGesture(cellCenter(tester, 0));
     await g.moveTo(cellCenter(tester, 3));
@@ -185,39 +197,43 @@ void main() {
     expect(glyphScale(), 1.0);
     final g = await tester.startGesture(cellCenter(tester, 3));
     await settle(tester, 200); // press-in done
-    expect(glyphScale(), greaterThan(1.0),
-        reason: 'pressed glyph must visibly respond in the press frame');
+    expect(
+      glyphScale(),
+      greaterThan(1.0),
+      reason: 'pressed glyph must visibly respond in the press frame',
+    );
     await g.cancel();
     await settle(tester, 400);
   });
 
-  testWidgets('shell: dock selection and page content stay in sync',
-      (tester) async {
+  testWidgets('shell: dock selection and page content stay in sync', (
+    tester,
+  ) async {
     SharedPreferences.setMockInitialValues({});
     await tester.pumpWidget(const XushiLabApp());
     await tester.pump(const Duration(milliseconds: 300));
-    expect(find.text('距离「新年」'), findsOneWidget);
+    expect(find.textContaining('新年'), findsWidgets);
     // Tap the schedule dock item by its icon.
-    await tester.tap(find.byIcon(Icons.event_note_outlined));
+    await tester.tap(find.byIcon(Icons.event_note_outlined).last);
     for (var i = 0; i < 12; i++) {
       await tester.pump(const Duration(milliseconds: 100));
     }
     expect(find.text('这一天没有日程'), findsOneWidget);
-    expect(find.text('距离「新年」'), findsNothing);
-    // And back to days via the dock.
-    await tester.tap(find.byIcon(Icons.calendar_month_outlined));
+    // And back to today via the dock (countdown lives there now).
+    await tester.tap(find.byIcon(Icons.today_outlined));
     for (var i = 0; i < 12; i++) {
       await tester.pump(const Duration(milliseconds: 100));
     }
-    expect(find.text('距离「新年」'), findsOneWidget);
+    expect(find.textContaining('新年'), findsWidgets);
   });
 
   _statePreservationTests();
 }
 
 void _statePreservationTests() {
-  testWidgets('tab switch preserves the focus page scroll position',
-      (tester) async {
+  testWidgets('tab switch preserves the focus page scroll position', (
+    tester,
+  ) async {
     SharedPreferences.setMockInitialValues({});
     await tester.pumpWidget(const XushiLabApp());
     await tester.pump(const Duration(milliseconds: 300));
@@ -231,8 +247,10 @@ void _statePreservationTests() {
     expect(scrollable, findsWidgets);
     await tester.drag(scrollable.first, const Offset(0, -240));
     await tester.pump(const Duration(milliseconds: 300));
-    final offsetBefore =
-        tester.state<ScrollableState>(scrollable.first).position.pixels;
+    final offsetBefore = tester
+        .state<ScrollableState>(scrollable.first)
+        .position
+        .pixels;
     expect(offsetBefore, greaterThan(0));
     await tester.tap(find.byIcon(Icons.event_note_outlined));
     for (var i = 0; i < 10; i++) {
@@ -242,9 +260,14 @@ void _statePreservationTests() {
     for (var i = 0; i < 10; i++) {
       await tester.pump(const Duration(milliseconds: 60));
     }
-    final offsetAfter =
-        tester.state<ScrollableState>(scrollable.first).position.pixels;
-    expect(offsetAfter, closeTo(offsetBefore, 1),
-        reason: 'page state must survive tab switches');
+    final offsetAfter = tester
+        .state<ScrollableState>(scrollable.first)
+        .position
+        .pixels;
+    expect(
+      offsetAfter,
+      closeTo(offsetBefore, 1),
+      reason: 'page state must survive tab switches',
+    );
   });
 }

@@ -4,6 +4,9 @@ import '../data/lunar.dart';
 import '../data/models.dart';
 import '../data/repos.dart';
 import '../data/services.dart';
+import '../motion/motion.dart';
+import '../theme/design_tokens.dart';
+import '../ui/global_glass.dart';
 import 'page_widgets.dart';
 
 /// Important days with real persistence: countdown hero for the
@@ -21,20 +24,27 @@ class DaysPage extends StatelessWidget {
       builder: (context, _) {
         final now = DateTime.now();
         final days = repo.sorted(now);
-        return ListView(
-          padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+        return ModulePage(
           children: [
-            PageHeading(
-              eyebrow: 'DAYS · 重要日',
-              title: '重要日',
-              description: '每一个值得记住的日子。',
-              action: IconButton.filledTonal(
-                onPressed: () => _edit(context, repo, null),
-                icon: const Icon(Icons.add),
-                tooltip: '新建重要日',
-              ),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    days.isEmpty
+                        ? '添加生日、纪念日或节日。'
+                        : '共 ${days.length} 个日子，按最近排序。',
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+                SmallBlueAddButton(
+                  onPressed: () => _edit(context, repo, null),
+                  tooltip: '新建重要日',
+                ),
+              ],
             ),
-            const SizedBox(height: 20),
+            const SizedBox(height: LayoutTokens.actionGap),
             if (days.isEmpty)
               EmptyState(
                 icon: Icons.calendar_month_outlined,
@@ -44,45 +54,220 @@ class DaysPage extends StatelessWidget {
                 onAction: () => _edit(context, repo, null),
               )
             else ...[
-              _Hero(day: days.first, now: now),
-              const SizedBox(height: 22),
-              Text('全部重要日', style: theme.textTheme.titleMedium),
-              const SizedBox(height: 10),
-              for (final day in days)
+              // Prefer the nearest upcoming day for the hero; fall back to
+              // the first item when everything is in the past.
+              _Hero(
+                day: days.firstWhere(
+                  (day) => day.daysUntil(now) >= 0,
+                  orElse: () => days.first,
+                ),
+                now: now,
+              ),
+              const SizedBox(height: LayoutTokens.sectionGap),
+              SectionHeader(title: '全部重要日', trailing: '${days.length} 个'),
+              for (final (i, day) in days.indexed) ...[
+                if (i > 0)
+                  Divider(height: 0.5, indent: 4, color: scheme.outlineVariant),
                 _DayRow(
+                  key: ValueKey(day.id),
                   day: day,
                   now: now,
+                  currentDay: () =>
+                      repo.items.where((item) => item.id == day.id).firstOrNull,
                   onTap: () => _edit(context, repo, day),
-                  onDelete: () => repo.remove(day.id),
+                  onDetails: () => _showDetails(context, repo, day.id),
+                  onDelete: () async {
+                    // Capture before removal: the row leaves the tree
+                    // once the item is gone, but undo needs the
+                    // messenger, snapshot and original position.
+                    final messenger = ScaffoldMessenger.maybeOf(context);
+                    final index = repo.items.indexWhere((e) => e.id == day.id);
+                    final snapshot = ImportantDay.fromJson(day.toJson());
+                    await repo.remove(day.id);
+                    if (messenger != null) {
+                      showDeleteUndoSnackBar(
+                        messenger,
+                        label: snapshot.title,
+                        onUndo: () => repo.restore(snapshot, index),
+                      );
+                    }
+                  },
                 ),
+              ],
             ],
-            const SizedBox(height: 8),
-            Text('点按条目编辑，长按删除按钮移除；农历重复按农历月日逐年计算。',
-                style: theme.textTheme.bodySmall
-                    ?.copyWith(color: scheme.onSurfaceVariant)),
+            const SizedBox(height: LayoutTokens.relatedGap),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              child: Text(
+                '农历重复按农历月日逐年计算。',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: scheme.onSurfaceVariant.withValues(alpha: 0.75),
+                ),
+              ),
+            ),
           ],
         );
       },
     );
   }
 
-  Future<void> _edit(
-      BuildContext context, DaysRepo repo, ImportantDay? day) async {
-    final result = await showEditorSheet<ImportantDay>(
+  Future<void> _showDetails(
+    BuildContext context,
+    DaysRepo repo,
+    String id,
+  ) async {
+    if (ModalRoute.of(context)?.isCurrent != true) return;
+    final edit = await showEditorSheet<bool>(
       context,
-      _DayEditor(day: day),
+      _DayDetails(repo: repo, id: id),
     );
-    if (result == null) return;
-    if (day == null) {
-      await repo.add(result);
-    } else {
-      day
-        ..title = result.title
-        ..date = result.date
-        ..yearlyRepeat = result.yearlyRepeat
-        ..lunarRepeat = result.lunarRepeat;
-      await repo.save();
-    }
+    if (!context.mounted || edit != true) return;
+    final day = repo.items.where((day) => day.id == id).firstOrNull;
+    if (day != null) await _edit(context, repo, day);
+  }
+
+  Future<void> _edit(
+    BuildContext context,
+    DaysRepo repo,
+    ImportantDay? day,
+  ) async {
+    await showEditorSheet<void>(context, _DayEditor(repo: repo, day: day));
+  }
+}
+
+class _DayDetails extends StatelessWidget {
+  const _DayDetails({required this.repo, required this.id});
+
+  final DaysRepo repo;
+  final String id;
+
+  Widget _field(BuildContext context, String label, String value) {
+    final theme = Theme.of(context);
+    return MergeSemantics(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            label,
+            style: theme.textTheme.labelLarge?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(height: LayoutTokens.compactGap),
+          Text(value, style: theme.textTheme.bodyLarge),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return AnimatedBuilder(
+      animation: repo,
+      builder: (context, _) {
+        // Resolve by identity so another repository update cannot leave a
+        // removed or replaced record editable from this read-only view.
+        final day = repo.items.where((day) => day.id == id).firstOrNull;
+        final now = DateTime.now();
+        final lunar = day == null ? null : LunarCalendar.fromSolar(day.date);
+        final close = TextButton(
+          onPressed: () => Navigator.of(context).pop(false),
+          style: TextButton.styleFrom(
+            minimumSize: const Size(0, LayoutTokens.controlMinHeight),
+          ),
+          child: const Text('关闭'),
+        );
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Semantics(
+              header: true,
+              child: Text('重要日详情', style: theme.textTheme.titleLarge),
+            ),
+            const SizedBox(height: LayoutTokens.sectionGap),
+            if (day == null) ...[
+              Semantics(
+                liveRegion: true,
+                child: Text('这条重要日已不存在。', style: theme.textTheme.bodyLarge),
+              ),
+              const SizedBox(height: LayoutTokens.sectionGap),
+              close,
+            ] else ...[
+              _Hero(day: day, now: now),
+              const SizedBox(height: LayoutTokens.sectionGap),
+              Semantics(
+                header: true,
+                child: Text('日期信息', style: theme.textTheme.titleSmall),
+              ),
+              const SizedBox(height: LayoutTokens.relatedGap),
+              Container(
+                padding: const EdgeInsets.all(LayoutTokens.cardInset),
+                decoration: BoxDecoration(
+                  color: groupedSurfaceOf(context),
+                  borderRadius: BorderRadius.circular(LayoutTokens.cardRadius),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _field(context, '原始日期', fmtDate(day.date)),
+                    if (lunar != null) ...[
+                      const SizedBox(height: LayoutTokens.actionGap),
+                      _field(context, '原始农历', lunar.label),
+                    ],
+                    const SizedBox(height: LayoutTokens.actionGap),
+                    _field(
+                      context,
+                      '重复方式',
+                      !day.yearlyRepeat
+                          ? '不重复'
+                          : day.lunarRepeat
+                          ? '每年（农历）'
+                          : '每年（公历）',
+                    ),
+                    if (day.yearlyRepeat) ...[
+                      const SizedBox(height: LayoutTokens.actionGap),
+                      _field(context, '下次日期', fmtDate(day.nextOccurrence(now))),
+                    ],
+                  ],
+                ),
+              ),
+              const SizedBox(height: LayoutTokens.sectionGap),
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  final edit = LiquidGlassButton(
+                    tinted: true,
+                    minimumSize: const Size(0, LayoutTokens.controlMinHeight),
+                    child: Text('编辑重要日'),
+                    onPressed: () => Navigator.of(context).pop(true),
+                  );
+                  if (constraints.maxWidth <
+                          LayoutTokens.headingInlineMinWidth ||
+                      MediaQuery.textScalerOf(context).scale(14) > 24) {
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        edit,
+                        const SizedBox(height: LayoutTokens.relatedGap),
+                        close,
+                      ],
+                    );
+                  }
+                  return Row(
+                    children: [
+                      Expanded(child: close),
+                      const SizedBox(width: LayoutTokens.relatedGap),
+                      Expanded(child: edit),
+                    ],
+                  );
+                },
+              ),
+            ],
+          ],
+        );
+      },
+    );
   }
 }
 
@@ -96,89 +281,404 @@ class _Hero extends StatelessWidget {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final next = day.nextOccurrence(now);
-    final lunar = LunarCalendar.fromSolar(next);
     final count = day.daysUntil(now);
-    return Container(
-      decoration: BoxDecoration(
-        color: scheme.primaryContainer,
-        borderRadius: BorderRadius.circular(24),
-      ),
-      padding: const EdgeInsets.all(22),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text('距离「${day.title}」',
-              style: theme.textTheme.titleMedium
-                  ?.copyWith(color: scheme.onPrimaryContainer)),
-          const SizedBox(height: 8),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.baseline,
-            textBaseline: TextBaseline.alphabetic,
+    // Hero on pale blue (never the seed's grey-purple
+    // primaryContainer), tick ruler under the countdown.
+    final titleBlock = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          '最近的一个',
+          style: theme.textTheme.labelMedium?.copyWith(
+            color: kSystemBlue,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        const SizedBox(height: LayoutTokens.compactGap),
+        Text(
+          day.title,
+          style: theme.textTheme.headlineSmall?.copyWith(
+            color: scheme.onSurface,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        const SizedBox(height: LayoutTokens.relatedGap),
+        _DateDetails(day: day, next: next, color: scheme.onSurface),
+      ],
+    );
+    return GlassCard(
+      fallbackColor: lightBlueContainerOf(context),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          // Wide: title/meta left, countdown right — no dead half.
+          // Narrow: stacked, countdown leads.
+          if (constraints.maxWidth >= LayoutTokens.wideMetricMinWidth) {
+            return Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                Expanded(child: titleBlock),
+                const SizedBox(width: LayoutTokens.sectionGap),
+                _Countdown(count: count),
+              ],
+            );
+          }
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('$count',
-                  style: theme.textTheme.displayLarge?.copyWith(
-                      color: scheme.onPrimaryContainer,
-                      fontWeight: FontWeight.w600)),
-              const SizedBox(width: 6),
-              Text(count == 0 ? '就是今天' : '天',
-                  style: theme.textTheme.titleLarge
-                      ?.copyWith(color: scheme.onPrimaryContainer)),
+              titleBlock,
+              const SizedBox(height: LayoutTokens.actionGap),
+              _Countdown(count: count),
             ],
-          ),
-          const SizedBox(height: 8),
-          Text(
-            '${fmtDate(next)}${lunar == null ? '' : ' · 农历${lunar.label}'}'
-            '${day.yearlyRepeat ? ' · 每年重复${day.lunarRepeat ? '（农历）' : ''}' : ''}',
-            style: theme.textTheme.bodyMedium
-                ?.copyWith(color: scheme.onPrimaryContainer),
-          ),
-        ],
+          );
+        },
       ),
     );
   }
 }
 
-class _DayRow extends StatelessWidget {
+String _countdownLabel(int count) {
+  if (count == 0) return '就是今天';
+  return count > 0 ? '还有 $count 天' : '已过去 ${count.abs()} 天';
+}
+
+class _Countdown extends StatelessWidget {
+  const _Countdown({required this.count});
+
+  final int count;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final color = theme.colorScheme.onSurface;
+    return Semantics(
+      label: _countdownLabel(count),
+      excludeSemantics: true,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          // Use a compact display tier on phones, without disabling the user's
+          // text scaler. The unit can wrap independently of the day count.
+          final metricStyle =
+              constraints.maxWidth >= LayoutTokens.wideMetricMinWidth
+              ? theme.textTheme.displayLarge
+              : theme.textTheme.displaySmall;
+          if (count == 0) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '就是今天',
+                  style: theme.textTheme.headlineMedium?.copyWith(
+                    color: color,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: LayoutTokens.relatedGap),
+                const TickRuler(leadFraction: 1),
+              ],
+            );
+          }
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                count > 0 ? '还有' : '已过去',
+                style: theme.textTheme.labelLarge?.copyWith(color: color),
+              ),
+              const SizedBox(height: LayoutTokens.compactGap),
+              Wrap(
+                spacing: LayoutTokens.compactGap,
+                runSpacing: LayoutTokens.compactGap,
+                crossAxisAlignment: WrapCrossAlignment.end,
+                children: [
+                  Text(
+                    '${count.abs()}',
+                    style: metricStyle?.copyWith(
+                      color: color,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  Text(
+                    '天',
+                    style: theme.textTheme.titleLarge?.copyWith(color: color),
+                  ),
+                ],
+              ),
+              const SizedBox(height: LayoutTokens.relatedGap),
+              TickRuler(
+                leadFraction: count < 0
+                    ? 0.08
+                    : count <= 7
+                    ? 0.38
+                    : count <= 30
+                    ? 0.18
+                    : 0.08,
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _DateDetails extends StatelessWidget {
+  const _DateDetails({
+    required this.day,
+    required this.next,
+    required this.color,
+  });
+
+  final ImportantDay day;
+  final DateTime next;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final lunar = LunarCalendar.fromSolar(next);
+    const weekdays = ['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
+    final notes = [
+      if (lunar != null) '农历${lunar.label}',
+      if (day.yearlyRepeat) '每年重复${day.lunarRepeat ? '（农历）' : ''}',
+    ];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Wrap(
+          children: [
+            Text(
+              fmtDate(next),
+              style: theme.textTheme.bodyMedium?.copyWith(color: color),
+            ),
+            Text(
+              ' · ${weekdays[next.weekday - 1]}',
+              style: theme.textTheme.bodyMedium?.copyWith(color: color),
+            ),
+          ],
+        ),
+        if (notes.isNotEmpty) ...[
+          const SizedBox(height: LayoutTokens.relatedGap),
+          Wrap(
+            spacing: LayoutTokens.compactGap,
+            runSpacing: LayoutTokens.compactGap,
+            children: [
+              for (final note in notes)
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: lightBlueContainerOf(context),
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Text(
+                    note,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: onLightBlueContainerOf(context),
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+class _DayRow extends StatefulWidget {
   const _DayRow({
+    super.key,
     required this.day,
     required this.now,
+    required this.currentDay,
     required this.onTap,
+    required this.onDetails,
     required this.onDelete,
   });
 
   final ImportantDay day;
   final DateTime now;
+  final ImportantDay? Function() currentDay;
   final VoidCallback onTap;
-  final VoidCallback onDelete;
+  final VoidCallback onDetails;
+  final Future<void> Function() onDelete;
+
+  @override
+  State<_DayRow> createState() => _DayRowState();
+}
+
+class _DayRowState extends State<_DayRow> with AutomaticKeepAliveClientMixin {
+  final _errorKey = GlobalKey();
+  bool _deleting = false;
+  ImportantDay? _failedDay;
+
+  bool get _canInteract =>
+      !_deleting && identical(widget.day, widget.currentDay());
+
+  @override
+  bool get wantKeepAlive => _deleting || _failedDay != null;
+
+  @override
+  void didUpdateWidget(covariant _DayRow oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.day, widget.day) &&
+        !identical(_failedDay, widget.day)) {
+      // Retain a failure already bound to this saved version, but never replay
+      // it after a subsequent edit or same-ID replacement.
+      _failedDay = null;
+      updateKeepAlive();
+    }
+  }
+
+  Future<void> _delete(ImportantDay original) async {
+    if (!_canInteract || !identical(widget.day, original)) return;
+    setState(() {
+      _deleting = true;
+      _failedDay = null;
+    });
+    updateKeepAlive();
+    try {
+      await widget.onDelete();
+    } catch (_) {
+      if (mounted) {
+        // An earlier queued edit may have replaced the object before this
+        // deletion ran. Bind feedback to the version that remains on failure.
+        final remaining = widget.currentDay();
+        if (remaining != null) {
+          setState(() => _failedDay = remaining);
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (!mounted ||
+                !identical(_failedDay, remaining) ||
+                !identical(widget.currentDay(), remaining))
+              return;
+            final errorContext = _errorKey.currentContext;
+            final target = errorContext?.findRenderObject();
+            if (errorContext == null ||
+                target is! RenderBox ||
+                !target.attached ||
+                !target.hasSize)
+              return;
+            // Offscreen errors stay available on return; scroll only this list.
+            Scrollable.maybeOf(errorContext)?.position.ensureVisible(
+              target,
+              alignment: 0.1,
+              duration: MotionTokens.controlFade,
+              curve: MotionTokens.fadeIn,
+            );
+          });
+        }
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _deleting = false);
+        updateKeepAlive();
+      }
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
+    super.build(context);
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final day = widget.day;
+    final now = widget.now;
+    final enabled = _canInteract;
+    final failedDay = _failedDay;
     final next = day.nextOccurrence(now);
-    final lunar = LunarCalendar.fromSolar(next);
-    return Card(
-      elevation: 0,
-      color: scheme.surfaceContainerLow,
-      margin: const EdgeInsets.only(bottom: 10),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-      child: ListTile(
-        onTap: onTap,
-        title: Text(day.title),
-        subtitle: Text(
-            '${fmtDate(next)}${lunar == null ? '' : ' · ${lunar.label}'}'),
-        trailing: Row(
-          mainAxisSize: MainAxisSize.min,
+    // Pure list row: no card, hairlines come from the page list.
+    // Tap edits; detail/delete are restrained small grey icons.
+    return InkWell(
+      onTap: !enabled
+          ? null
+          : () {
+              if (_canInteract) widget.onTap();
+            },
+      borderRadius: BorderRadius.circular(12),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(
+          horizontal: 4,
+          vertical: LayoutTokens.relatedGap,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Chip(
-              label: Text('${day.daysUntil(now)} 天'),
-              visualDensity: VisualDensity.compact,
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    day.title,
+                    style: theme.textTheme.bodyLarge?.copyWith(
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: LayoutTokens.relatedGap),
+                // Flexible so a long countdown wraps beside the two
+                // icon buttons at large text sizes instead of
+                // overflowing the row.
+                Flexible(
+                  child: Text(
+                    _countdownLabel(day.daysUntil(now)),
+                    textAlign: TextAlign.end,
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: kSystemBlue,
+                      fontWeight: FontWeight.w600,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ),
+                QuietIconButton(
+                  onPressed: !enabled
+                      ? null
+                      : () {
+                          if (_canInteract) widget.onDetails();
+                        },
+                  icon: Icons.info_outline,
+                  tooltip: '查看详情',
+                ),
+                QuietIconButton(
+                  onPressed: !enabled ? null : () => _delete(day),
+                  icon: Icons.delete_outline,
+                  tooltip: '删除',
+                ),
+              ],
             ),
-            IconButton(
-              onPressed: onDelete,
-              icon: const Icon(Icons.delete_outline, size: 20),
-              tooltip: '删除',
-            ),
+            const SizedBox(height: LayoutTokens.compactGap),
+            _DateDetails(day: day, next: next, color: scheme.onSurfaceVariant),
+            if (_deleting) ...[
+              const SizedBox(height: LayoutTokens.relatedGap),
+              Semantics(
+                liveRegion: true,
+                child: Text('正在删除重要日…', style: theme.textTheme.bodySmall),
+              ),
+            ],
+            if (failedDay != null && identical(failedDay, day)) ...[
+              const SizedBox(height: LayoutTokens.relatedGap),
+              Semantics(
+                key: _errorKey,
+                liveRegion: true,
+                child: Text(
+                  '删除失败，请重试。',
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: scheme.error,
+                  ),
+                ),
+              ),
+              TextButton(
+                onPressed: !enabled
+                    ? null
+                    : () {
+                        if (identical(_failedDay, failedDay)) {
+                          _delete(failedDay);
+                        }
+                      },
+                child: const Text('重试删除'),
+              ),
+            ],
           ],
         ),
       ),
@@ -187,7 +687,8 @@ class _DayRow extends StatelessWidget {
 }
 
 class _DayEditor extends StatefulWidget {
-  const _DayEditor({this.day});
+  const _DayEditor({required this.repo, this.day});
+  final DaysRepo repo;
   final ImportantDay? day;
 
   @override
@@ -195,8 +696,16 @@ class _DayEditor extends StatefulWidget {
 }
 
 class _DayEditorState extends State<_DayEditor> {
-  late final TextEditingController _title =
-      TextEditingController(text: widget.day?.title ?? '');
+  late final TextEditingController _title = TextEditingController(
+    text: widget.day?.title ?? '',
+  );
+  final _titleFocus = FocusNode();
+  final _titleKey = GlobalKey();
+  final _errorKey = GlobalKey();
+  String? _titleError;
+  bool _saving = false;
+  bool _saveFailed = false;
+  bool _missing = false;
   late DateTime _date = widget.day?.date ?? DateTime.now();
   late bool _repeat = widget.day?.yearlyRepeat ?? false;
   late bool _lunar = widget.day?.lunarRepeat ?? false;
@@ -204,79 +713,272 @@ class _DayEditorState extends State<_DayEditor> {
   @override
   void dispose() {
     _title.dispose();
+    _titleFocus.dispose();
     super.dispose();
+  }
+
+  void _reveal(GlobalKey key) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || key.currentContext == null) return;
+      Scrollable.ensureVisible(
+        key.currentContext!,
+        alignment: 0.1,
+        duration: MotionTokens.controlFade,
+        curve: MotionTokens.fadeIn,
+      );
+    });
+  }
+
+  Future<void> _save() async {
+    if (_saving || _missing) return;
+    final title = _title.text.trim();
+    final error = validateTitle(
+      _title.text,
+      emptyMessage: '请输入名称',
+      tooLongMessage: '名称最多 $kTitleMaxLength 个字',
+    );
+    if (error != null) {
+      setState(() => _titleError = error);
+      _titleFocus.requestFocus();
+      _reveal(_titleKey);
+      return;
+    }
+    final draft = ImportantDay(
+      id: widget.day?.id,
+      title: title,
+      date: _date,
+      yearlyRepeat: _repeat,
+      lunarRepeat: _repeat && _lunar,
+    );
+    setState(() {
+      _saving = true;
+      _saveFailed = false;
+    });
+    try {
+      if (widget.day == null) {
+        await widget.repo.add(draft);
+      } else {
+        await widget.repo.update(draft);
+      }
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _saving = false;
+        _saveFailed = true;
+        _missing =
+            widget.day != null &&
+            !widget.repo.items.any((item) => item.id == widget.day!.id);
+      });
+      _reveal(_errorKey);
+      return;
+    }
+    // Native sheet dismissal may outlive a pending write. Keep the save lock
+    // through closing and never pop a replacement route when it finishes.
+    if (mounted && ModalRoute.of(context)?.isCurrent == true) {
+      Navigator.of(context).pop();
+    }
+  }
+
+  Future<void> _pickDate() async {
+    if (_saving) return;
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _date,
+      firstDate: DateTime(1920),
+      lastDate: DateTime(2100),
+    );
+    if (mounted && !_saving && picked != null) setState(() => _date = picked);
+  }
+
+  Widget _section(String title, List<Widget> children) {
+    final theme = Theme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Semantics(
+          header: true,
+          child: Text(title, style: theme.textTheme.titleSmall),
+        ),
+        const SizedBox(height: LayoutTokens.relatedGap),
+        Material(
+          color: groupedSurfaceOf(context),
+          borderRadius: BorderRadius.circular(LayoutTokens.cardRadius),
+          clipBehavior: Clip.antiAlias,
+          child: Column(children: children),
+        ),
+      ],
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
     final lunar = LunarCalendar.fromSolar(_date);
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(widget.day == null ? '新建重要日' : '编辑重要日',
-            style: theme.textTheme.titleLarge),
-        const SizedBox(height: 16),
-        TextField(
-          controller: _title,
-          autofocus: true,
-          decoration: const InputDecoration(
-            labelText: '名称',
-            hintText: '例如：妈妈生日',
-            border: OutlineInputBorder(),
+        Semantics(
+          header: true,
+          child: Text(
+            widget.day == null ? '新建重要日' : '编辑重要日',
+            style: theme.textTheme.titleLarge,
           ),
         ),
-        const SizedBox(height: 14),
-        ListTile(
-          contentPadding: EdgeInsets.zero,
-          leading: const Icon(Icons.event_outlined),
-          title: const Text('日期'),
-          subtitle: Text(
-              '${fmtDate(_date)}${lunar == null ? '' : ' · 农历${lunar.label}'}'),
-          trailing: const Icon(Icons.chevron_right),
-          onTap: () async {
-            final picked = await showDatePicker(
-              context: context,
-              initialDate: _date,
-              firstDate: DateTime(1920),
-              lastDate: DateTime(2100),
-            );
-            if (picked != null) setState(() => _date = picked);
-          },
-        ),
-        SwitchListTile(
-          contentPadding: EdgeInsets.zero,
-          title: const Text('每年重复'),
-          value: _repeat,
-          onChanged: (v) => setState(() => _repeat = v),
-        ),
-        if (_repeat)
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            title: const Text('按农历重复'),
-            subtitle: const Text('按所选日期对应的农历月日逐年计算'),
-            value: _lunar,
-            onChanged: (v) => setState(() => _lunar = v),
+        const SizedBox(height: LayoutTokens.compactGap),
+        Text(
+          '记下值得期待和纪念的日子。',
+          style: theme.textTheme.bodyMedium?.copyWith(
+            color: scheme.onSurfaceVariant,
           ),
-        const SizedBox(height: 16),
-        FilledButton(
-          onPressed: () {
-            final title = _title.text.trim();
-            if (title.isEmpty) return;
-            Navigator.pop(
-              context,
-              ImportantDay(
-                title: title,
-                date: _date,
-                yearlyRepeat: _repeat,
-                lunarRepeat: _repeat && _lunar,
+        ),
+        const SizedBox(height: LayoutTokens.sectionGap),
+        _section('基本信息', [
+          Padding(
+            padding: const EdgeInsets.all(LayoutTokens.cardInset),
+            child: TextField(
+              key: _titleKey,
+              controller: _title,
+              focusNode: _titleFocus,
+              autofocus: true,
+              readOnly: _saving,
+              maxLength: kTitleMaxLength,
+              buildCounter: lengthCounter,
+              onChanged: (value) {
+                if (_titleError != null &&
+                    validateTitle(
+                          value,
+                          emptyMessage: '请输入名称',
+                          tooLongMessage: '名称最多 $kTitleMaxLength 个字',
+                        ) ==
+                        null) {
+                  setState(() => _titleError = null);
+                }
+              },
+              decoration: InputDecoration(
+                labelText: '名称',
+                hintText: '例如：妈妈生日',
+                errorText: _titleError,
+                border: const OutlineInputBorder(),
               ),
+            ),
+          ),
+          Divider(height: 1, color: scheme.outlineVariant),
+          MergeSemantics(
+            child: Semantics(
+              button: true,
+              enabled: !_saving,
+              child: InkWell(
+                onTap: _saving ? null : _pickDate,
+                child: Padding(
+                  padding: const EdgeInsets.all(LayoutTokens.cardInset),
+                  child: Row(
+                    children: [
+                      Icon(Icons.event_outlined, color: kSystemBlue),
+                      const SizedBox(width: LayoutTokens.relatedGap),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text('日期', style: theme.textTheme.titleSmall),
+                            const SizedBox(height: LayoutTokens.compactGap),
+                            Text(
+                              fmtDate(_date),
+                              style: theme.textTheme.bodyLarge,
+                            ),
+                            if (lunar != null) ...[
+                              const SizedBox(height: LayoutTokens.compactGap),
+                              Text(
+                                '农历${lunar.label}',
+                                style: theme.textTheme.bodyMedium?.copyWith(
+                                  color: scheme.onSurfaceVariant,
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: LayoutTokens.relatedGap),
+                      Icon(Icons.chevron_right, color: scheme.onSurfaceVariant),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ]),
+        const SizedBox(height: LayoutTokens.sectionGap),
+        _section('重复规则', [
+          SwitchListTile(
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: LayoutTokens.cardInset,
+              vertical: LayoutTokens.compactGap,
+            ),
+            title: const Text('每年重复'),
+            value: _repeat,
+            onChanged: _saving ? null : (v) => setState(() => _repeat = v),
+          ),
+          if (_repeat) ...[
+            Divider(height: 1, color: scheme.outlineVariant),
+            SwitchListTile(
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: LayoutTokens.cardInset,
+                vertical: LayoutTokens.compactGap,
+              ),
+              title: const Text('按农历重复'),
+              subtitle: const Text('按所选日期对应的农历月日逐年计算'),
+              value: _lunar,
+              onChanged: _saving ? null : (v) => setState(() => _lunar = v),
+            ),
+          ],
+        ]),
+        const SizedBox(height: LayoutTokens.sectionGap),
+        if (_saveFailed) ...[
+          Semantics(
+            key: _errorKey,
+            liveRegion: true,
+            child: Text(
+              _missing ? '这条重要日已不存在，请取消后重新打开。' : '保存失败，请重试。',
+              style: theme.textTheme.bodyMedium?.copyWith(color: scheme.error),
+            ),
+          ),
+          const SizedBox(height: LayoutTokens.relatedGap),
+        ],
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final save = LiquidGlassButton(
+              tinted: true,
+              minimumSize: const Size(0, LayoutTokens.controlMinHeight),
+              child: Text(_saving ? '保存中…' : '保存'),
+              onPressed: _saving || _missing ? null : _save,
+            );
+            final cancel = TextButton(
+              onPressed: _saving ? null : () => Navigator.pop(context),
+              style: TextButton.styleFrom(
+                minimumSize: const Size(0, LayoutTokens.controlMinHeight),
+              ),
+              child: const Text('取消'),
+            );
+            if (constraints.maxWidth < LayoutTokens.headingInlineMinWidth ||
+                MediaQuery.textScalerOf(context).scale(14) > 24) {
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  save,
+                  const SizedBox(height: LayoutTokens.relatedGap),
+                  cancel,
+                ],
+              );
+            }
+            return Row(
+              children: [
+                Expanded(child: cancel),
+                const SizedBox(width: LayoutTokens.relatedGap),
+                Expanded(child: save),
+              ],
             );
           },
-          style: FilledButton.styleFrom(
-              minimumSize: const Size.fromHeight(50)),
-          child: const Text('保存'),
         ),
       ],
     );

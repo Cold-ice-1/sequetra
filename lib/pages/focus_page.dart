@@ -1,11 +1,17 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../data/repos.dart';
 import '../data/services.dart';
+import '../motion/motion.dart';
+import '../theme/design_tokens.dart';
+import '../ui/global_glass.dart';
 import 'page_widgets.dart';
 
 enum _Phase { focus, shortBreak, longBreak }
+
 enum _Run { idle, running, paused }
 
 /// Pomodoro with a real engine: remaining time is always derived from
@@ -27,27 +33,220 @@ class _FocusPageState extends State<FocusPage> {
   int _cycle = 0; // completed focus blocks in the current round
   Timer? _ticker;
   bool _bound = false;
+  int _sessionRevision = 0;
+  int _settingsRevision = 0;
+  bool _settingsSaving = false;
+  bool _settingsFailed = false;
+  Map<String, dynamic>? _failedSettlement;
+  final _settingsErrorKey = GlobalKey();
+
+  Future<void> _saveSettings(FocusRepo repo) async {
+    final revision = ++_settingsRevision;
+    setState(() {
+      _settingsSaving = true;
+      _settingsFailed = false;
+    });
+    try {
+      // The repository queues a complete snapshot. A partial failure cannot
+      // safely be rolled back in memory; retain the choice for a full retry.
+      await repo.saveSettings();
+    } catch (_) {
+      if (!mounted || revision != _settingsRevision) return;
+      setState(() {
+        _settingsSaving = false;
+        _settingsFailed = true;
+      });
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || revision != _settingsRevision || !_settingsFailed)
+          return;
+        final target = _settingsErrorKey.currentContext;
+        if (target == null) return;
+        // Scroll only this module's list, never an enclosing page navigator.
+        Scrollable.of(target).position.ensureVisible(
+          target.findRenderObject()!,
+          alignment: 1,
+          duration: MotionTokens.controlFade,
+          curve: MotionTokens.fadeIn,
+        );
+      });
+      return;
+    }
+    if (!mounted || revision != _settingsRevision) return;
+    setState(() {
+      _settingsSaving = false;
+      _settingsFailed = false;
+    });
+  }
 
   int _phaseMinutes(dynamic repo) => switch (_phase) {
-        _Phase.focus => repo.focusMinutes as int,
-        _Phase.shortBreak => repo.shortBreakMinutes as int,
-        _Phase.longBreak => repo.longBreakMinutes as int,
-      };
+    _Phase.focus => repo.focusMinutes as int,
+    _Phase.shortBreak => repo.shortBreakMinutes as int,
+    _Phase.longBreak => repo.longBreakMinutes as int,
+  };
 
   String get _phaseLabel => switch (_phase) {
-        _Phase.focus => '专注',
-        _Phase.shortBreak => '短休息',
-        _Phase.longBreak => '长休息',
-      };
+    _Phase.focus => '专注',
+    _Phase.shortBreak => '短休息',
+    _Phase.longBreak => '长休息',
+  };
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (!_bound) {
       _bound = true;
-      final repo = Services.of(context).focus;
-      _remaining = Duration(minutes: repo.focusMinutes);
+      _restore(Services.of(context).focus);
     }
+  }
+
+  /// Restores a persisted in-progress session (see
+  /// [FocusRepo.saveSession]): resumes it if time remains, settles
+  /// it (recording a finished focus block and advancing the cycle)
+  /// if it ended while the app was away, or re-shows it paused.
+  void _restore(dynamic repo) {
+    final s =
+        (repo.session ?? repo.pendingSettlementSession)
+            as Map<String, dynamic>?;
+    if (s == null) {
+      _remaining = Duration(minutes: repo.focusMinutes);
+      return;
+    }
+    _phase = _Phase.values[(s['phase'] as int? ?? 0).clamp(0, 2)];
+    _cycle = s['cycle'] as int? ?? 0;
+    final running = s['running'] as bool? ?? false;
+    final endAtMs = s['endAtMs'] as int?;
+    if (running && endAtMs != null) {
+      final endAt = DateTime.fromMillisecondsSinceEpoch(endAtMs);
+      final left = endAt.difference(DateTime.now());
+      if (left > Duration.zero) {
+        _run = _Run.running;
+        _endAt = endAt;
+        _remaining = left;
+        _armTicker();
+        return;
+      }
+      _beginSettlement(repo, s);
+      return;
+    }
+    _run = _Run.paused;
+    _remaining = Duration(
+      milliseconds: s['remainingMs'] as int? ?? _phaseMinutes(repo) * 60000,
+    );
+  }
+
+  void _beginSettlement(dynamic repo, Map<String, dynamic> snapshot) {
+    final revision = _sessionRevision;
+    unawaited(
+      _settleSnapshot(repo, snapshot).catchError((
+        Object error,
+        StackTrace stack,
+      ) {
+        if (mounted &&
+            revision == _sessionRevision &&
+            repo.canRetrySettlement(snapshot) == true) {
+          setState(() => _failedSettlement = snapshot);
+        }
+        _reportPersistenceError(error, stack);
+      }),
+    );
+  }
+
+  void _retrySettlement(dynamic repo) {
+    final snapshot = _failedSettlement;
+    if (snapshot == null) return;
+    setState(() => _failedSettlement = null);
+    if (repo.canRetrySettlement(snapshot) != true) {
+      final messenger = ScaffoldMessenger.maybeOf(context);
+      messenger?.removeCurrentSnackBar();
+      messenger?.showSnackBar(
+        const SnackBar(content: Text('专注状态已更新，请重新打开页面。')),
+      );
+      return;
+    }
+    _beginSettlement(repo, snapshot);
+  }
+
+  Future<void> _settleSnapshot(
+    dynamic repo,
+    Map<String, dynamic> restoringSession,
+  ) async {
+    final restoringRevision = _sessionRevision;
+    final completedFocus = _phase == _Phase.focus;
+    final nextCycle = _cycle + (completedFocus ? 1 : 0);
+    final settled = await repo.settleSession(
+      restoringSession,
+      minutes: completedFocus ? repo.focusMinutes : null,
+    );
+    if (!settled ||
+        !mounted ||
+        _sessionRevision != restoringRevision ||
+        repo.session != null)
+      return;
+    var next = _Phase.focus;
+    if (completedFocus) {
+      next = nextCycle % (repo.effectiveCycles as int) == 0
+          ? _Phase.longBreak
+          : _Phase.shortBreak;
+    }
+    setState(() {
+      _cycle = nextCycle;
+      _phase = next;
+      _run = _Run.idle;
+      _endAt = null;
+      _remaining = Duration(minutes: _phaseMinutes(repo));
+    });
+  }
+
+  void _persist(dynamic repo) {
+    // Even an idle reset/phase selection (null -> null) supersedes restoration.
+    _sessionRevision++;
+    _failedSettlement = null;
+    final Future<void> write = repo.saveSession(
+      _run == _Run.idle
+          ? null
+          : {
+              'phase': _phase.index,
+              'running': _run == _Run.running,
+              'endAtMs': _endAt?.millisecondsSinceEpoch,
+              'remainingMs': _remaining.inMilliseconds,
+              'cycle': _cycle,
+            },
+    );
+    unawaited(write.catchError(_reportPersistenceError));
+  }
+
+  void _reportPersistenceError(Object error, StackTrace stack) {
+    FlutterError.reportError(
+      FlutterErrorDetails(
+        exception: StateError(
+          'Focus persistence failed (${error.runtimeType})',
+        ),
+        stack: stack,
+        library: 'sequetra.focus',
+      ),
+    );
+    if (!mounted) return;
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+      SnackBar(
+        content: Text(
+          error is FocusSettlementRecoveryAmbiguous
+              ? '专注记录待恢复，原始数据已保留，请勿重置。'
+              : '专注状态未能保存，退出后可能无法恢复。',
+        ),
+      ),
+    );
+  }
+
+  void _armTicker() {
+    _ticker?.cancel();
+    _ticker = Timer.periodic(const Duration(milliseconds: 250), (_) {
+      final left = _endAt!.difference(DateTime.now());
+      if (left <= Duration.zero) {
+        unawaited(_finish().catchError(_reportPersistenceError));
+      } else {
+        setState(() => _remaining = left);
+      }
+    });
   }
 
   @override
@@ -61,23 +260,18 @@ class _FocusPageState extends State<FocusPage> {
       _run = _Run.running;
       _endAt = DateTime.now().add(_remaining);
     });
-    _ticker?.cancel();
-    _ticker = Timer.periodic(const Duration(milliseconds: 250), (_) {
-      final left = _endAt!.difference(DateTime.now());
-      if (left <= Duration.zero) {
-        _finish();
-      } else {
-        setState(() => _remaining = left);
-      }
-    });
+    _armTicker();
+    _persist(Services.of(context).focus);
   }
 
   void _pause() {
     _ticker?.cancel();
     setState(() {
       _run = _Run.paused;
-      _remaining = _endAt!.difference(DateTime.now());
+      final left = _endAt!.difference(DateTime.now());
+      _remaining = left.isNegative ? Duration.zero : left;
     });
+    _persist(Services.of(context).focus);
   }
 
   void _reset(dynamic repo) {
@@ -87,21 +281,59 @@ class _FocusPageState extends State<FocusPage> {
       _endAt = null;
       _remaining = Duration(minutes: _phaseMinutes(repo));
     });
+    _persist(repo);
   }
 
   Future<void> _finish() async {
     _ticker?.cancel();
     final repo = Services.of(context).focus;
+    final completingSession = repo.session;
+    final completingEndAt = _endAt;
+    final completingRevision = _sessionRevision;
+    final completedFocus = _phase == _Phase.focus;
+    final nextCycle = _cycle + (completedFocus ? 1 : 0);
+    final bool settled;
+    try {
+      settled = await repo.settleSession(
+        completingSession,
+        minutes: completedFocus ? repo.focusMinutes : null,
+      );
+    } catch (error, stack) {
+      if (mounted &&
+          completingSession != null &&
+          _sessionRevision == completingRevision &&
+          identical(_endAt, completingEndAt) &&
+          _run == _Run.running &&
+          repo.canRetrySettlement(completingSession)) {
+        setState(() => _failedSettlement = completingSession);
+      }
+      _reportPersistenceError(error, stack);
+      return;
+    }
+    if (!settled) {
+      if (mounted &&
+          completingSession != null &&
+          _sessionRevision == completingRevision &&
+          identical(_endAt, completingEndAt) &&
+          _run == _Run.running &&
+          repo.canRetrySettlement(completingSession)) {
+        setState(() => _failedSettlement = completingSession);
+      }
+      return;
+    }
+    if (!mounted ||
+        !identical(_endAt, completingEndAt) ||
+        _run != _Run.running ||
+        repo.session != null)
+      return;
     var next = _Phase.focus;
-    if (_phase == _Phase.focus) {
-      await repo.recordSession(repo.focusMinutes);
-      _cycle++;
-      next = _cycle % repo.cyclesBeforeLong == 0
+    if (completedFocus) {
+      next = nextCycle % repo.effectiveCycles == 0
           ? _Phase.longBreak
           : _Phase.shortBreak;
     }
-    if (!mounted) return;
     setState(() {
+      _cycle = nextCycle;
       _phase = next;
       _run = _Run.idle;
       _endAt = null;
@@ -117,6 +349,7 @@ class _FocusPageState extends State<FocusPage> {
       _endAt = null;
       _remaining = Duration(minutes: _phaseMinutes(repo));
     });
+    _persist(repo);
   }
 
   @override
@@ -125,155 +358,397 @@ class _FocusPageState extends State<FocusPage> {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final total = Duration(minutes: _phaseMinutes(repo));
-    final progress =
-        total.inSeconds == 0 ? 0.0 : 1 - _remaining.inSeconds / total.inSeconds;
-    final mm = _remaining.inMinutes.toString().padLeft(2, '0');
-    final ss = (_remaining.inSeconds % 60).toString().padLeft(2, '0');
+    final progress = total.inSeconds == 0
+        ? 0.0
+        : 1 - _remaining.inSeconds / total.inSeconds;
     return AnimatedBuilder(
       animation: repo,
-      builder: (context, _) => ListView(
-        padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+      builder: (context, _) => ModulePage(
         children: [
-          const PageHeading(
-            eyebrow: 'FOCUS · 番茄钟',
-            title: '番茄钟',
-            description: '专注一段时间，休息一段时间。',
+          PageHeading(
+            title: '专注',
+            description:
+                '今日已专注 ${repo.today.sessions} 次 · ${repo.today.minutes} 分钟',
           ),
-          const SizedBox(height: 24),
-          Center(
-            child: SizedBox(
-              width: 230,
-              height: 230,
-              child: Stack(
-                alignment: Alignment.center,
-                children: [
-                  SizedBox.expand(
-                    child: CircularProgressIndicator(
-                      value: progress.clamp(0, 1),
-                      strokeWidth: 10,
-                      backgroundColor: scheme.surfaceContainerHighest,
-                    ),
-                  ),
-                  Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(_phaseLabel,
-                          style: theme.textTheme.titleMedium?.copyWith(
-                              color: scheme.onSurfaceVariant)),
-                      const SizedBox(height: 4),
-                      Text('$mm:$ss',
-                          style: theme.textTheme.displayMedium
-                              ?.copyWith(fontWeight: FontWeight.w600)),
-                      Text(
-                        _run == _Run.running
-                            ? '进行中'
-                            : _run == _Run.paused
-                                ? '已暂停'
-                                : '准备开始',
-                        style: theme.textTheme.bodyMedium
-                            ?.copyWith(color: scheme.onSurfaceVariant),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
+          const SizedBox(height: LayoutTokens.sectionGap),
+          _FocusTimer(
+            phase: _phaseLabel,
+            remaining: _remaining,
+            progress: progress.clamp(0, 1),
+            status: switch (_run) {
+              _Run.running => '进行中',
+              _Run.paused => '已暂停',
+              _Run.idle => '准备开始',
+            },
           ),
-          const SizedBox(height: 22),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              for (final phase in _Phase.values) ...[
-                ChoiceChip(
-                  label: Text(switch (phase) {
-                    _Phase.focus => '专注 ${repo.focusMinutes}',
-                    _Phase.shortBreak => '短休 ${repo.shortBreakMinutes}',
-                    _Phase.longBreak => '长休 ${repo.longBreakMinutes}',
-                  }),
-                  selected: _phase == phase,
-                  onSelected:
-                      _run == _Run.idle ? (_) => _switchPhase(phase, repo) : null,
+          if (_failedSettlement != null)
+            Column(
+              children: [
+                Text('专注记录尚未完成保存，请重试。', style: TextStyle(color: scheme.error)),
+                TextButton(
+                  onPressed: () => _retrySettlement(repo),
+                  child: const Text('重试保存专注记录'),
                 ),
-                const SizedBox(width: 8),
               ],
+            ),
+          const SizedBox(height: LayoutTokens.sectionGap),
+          _PhaseSegmented(
+            labels: [
+              '专注 ${repo.focusMinutes}',
+              '短休 ${repo.shortBreakMinutes}',
+              '长休 ${repo.longBreakMinutes}',
             ],
+            selected: _phase.index,
+            enabled: _run == _Run.idle,
+            onSelected: (index) => _switchPhase(_Phase.values[index], repo),
           ),
-          const SizedBox(height: 20),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
+          const SizedBox(height: LayoutTokens.actionGap),
+          Wrap(
+            alignment: WrapAlignment.center,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: LayoutTokens.compactGap,
+            runSpacing: LayoutTokens.compactGap,
             children: [
               FilledButton.icon(
-                onPressed: _run == _Run.running
+                onPressed: _failedSettlement != null
+                    ? null
+                    : _run == _Run.running
                     ? _pause
                     : (_remaining > Duration.zero ? _start : null),
-                icon: Icon(_run == _Run.running
-                    ? Icons.pause
-                    : Icons.play_arrow),
-                label: Text(_run == _Run.paused ? '继续' : '开始'),
+                icon: Icon(
+                  _run == _Run.running
+                      ? Icons.pause_rounded
+                      : Icons.play_arrow_rounded,
+                  size: 22,
+                ),
+                label: Text(switch (_run) {
+                  _Run.running => '暂停',
+                  _Run.paused => '继续',
+                  _Run.idle => '开始',
+                }),
                 style: FilledButton.styleFrom(
-                  minimumSize: const Size(130, 50),
+                  // Explicit system blue, not the muted theme primary:
+                  // the primary action must read as vivid blue.
+                  backgroundColor: kSystemBlue,
+                  foregroundColor: Colors.white,
+                  disabledBackgroundColor: scheme.surfaceContainerHighest,
+                  disabledForegroundColor: scheme.onSurfaceVariant,
+                  elevation: 0,
+                  minimumSize: const Size(168, LayoutTokens.controlMinHeight),
+                  shape: const StadiumBorder(),
+                  textStyle: theme.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
               ),
-              const SizedBox(width: 12),
-              OutlinedButton.icon(
+              // Reset stays quiet: a plain text action beside the
+              // capsule, no outline box competing with it.
+              TextButton.icon(
                 onPressed: () => _reset(repo),
-                icon: const Icon(Icons.restart_alt),
+                icon: const Icon(Icons.restart_alt, size: 18),
                 label: const Text('重置'),
-                style: OutlinedButton.styleFrom(
-                  minimumSize: const Size(110, 50),
+                style: TextButton.styleFrom(
+                  foregroundColor: scheme.onSurfaceVariant,
+                  minimumSize: const Size(0, LayoutTokens.controlMinHeight),
+                  shape: const StadiumBorder(),
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 26),
+          const SizedBox(height: LayoutTokens.sectionGap),
+          const SectionHeader(title: '今日'),
           Card(
             elevation: 0,
-            color: scheme.surfaceContainerLow,
-            shape:
-                RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+            color: groupedSurfaceOf(context),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(LayoutTokens.cardRadius),
+            ),
             child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceAround,
+              padding: const EdgeInsets.all(LayoutTokens.cardInset),
+              child: Wrap(
+                alignment: WrapAlignment.spaceAround,
+                spacing: LayoutTokens.actionGap,
+                runSpacing: LayoutTokens.actionGap,
                 children: [
                   _Stat(label: '今日专注', value: '${repo.today.sessions} 次'),
                   _Stat(label: '今日时长', value: '${repo.today.minutes} 分钟'),
-                  _Stat(label: '本轮进度', value: '$_cycle / ${repo.cyclesBeforeLong}'),
+                  _Stat(
+                    label: '本轮进度',
+                    value: '$_cycle / ${repo.cyclesBeforeLong}',
+                  ),
                 ],
               ),
             ),
           ),
           const SizedBox(height: 18),
-          Text('时长设置（分钟）', style: theme.textTheme.titleMedium),
-          const SizedBox(height: 8),
-          _StepperRow(
-            label: '专注时长',
-            value: repo.focusMinutes,
-            onChanged: _run == _Run.idle
-                ? (v) {
-                    repo.focusMinutes = v;
-                    repo.saveSettings();
-                    if (_phase == _Phase.focus) _reset(repo);
-                  }
-                : null,
+          // Keep the small settings group mounted together so a failure can
+          // reveal its feedback even when the final stepper is off-screen.
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const SectionHeader(title: '时长设置', trailing: '分钟'),
+              Material(
+                color: groupedSurfaceOf(context),
+                borderRadius: BorderRadius.circular(
+                  LayoutTokens.featuredCardRadius,
+                ),
+                clipBehavior: Clip.antiAlias,
+                child: Column(
+                  children: [
+                    _StepperRow(
+                      label: '专注时长',
+                      value: repo.focusMinutes,
+                      onChanged: _run == _Run.idle
+                          ? (v) {
+                              repo.focusMinutes = v;
+                              unawaited(_saveSettings(repo));
+                              if (_phase == _Phase.focus) _reset(repo);
+                            }
+                          : null,
+                    ),
+                    _StepperHairline(),
+                    _StepperRow(
+                      label: '短休息',
+                      value: repo.shortBreakMinutes,
+                      onChanged: (v) {
+                        repo.shortBreakMinutes = v;
+                        unawaited(_saveSettings(repo));
+                      },
+                    ),
+                    _StepperHairline(),
+                    _StepperRow(
+                      label: '长休息',
+                      value: repo.longBreakMinutes,
+                      onChanged: (v) {
+                        repo.longBreakMinutes = v;
+                        unawaited(_saveSettings(repo));
+                      },
+                    ),
+                  ],
+                ),
+              ),
+              if (_settingsSaving) ...[
+                const SizedBox(height: LayoutTokens.relatedGap),
+                Semantics(
+                  liveRegion: true,
+                  child: Text(
+                    '正在保存时长设置…',
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+              ],
+              if (_settingsFailed) ...[
+                const SizedBox(height: LayoutTokens.relatedGap),
+                Semantics(
+                  key: _settingsErrorKey,
+                  liveRegion: true,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text(
+                        '时长设置未能全部保存，请重试。',
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: scheme.error,
+                        ),
+                      ),
+                      const SizedBox(height: LayoutTokens.compactGap),
+                      TextButton.icon(
+                        onPressed: () {
+                          if (!_settingsSaving) unawaited(_saveSettings(repo));
+                        },
+                        style: TextButton.styleFrom(
+                          minimumSize: const Size(
+                            0,
+                            LayoutTokens.controlMinHeight,
+                          ),
+                        ),
+                        icon: const Icon(Icons.refresh),
+                        label: const Text('重试保存'),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ],
           ),
-          _StepperRow(
-            label: '短休息',
-            value: repo.shortBreakMinutes,
-            onChanged: (v) {
-              repo.shortBreakMinutes = v;
-              repo.saveSettings();
-            },
-          ),
-          _StepperRow(
-            label: '长休息',
-            value: repo.longBreakMinutes,
-            onChanged: (v) {
-              repo.longBreakMinutes = v;
-              repo.saveSettings();
-            },
-          ),
+          // Bottom clearance beyond ModulePage's Dock padding, so the
+          // last stepper scrolls fully clear of the floating Dock
+          // (real-device screenshot showed it half hidden).
+          const SizedBox(height: 72),
         ],
+      ),
+    );
+  }
+}
+
+/// Keep the clock inside the dial only when the user's actual typography fits.
+/// Larger text gets an unconstrained readout and a linear progress indicator.
+class _FocusTimer extends StatelessWidget {
+  const _FocusTimer({
+    required this.phase,
+    required this.remaining,
+    required this.progress,
+    required this.status,
+  });
+
+  final String phase;
+  final Duration remaining;
+  final double progress;
+  final String status;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final minutes = remaining.inMinutes;
+    final seconds = remaining.inSeconds % 60;
+    final mm = minutes.toString().padLeft(2, '0');
+    final ss = seconds.toString().padLeft(2, '0');
+    // Display numerals (DESIGN.md 56-72): the countdown is the page.
+    var metricStyle = theme.textTheme.displaySmall!.copyWith(
+      fontSize: 60,
+      height: 1.05,
+      letterSpacing: -1,
+      fontWeight: FontWeight.w600,
+      fontFeatures: const [FontFeature.tabularFigures()],
+    );
+    final phaseStyle = theme.textTheme.titleMedium!.copyWith(
+      color: scheme.onSurfaceVariant,
+    );
+    final statusStyle = theme.textTheme.bodyMedium!.copyWith(
+      color: scheme.onSurfaceVariant,
+    );
+    final scaler = MediaQuery.textScalerOf(context);
+
+    return Semantics(
+      container: true,
+      label: '$phase，剩余 $minutes 分钟 $seconds 秒，$status',
+      excludeSemantics: true,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final diameter = math.min(
+            constraints.maxWidth,
+            LayoutTokens.timerDiameter,
+          );
+          // An inscribed square keeps all three lines clear of the ring.
+          final inside =
+              (diameter - 2 * LayoutTokens.timerStrokeWidth) / math.sqrt2;
+          Size measure(String text, TextStyle style) {
+            final painter = TextPainter(
+              text: TextSpan(text: text, style: style),
+              textScaler: scaler,
+              textDirection: Directionality.of(context),
+              locale: Localizations.maybeLocaleOf(context),
+            )..layout();
+            final size = painter.size;
+            painter.dispose();
+            return size;
+          }
+
+          // The countdown sits on the dial's centre line, where the
+          // chord is far wider than the inscribed square the phase
+          // and status lines must respect.
+          final centreWidth = diameter - 2 * LayoutTokens.timerStrokeWidth - 24;
+          var metricSize = measure('$mm:$ss', metricStyle);
+          if (metricSize.width > centreWidth && scaler.scale(10) <= 12.5) {
+            // At normal text sizes a wide user font must shrink the
+            // numerals a little rather than lose the dial entirely;
+            // large-text users keep the split readout below, which
+            // honours their scaler instead of shrinking it away.
+            final factor = centreWidth / metricSize.width;
+            if (factor >= 0.62) {
+              metricStyle = metricStyle.copyWith(fontSize: 60 * factor);
+              metricSize = measure('$mm:$ss', metricStyle);
+            }
+          }
+          final sizes = [
+            measure(phase, phaseStyle),
+            metricSize,
+            measure(status, statusStyle),
+          ];
+          final fits =
+              sizes[0].width <= inside &&
+              sizes[1].width <= centreWidth &&
+              sizes[2].width <= inside &&
+              sizes.fold(
+                    2 * LayoutTokens.compactGap,
+                    (height, size) => height + size.height,
+                  ) <=
+                  inside;
+          if (fits) {
+            return Center(
+              child: SizedBox.square(
+                dimension: diameter,
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    Positioned.fill(
+                      child: CustomPaint(
+                        painter: _DialPainter(
+                          progress: progress,
+                          arcColor: kSystemBlue,
+                          trackColor: scheme.outlineVariant.withValues(
+                            alpha: 0.45,
+                          ),
+                          tickColor: scheme.onSurfaceVariant.withValues(
+                            alpha: 0.35,
+                          ),
+                          elapsedTickColor: kSystemBlue.withValues(alpha: 0.55),
+                        ),
+                      ),
+                    ),
+                    SizedBox(
+                      width: centreWidth,
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(phase, style: phaseStyle),
+                          const SizedBox(height: LayoutTokens.compactGap),
+                          Text('$mm:$ss', style: metricStyle),
+                          const SizedBox(height: LayoutTokens.compactGap),
+                          Text(status, style: statusStyle),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          }
+          return Column(
+            children: [
+              Text(phase, style: phaseStyle, textAlign: TextAlign.center),
+              const SizedBox(height: LayoutTokens.relatedGap),
+              Wrap(
+                alignment: WrapAlignment.center,
+                spacing: LayoutTokens.sectionGap,
+                runSpacing: LayoutTokens.relatedGap,
+                children: [
+                  for (final part in [(mm, '分钟'), (ss, '秒')])
+                    Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(part.$1, style: metricStyle),
+                        Text(part.$2, style: statusStyle),
+                      ],
+                    ),
+                ],
+              ),
+              const SizedBox(height: LayoutTokens.actionGap),
+              LinearProgressIndicator(
+                value: progress,
+                minHeight: 6,
+                borderRadius: BorderRadius.circular(6),
+                color: kSystemBlue,
+                backgroundColor: scheme.outlineVariant.withValues(alpha: 0.35),
+              ),
+              const SizedBox(height: LayoutTokens.relatedGap),
+              Text(status, style: statusStyle, textAlign: TextAlign.center),
+            ],
+          );
+        },
       ),
     );
   }
@@ -289,18 +764,133 @@ class _Stat extends StatelessWidget {
     final theme = Theme.of(context);
     return Column(
       children: [
-        Text(value,
-            style: theme.textTheme.titleMedium
-                ?.copyWith(fontWeight: FontWeight.w600)),
+        Text(
+          value,
+          style: theme.textTheme.titleMedium?.copyWith(
+            fontWeight: FontWeight.w600,
+            fontFeatures: const [FontFeature.tabularFigures()],
+          ),
+        ),
         const SizedBox(height: 2),
-        Text(label,
-            style: theme.textTheme.bodySmall
-                ?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
+        Text(
+          label,
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+        ),
       ],
     );
   }
 }
 
+/// Apple segmented control for the three phases: neutral track,
+/// raised selected segment. Disabled (dimmed) while a session is
+/// running/paused.
+class _PhaseSegmented extends StatelessWidget {
+  const _PhaseSegmented({
+    required this.labels,
+    required this.selected,
+    required this.enabled,
+    required this.onSelected,
+  });
+
+  final List<String> labels;
+  final int selected;
+  final bool enabled;
+  final ValueChanged<int> onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final dark = scheme.brightness == Brightness.dark;
+    return Opacity(
+      opacity: enabled ? 1 : 0.45,
+      child: Container(
+        padding: const EdgeInsets.all(3),
+        decoration: BoxDecoration(
+          color: scheme.surfaceContainerHighest.withValues(alpha: 0.65),
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Row(
+          children: [
+            for (var i = 0; i < labels.length; i++)
+              Expanded(
+                child: Semantics(
+                  button: true,
+                  enabled: enabled,
+                  selected: i == selected,
+                  label: labels[i],
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(10),
+                    onTap: enabled ? () => onSelected(i) : null,
+                    child: Container(
+                      constraints: const BoxConstraints(minHeight: 40),
+                      alignment: Alignment.center,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 4,
+                        vertical: 8,
+                      ),
+                      decoration: BoxDecoration(
+                        color: i == selected
+                            ? (dark
+                                  ? scheme.surfaceContainerHigh
+                                  : Colors.white)
+                            : Colors.transparent,
+                        borderRadius: BorderRadius.circular(10),
+                        boxShadow: i == selected
+                            ? [
+                                BoxShadow(
+                                  color: Colors.black.withValues(
+                                    alpha: dark ? 0.35 : 0.12,
+                                  ),
+                                  blurRadius: 6,
+                                  offset: const Offset(0, 2),
+                                ),
+                              ]
+                            : null,
+                      ),
+                      child: ExcludeSemantics(
+                        child: Text(
+                          labels[i],
+                          textAlign: TextAlign.center,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            fontWeight: i == selected
+                                ? FontWeight.w600
+                                : FontWeight.w500,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                            color: i == selected
+                                ? scheme.onSurface
+                                : scheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _StepperHairline extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) => Divider(
+    height: 1,
+    thickness: 0.6,
+    indent: LayoutTokens.cardInset,
+    color: Theme.of(context).colorScheme.outlineVariant.withValues(alpha: 0.7),
+  );
+}
+
+/// One duration row with an iOS UIStepper: label and tabular value
+/// on the left, a single rounded − / + control (hairline between
+/// the halves, system-blue symbols) on the right.
 class _StepperRow extends StatelessWidget {
   const _StepperRow({
     required this.label,
@@ -314,32 +904,160 @@ class _StepperRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ListTile(
-      contentPadding: EdgeInsets.zero,
-      title: Text(label),
-      trailing: Row(
-        mainAxisSize: MainAxisSize.min,
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    Widget half({
+      required IconData icon,
+      required String tooltip,
+      required VoidCallback? onPressed,
+    }) => IconButton(
+      onPressed: onPressed,
+      tooltip: tooltip,
+      icon: Icon(icon, size: 20),
+      color: kSystemBlue,
+      disabledColor: scheme.onSurfaceVariant.withValues(alpha: 0.4),
+      constraints: const BoxConstraints(minWidth: 46, minHeight: 38),
+      padding: EdgeInsets.zero,
+      style: IconButton.styleFrom(
+        shape: const RoundedRectangleBorder(),
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      ),
+    );
+    return Padding(
+      padding: const EdgeInsets.symmetric(
+        horizontal: LayoutTokens.cardInset,
+        vertical: LayoutTokens.relatedGap,
+      ),
+      child: Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: LayoutTokens.relatedGap,
+        runSpacing: LayoutTokens.compactGap,
         children: [
-          IconButton(
-            onPressed: onChanged == null || value <= 1
-                ? null
-                : () => onChanged!(value - 1),
-            icon: const Icon(Icons.remove_circle_outline),
-          ),
-          SizedBox(
-            width: 34,
-            child: Text('$value',
-                textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.titleMedium),
-          ),
-          IconButton(
-            onPressed: onChanged == null || value >= 180
-                ? null
-                : () => onChanged!(value + 1),
-            icon: const Icon(Icons.add_circle_outline),
+          Text(label, style: theme.textTheme.bodyLarge),
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ConstrainedBox(
+                constraints: const BoxConstraints(minWidth: 40),
+                child: Text(
+                  '$value',
+                  textAlign: TextAlign.end,
+                  style: theme.textTheme.bodyLarge?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ),
+              const SizedBox(width: LayoutTokens.relatedGap),
+              Container(
+                decoration: BoxDecoration(
+                  color: scheme.surfaceContainerHighest.withValues(alpha: 0.65),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    half(
+                      icon: Icons.remove,
+                      tooltip: '减少$label',
+                      onPressed: onChanged == null || value <= 1
+                          ? null
+                          : () => onChanged!(value - 1),
+                    ),
+                    Container(
+                      width: 1,
+                      height: 22,
+                      color: scheme.outlineVariant.withValues(alpha: 0.7),
+                    ),
+                    half(
+                      icon: Icons.add,
+                      tooltip: '增加$label',
+                      onPressed: onChanged == null || value >= 180
+                          ? null
+                          : () => onChanged!(value + 1),
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ),
         ],
       ),
     );
   }
+}
+
+/// Tick dial + progress arc: 60 minute
+/// ticks (major every 5) inside a slim vivid-blue arc. Static paint,
+/// no backdrop sampling; repaints only when progress or colours change.
+class _DialPainter extends CustomPainter {
+  const _DialPainter({
+    required this.progress,
+    required this.arcColor,
+    required this.trackColor,
+    required this.tickColor,
+    required this.elapsedTickColor,
+  });
+
+  final double progress;
+  final Color arcColor;
+  final Color trackColor;
+  final Color tickColor;
+  final Color elapsedTickColor;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = Offset(size.width / 2, size.height / 2);
+    final radius = math.min(size.width, size.height) / 2;
+    const arcWidth = 5.0;
+    final arcRect = Rect.fromCircle(
+      center: center,
+      radius: radius - arcWidth / 2,
+    );
+    final track = Paint()
+      ..color = trackColor
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = arcWidth;
+    canvas.drawArc(arcRect, 0, math.pi * 2, false, track);
+    if (progress > 0) {
+      final arc = Paint()
+        ..color = arcColor
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = arcWidth
+        ..strokeCap = StrokeCap.round;
+      canvas.drawArc(
+        arcRect,
+        -math.pi / 2,
+        math.pi * 2 * progress.clamp(0.0, 1.0),
+        false,
+        arc,
+      );
+    }
+    // Minute ticks just inside the arc; elapsed ticks take the blue.
+    final tickOuter = radius - arcWidth - 6;
+    for (var i = 0; i < 60; i++) {
+      final major = i % 5 == 0;
+      final tickInner = tickOuter - (major ? 12 : 6);
+      final angle = -math.pi / 2 + i * math.pi * 2 / 60;
+      final dir = Offset(math.cos(angle), math.sin(angle));
+      final elapsed = i / 60 <= progress;
+      canvas.drawLine(
+        center + dir * tickInner,
+        center + dir * tickOuter,
+        Paint()
+          ..color = elapsed ? elapsedTickColor : tickColor
+          ..strokeWidth = major ? 2 : 1.2
+          ..strokeCap = StrokeCap.round,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_DialPainter old) =>
+      old.progress != progress ||
+      old.arcColor != arcColor ||
+      old.trackColor != trackColor ||
+      old.tickColor != tickColor ||
+      old.elapsedTickColor != elapsedTickColor;
 }
