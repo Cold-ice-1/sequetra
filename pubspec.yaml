@@ -2,7 +2,7 @@ name: xushi
 description: 序时 Sequetra · Time, Beautifully Ordered. — Flutter 正式工程（主题系统 / 动态 Dock / 页面转场 / 物理 Sheet / Liquid Glass）
 publish_to: 'none'
 # Licensed under Apache License 2.0; see LICENSE and NOTICE.
-version: 1.0.1+21
+version: 1.1.0+22
 
 environment:
   sdk: '^3.13.0'
