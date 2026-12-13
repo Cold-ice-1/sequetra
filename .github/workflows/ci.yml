@@ -86,14 +86,14 @@ jobs:
       - name: Build release APK (R8 integrity)
         run: flutter build apk --release --target-platform android-arm64
       - name: Release APK size gate (20 MB)
-      run: |
-        SIZE=$(stat -c%s build/app/outputs/flutter-apk/app-release.apk)
-        LIMIT=$((20 * 1024 * 1024))
-        echo "app-release.apk: $SIZE bytes (limit: $LIMIT bytes)"
-        if [ "$SIZE" -gt "$LIMIT" ]; then
-          echo "::error::Release APK exceeds 20 MB: $SIZE bytes > $LIMIT bytes"
-          exit 1
-        fi
+        run: |
+          SIZE=$(stat -c%s build/app/outputs/flutter-apk/app-release.apk)
+          LIMIT=$((20 * 1024 * 1024))
+          echo "app-release.apk: $SIZE bytes (limit: $LIMIT bytes)"
+          if [ "$SIZE" -gt "$LIMIT" ]; then
+            echo "::error::Release APK exceeds 20 MB: $SIZE bytes > $LIMIT bytes"
+            exit 1
+          fi
       - name: Verify release dex (JNI signature gate)
         run: |
           DEXDUMP=$(ls "$ANDROID_HOME"/build-tools/*/dexdump | sort -V | tail -1)
