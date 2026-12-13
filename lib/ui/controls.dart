@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 
 import '../theme/design_tokens.dart';
 
@@ -383,7 +384,7 @@ class AppleCheckCircle extends StatelessWidget {
                 ),
               ),
               child: value
-                  ? Icon(Icons.check, size: size * 0.68, color: Colors.white)
+                  ? Icon(CupertinoIcons.checkmark, size: size * 0.68, color: Colors.white)
                   : null,
             ),
           ),
@@ -446,14 +447,14 @@ class AppleStepper extends StatelessWidget {
       child: Row(
         children: [
           half(
-            Icons.remove,
+            CupertinoIcons.minus,
             value > min,
             () => onChanged((value - step).clamp(min, max)),
             '减少',
           ),
           Container(width: 0.6, height: 20, color: scheme.outlineVariant),
           half(
-            Icons.add,
+            CupertinoIcons.plus,
             value < max,
             () => onChanged((value + step).clamp(min, max)),
             '增加',

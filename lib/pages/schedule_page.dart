@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 
 import '../data/models.dart';
 import '../data/repos.dart';
@@ -113,7 +114,7 @@ class _SchedulePageState extends State<SchedulePage> {
             ),
             if (events.isEmpty)
               EmptyState(
-                icon: Icons.event_note_outlined,
+                icon: CupertinoIcons.list_bullet,
                 title: '这一天没有日程',
                 hint: '给这一天添加课程、会议或安排。',
                 actionLabel: '新建日程',
@@ -419,14 +420,14 @@ class _MonthCalendar extends StatelessWidget {
                 IconButton(
                   onPressed: () =>
                       onMonthChanged(DateTime(month.year, month.month - 1)),
-                  icon: const Icon(Icons.chevron_left, size: 22),
+                  icon: const Icon(CupertinoIcons.chevron_left, size: 22),
                   color: kSystemBlue,
                   tooltip: '上个月',
                 ),
                 IconButton(
                   onPressed: () =>
                       onMonthChanged(DateTime(month.year, month.month + 1)),
-                  icon: const Icon(Icons.chevron_right, size: 22),
+                  icon: const Icon(CupertinoIcons.chevron_right, size: 22),
                   color: kSystemBlue,
                   tooltip: '下个月',
                 ),
@@ -702,14 +703,14 @@ class _EventCardState extends State<_EventCard> {
                             final actions = [
                               IconButton(
                                 onPressed: widget.onDetails,
-                                icon: const Icon(Icons.info_outline, size: 20),
+                                icon: const Icon(CupertinoIcons.info_circle, size: 20),
                                 color: scheme.onSurfaceVariant,
                                 tooltip: '查看详情',
                               ),
                               IconButton(
                                 onPressed: widget.onDelete,
                                 icon: const Icon(
-                                  Icons.delete_outline,
+                                  CupertinoIcons.trash,
                                   size: 20,
                                 ),
                                 color: scheme.onSurfaceVariant,
@@ -999,7 +1000,7 @@ class _EventEditorState extends State<_EventEditor> {
                       if (onClear == null) ...[
                         const SizedBox(width: LayoutTokens.relatedGap),
                         Icon(
-                          Icons.chevron_right,
+                          CupertinoIcons.chevron_right,
                           color: scheme.onSurfaceVariant,
                         ),
                       ],
@@ -1015,7 +1016,7 @@ class _EventEditorState extends State<_EventEditor> {
             padding: const EdgeInsets.only(right: LayoutTokens.compactGap),
             child: IconButton(
               onPressed: _saving ? null : onClear,
-              icon: const Icon(Icons.clear),
+              icon: const Icon(CupertinoIcons.xmark),
               tooltip: '清除$label',
             ),
           ),
@@ -1102,7 +1103,7 @@ class _EventEditorState extends State<_EventEditor> {
           _pickerRow(
             label: '日期',
             value: fmtDate(_date),
-            icon: Icons.event_outlined,
+            icon: CupertinoIcons.calendar,
             onTap: _pickDate,
           ),
           Divider(
@@ -1114,7 +1115,7 @@ class _EventEditorState extends State<_EventEditor> {
           _pickerRow(
             label: '开始时间',
             value: fmt(_start),
-            icon: Icons.schedule_outlined,
+            icon: CupertinoIcons.clock,
             onTap: () => _pickTime(true),
           ),
           Divider(
@@ -1126,7 +1127,7 @@ class _EventEditorState extends State<_EventEditor> {
           _pickerRow(
             label: '结束时间',
             value: _end == null ? '未设置' : fmt(_end!),
-            icon: Icons.schedule_outlined,
+            icon: CupertinoIcons.clock,
             onTap: () => _pickTime(false),
             onClear: _end == null ? null : () => setState(() => _end = null),
           ),

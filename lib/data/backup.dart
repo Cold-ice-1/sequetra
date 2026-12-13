@@ -183,7 +183,7 @@ class BackupImportResult {
 ///   "kind": "sequetra-backup",
 ///   "schemaVersion": 1,
 ///   "exportedAt": "2026-12-12T20:00:00.000",
-///   "appVersion": "1.0.1+21",
+///   "appVersion": "1.2.0+23",
 ///   "data": {
 ///     "days": [...], "study": [...], "studyGoal": "...",
 ///     "schedule": [...], "focusDays": {"2026-12-12": {...}},
@@ -200,7 +200,7 @@ class BackupImportResult {
 abstract final class SequetraBackup {
   static const int schemaVersion = 1;
   static const String kind = 'sequetra-backup';
-  static const String appVersion = '1.0.1+21';
+  static const String appVersion = '1.2.0+23';
 
   /// Refuse absurd pastes before spending time decoding them.
   static const int maxChars = 5000000;

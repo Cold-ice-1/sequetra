@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 
 import '../data/models.dart';
 import '../data/repos.dart';
@@ -67,7 +68,7 @@ class StudyPage extends StatelessWidget {
                       ),
                       QuietIconButton(
                         onPressed: () => _editGoal(context, repo),
-                        icon: Icons.edit_outlined,
+                        icon: CupertinoIcons.pencil,
                         tooltip: '编辑目标',
                       ),
                     ],
@@ -112,10 +113,14 @@ class StudyPage extends StatelessWidget {
                 ],
               ),
             ),
+            if (repo.createdToday().isNotEmpty) ...[
+              const SizedBox(height: LayoutTokens.sectionGap),
+              _TodayRecord(tasks: repo.createdToday()),
+            ],
             const SizedBox(height: LayoutTokens.sectionGap),
             if (repo.items.isEmpty)
               EmptyState(
-                icon: Icons.auto_stories_outlined,
+                icon: CupertinoIcons.book,
                 title: '还没有任务',
                 hint: '新建第一个学习任务，进度会从这里开始累计。',
                 actionLabel: '新建任务',
@@ -650,17 +655,21 @@ class _TaskCardState extends State<_TaskCard>
                     : () {
                         if (canInteract()) widget.onEdit();
                       },
-                icon: Icons.edit_outlined,
+                icon: CupertinoIcons.pencil,
                 tooltip: '编辑',
               ),
               QuietIconButton(
                 onPressed: !enabled ? null : () => _delete(current),
-                icon: Icons.delete_outline,
+                icon: CupertinoIcons.trash,
                 tooltip: '删除',
               ),
             ],
           ),
-          if (task.done || task.due != null || task.repeatLabel != null)
+          if (task.done ||
+              task.due != null ||
+              task.repeatLabel != null ||
+              task.kind != StudyKind.task ||
+              task.review != null)
             Padding(
               padding: const EdgeInsets.only(left: 48),
               child: _meta(theme),
@@ -762,6 +771,15 @@ class _TaskCardState extends State<_TaskCard>
             ),
             side: BorderSide.none,
           ),
+        if (task.kind != StudyKind.task) Text(task.kind.label, style: style),
+        if (task.review != null)
+          Text(
+            task.review!.statusLabel(DateTime.now()),
+            style: style?.copyWith(
+              color: task.reviewDue ? kSystemBlue : null,
+              fontWeight: task.reviewDue ? FontWeight.w600 : null,
+            ),
+          ),
         if (task.due != null) Text('截止 ${fmtDate(task.due!)}', style: style),
         if (task.repeatLabel != null) Text(task.repeatLabel!, style: style),
       ],
@@ -793,6 +811,11 @@ class _TaskEditorState extends State<_TaskEditor> {
   bool _missing = false;
   late DateTime? _due = widget.task.due;
   late String? _repeat = widget.task.repeatLabel;
+  late StudyKind _kind = widget.task.kind;
+  late final TextEditingController _content = TextEditingController(
+    text: widget.task.content ?? '',
+  );
+  late bool _reviewOn = widget.task.review != null;
   // Detached drafts keep completion attached to its own row through removals.
   // Cancelling the sheet must not mutate the repository's SubTask objects.
   late final List<SubTask> _subs = [
@@ -803,6 +826,7 @@ class _TaskEditorState extends State<_TaskEditor> {
   @override
   void dispose() {
     _title.dispose();
+    _content.dispose();
     _titleFocus.dispose();
     super.dispose();
   }
@@ -844,6 +868,16 @@ class _TaskEditorState extends State<_TaskEditor> {
           if (sub.title.trim().isNotEmpty)
             SubTask(title: sub.title.trim(), done: sub.done),
       ],
+      kind: _kind,
+      content: _kind == StudyKind.task || _content.text.trim().isEmpty
+          ? null
+          : _content.text.trim(),
+      // Keep an existing plan's progress; start a fresh one only
+      // when the curve is newly switched on.
+      review: !_reviewOn
+          ? null
+          : (widget.task.review ?? ReviewPlan.start(DateTime.now())),
+      createdAt: widget.task.createdAt,
     );
     setState(() {
       _saving = true;
@@ -927,7 +961,7 @@ class _TaskEditorState extends State<_TaskEditor> {
         const SizedBox(width: LayoutTokens.compactGap),
         IconButton(
           onPressed: _saving ? null : () => setState(() => _subs.remove(sub)),
-          icon: const Icon(Icons.remove_circle_outline),
+          icon: const Icon(CupertinoIcons.minus_circle),
           tooltip: '删除子任务 $number',
         ),
       ],
@@ -997,7 +1031,7 @@ class _TaskEditorState extends State<_TaskEditor> {
                         padding: const EdgeInsets.all(LayoutTokens.cardInset),
                         child: Row(
                           children: [
-                            Icon(Icons.event_outlined, color: kSystemBlue),
+                            Icon(CupertinoIcons.calendar, color: kSystemBlue),
                             const SizedBox(width: LayoutTokens.relatedGap),
                             Expanded(
                               child: Column(
@@ -1020,7 +1054,7 @@ class _TaskEditorState extends State<_TaskEditor> {
                             if (_due == null) ...[
                               const SizedBox(width: LayoutTokens.relatedGap),
                               Icon(
-                                Icons.chevron_right,
+                                CupertinoIcons.chevron_right,
                                 color: scheme.onSurfaceVariant,
                               ),
                             ],
@@ -1040,11 +1074,73 @@ class _TaskEditorState extends State<_TaskEditor> {
                     onPressed: _saving
                         ? null
                         : () => setState(() => _due = null),
-                    icon: const Icon(Icons.clear),
+                    icon: const Icon(CupertinoIcons.xmark),
                     tooltip: '清除截止日期',
                   ),
                 ),
             ],
+          ),
+        ]),
+        const SizedBox(height: LayoutTokens.sectionGap),
+        _section('类型与复习', [
+          Padding(
+            padding: const EdgeInsets.all(LayoutTokens.cardInset),
+            child: Wrap(
+              spacing: LayoutTokens.relatedGap,
+              runSpacing: LayoutTokens.compactGap,
+              children: [
+                for (final kind in StudyKind.values)
+                  ChoiceChip(
+                    label: Text(kind.label),
+                    selected: _kind == kind,
+                    showCheckmark: false,
+                    selectedColor: lightBlueContainerOf(context),
+                    labelStyle: TextStyle(
+                      color: _kind == kind
+                          ? onLightBlueContainerOf(context)
+                          : scheme.onSurface,
+                    ),
+                    onSelected: _saving
+                        ? null
+                        : (_) => setState(() {
+                            _kind = kind;
+                            if (widget.task.review == null) {
+                              _reviewOn = kind == StudyKind.words;
+                            }
+                          }),
+                  ),
+              ],
+            ),
+          ),
+          if (_kind != StudyKind.task) ...[
+            Divider(height: 1, color: scheme.outlineVariant),
+            Padding(
+              padding: const EdgeInsets.all(LayoutTokens.cardInset),
+              child: TextField(
+                controller: _content,
+                readOnly: _saving,
+                maxLines: _kind == StudyKind.words ? 4 : 3,
+                minLines: 2,
+                decoration: InputDecoration(
+                  labelText: _kind == StudyKind.words ? '单词（每行一个）' : '日志内容',
+                  hintText: _kind == StudyKind.words
+                      ? '例如：abandon - 放弃'
+                      : '今天记了啥，写下来。',
+                  border: const OutlineInputBorder(),
+                ),
+              ),
+            ),
+          ],
+          Divider(height: 1, color: scheme.outlineVariant),
+          SwitchListTile(
+            title: const Text('按遗忘曲线复习'),
+            subtitle: Text(
+              widget.task.review != null && _reviewOn
+                  ? widget.task.review!.statusLabel(DateTime.now())
+                  : '明天第一次复习，之后 2 / 4 / 7 / 15 / 30 天。',
+            ),
+            value: _reviewOn,
+            onChanged: _saving ? null : (v) => setState(() => _reviewOn = v),
           ),
         ]),
         const SizedBox(height: LayoutTokens.sectionGap),
@@ -1091,7 +1187,7 @@ class _TaskEditorState extends State<_TaskEditor> {
             onPressed: _saving
                 ? null
                 : () => setState(() => _subs.add(SubTask(title: ''))),
-            icon: const Icon(Icons.add, size: 18),
+            icon: const Icon(CupertinoIcons.plus, size: 18),
             label: const Text('添加子任务'),
           ),
         ]),
@@ -1142,6 +1238,65 @@ class _TaskEditorState extends State<_TaskEditor> {
             );
           },
         ),
+      ],
+    );
+  }
+}
+
+/// 今天记了啥: entries created today, newest first, with kind tags.
+class _TodayRecord extends StatelessWidget {
+  const _TodayRecord({required this.tasks});
+  final List<StudyTask> tasks;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Semantics(
+          header: true,
+          child: Text(
+            '今天记了啥 · ${tasks.length}',
+            style: theme.textTheme.titleSmall,
+          ),
+        ),
+        const SizedBox(height: LayoutTokens.relatedGap),
+        for (final task in tasks)
+          Padding(
+            padding: const EdgeInsets.symmetric(
+              vertical: LayoutTokens.compactGap,
+            ),
+            child: Row(
+              children: [
+                Icon(
+                  task.kind == StudyKind.words
+                      ? CupertinoIcons.textformat_abc
+                      : task.kind == StudyKind.journal
+                      ? CupertinoIcons.doc_text
+                      : CupertinoIcons.checkmark_circle,
+                  size: 18,
+                  color: kSystemBlue,
+                ),
+                const SizedBox(width: LayoutTokens.relatedGap),
+                Expanded(
+                  child: Text(
+                    task.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.bodyMedium,
+                  ),
+                ),
+                Text(
+                  task.kind.label,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+          ),
       ],
     );
   }

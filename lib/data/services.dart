@@ -1,9 +1,11 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'backup.dart';
+import 'notifications.dart';
 import 'repos.dart';
 
 /// One module that failed to load at startup and was degraded instead
@@ -117,6 +119,18 @@ class Services {
       AppDataKeys.studySeeded,
       () => study.seedIfFirstRun(),
       issues,
+    );
+
+    // Schedule reminders follow the repo: rebuild on every change
+    // (add/edit/delete/undo/import reload all notify). Fail-soft —
+    // notifications must never block startup.
+    schedule.addListener(() {
+      unawaited(
+        NotificationService.instance.syncScheduleReminders(schedule.items),
+      );
+    });
+    unawaited(
+      NotificationService.instance.syncScheduleReminders(schedule.items),
     );
 
     return Services._(days, study, schedule, focus, issues);

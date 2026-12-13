@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/physics.dart';
 
 import '../motion/motion.dart';
@@ -46,11 +47,11 @@ class TickRuler extends StatelessWidget {
           width: constraints.hasBoundedWidth ? constraints.maxWidth : 160,
           height: height,
           child: CustomPaint(
-          painter: _TickRulerPainter(
-            tick: scheme.outlineVariant,
-            lead: kSystemBlue,
-            leadFraction: leadFraction.clamp(0.0, 1.0),
-          ),
+            painter: _TickRulerPainter(
+              tick: scheme.outlineVariant,
+              lead: kSystemBlue,
+              leadFraction: leadFraction.clamp(0.0, 1.0),
+            ),
             size: Size.infinite,
           ),
         ),
@@ -154,7 +155,11 @@ class SmallBlueAddButton extends StatelessWidget {
                   color: kSystemBlue,
                   shape: BoxShape.circle,
                 ),
-                child: const Icon(Icons.add, size: 20, color: Colors.white),
+                child: const Icon(
+                  CupertinoIcons.plus,
+                  size: 20,
+                  color: Colors.white,
+                ),
               ),
             ),
           ),
@@ -729,20 +734,102 @@ Future<T?> showEditorSheet<T>(BuildContext context, Widget child) {
           padding: EdgeInsets.only(
             bottom: MediaQuery.viewInsetsOf(context).bottom,
           ),
-          child: SingleChildScrollView(
-            primary: false,
-            child: SafeArea(
-              top: false,
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(24, 4, 24, 24),
-                child: child,
-              ),
-            ),
-          ),
+          child: _DragDismissScroll(child: child),
         ),
       ),
     ),
   );
+}
+
+/// Scrollable editor content with pull-down-to-dismiss.
+///
+/// The inner [SingleChildScrollView] wins the vertical-drag arena,
+/// which used to leave only the tiny drag handle able to close the
+/// sheet ("下拉关不掉"). A [Listener] watches the raw pointer
+/// stream beside the arena: once the content is scrolled to its
+/// top, further downward travel past a threshold dismisses, as
+/// does a fast downward fling from the top. Scrolling up and
+/// ordinary content scrolling are untouched.
+class _DragDismissScroll extends StatefulWidget {
+  const _DragDismissScroll({required this.child});
+  final Widget child;
+
+  @override
+  State<_DragDismissScroll> createState() => _DragDismissScrollState();
+}
+
+class _DragDismissScrollState extends State<_DragDismissScroll> {
+  final ScrollController _scroll = ScrollController();
+  int? _pointer;
+  double _baselineY = 0;
+  double _lastY = 0;
+  Duration _lastStamp = Duration.zero;
+  double _velocity = 0;
+  bool _dismissed = false;
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  bool get _atTop => !_scroll.hasClients || _scroll.offset <= 0.5;
+
+  void _onDown(PointerDownEvent e) {
+    if (_pointer != null) return;
+    _pointer = e.pointer;
+    _baselineY = e.position.dy;
+    _lastY = e.position.dy;
+    _lastStamp = e.timeStamp;
+    _velocity = 0;
+  }
+
+  void _onMove(PointerMoveEvent e) {
+    if (e.pointer != _pointer || _dismissed) return;
+    final dt = (e.timeStamp - _lastStamp).inMicroseconds / 1e6;
+    if (dt > 0) {
+      final v = (e.position.dy - _lastY) / dt;
+      _velocity = _velocity * 0.7 + v * 0.3;
+    }
+    _lastY = e.position.dy;
+    _lastStamp = e.timeStamp;
+    if (!_atTop) {
+      // Still draining content scroll: the dismiss baseline follows
+      // the finger so only travel past the top counts.
+      _baselineY = e.position.dy;
+      return;
+    }
+    final travel = e.position.dy - _baselineY;
+    if (travel > 96 || (travel > 48 && _velocity > 650)) {
+      _dismissed = true;
+      Navigator.of(context).maybePop();
+    }
+  }
+
+  void _onEnd(PointerEvent e) {
+    if (e.pointer == _pointer) _pointer = null;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Listener(
+      onPointerDown: _onDown,
+      onPointerMove: _onMove,
+      onPointerUp: _onEnd,
+      onPointerCancel: _onEnd,
+      child: SingleChildScrollView(
+        controller: _scroll,
+        primary: false,
+        child: SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(24, 4, 24, 24),
+            child: widget.child,
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 /// Liquid morph entrance for editor sheets: the sheet grows from

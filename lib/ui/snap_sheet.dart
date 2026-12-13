@@ -49,6 +49,8 @@ class SnapSheetState extends State<SnapSheet>
   Duration _lastStamp = Duration.zero;
   int? _activePointer;
   bool _settlingToClose = false;
+  double? _lastAvailable;
+  double _extentAtDown = 0;
 
   @override
   void initState() {
@@ -93,6 +95,7 @@ class SnapSheetState extends State<SnapSheet>
   void _onDown(PointerDownEvent e) {
     if (_activePointer != null) return; // first pointer owns the sheet
     _activePointer = e.pointer;
+    _extentAtDown = _extent.value;
     _extent.stop();
     _lastY = e.position.dy;
     _lastStamp = e.timeStamp;
@@ -149,28 +152,50 @@ class SnapSheetState extends State<SnapSheet>
 
   void _settle(double maxExtent) {
     final stops = widget.detents.map((f) => f * maxExtent).toList();
-    final projected = _extent.value + _pointerVelocity * 0.099;
-    // Candidates: every detent, plus 0 (dismiss) when projected below half
-    // of the lowest stop.
-    final candidates = <double>[
-      if (projected < stops.first * 0.55) 0,
-      ...stops,
-    ];
-    var target = candidates.first;
-    var best = double.infinity;
-    for (final c in candidates) {
-      final d = (projected - c).abs();
-      if (d < best) {
-        best = d;
-        target = c;
-      }
+    // Pointer velocity is positive when moving down; extent velocity
+    // is its negation. Project where the sheet is heading.
+    final projected = _extent.value - _pointerVelocity * 0.099;
+    // Dismiss when the projection falls clearly below the lowest
+    // stop, or on a decisive downward fling from near it. The old
+    // 0.55-of-stop threshold demanded an unrealistically long drag
+    // (especially with the keyboard up) and read as "won't close".
+    // Only a drag that started at (near) the lowest stop can
+    // dismiss; from a higher stop the same pull settles back to
+    // the lowest stop instead of closing under the finger.
+    final fromLowest = _extentAtDown <= stops.first + 24;
+    final dismiss =
+        fromLowest &&
+        (projected < stops.first - 110 ||
+            (_pointerVelocity > 700 && _extent.value < stops.first + 24));
+    // Directional snap: a deliberate pull past the starting stop
+    // settles on the adjacent stop even if it never crossed the
+    // midpoint, so short drags still expand/collapse the sheet
+    // instead of springing back (which trapped the taller form's
+    // save button below the fold).
+    double target;
+    if (dismiss) {
+      target = 0;
+    } else if (_extent.value > _extentAtDown + 24) {
+      target = stops.firstWhere(
+        (c) => c > _extentAtDown + 24,
+        orElse: () => stops.last,
+      );
+    } else if (_extent.value < _extentAtDown - 24) {
+      target = stops.lastWhere(
+        (c) => c < _extentAtDown - 24,
+        orElse: () => stops.first,
+      );
+    } else {
+      target = stops.reduce(
+        (a, b) => (projected - a).abs() <= (projected - b).abs() ? a : b,
+      );
     }
     if (target == 0) {
       close();
     } else {
       _springTo(
         target,
-        _pointerVelocity,
+        -_pointerVelocity,
         strong: _pointerVelocity.abs() >= 300,
       );
     }
@@ -180,6 +205,22 @@ class SnapSheetState extends State<SnapSheet>
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final available = _availableHeight(context);
+    // Keyboard opening/closing changes the available height. Rescale
+    // the extent by the same ratio so the sheet keeps its detent
+    // fraction instead of suddenly sitting above the top stop —
+    // which used to swallow the whole dismiss drag.
+    final last = _lastAvailable;
+    if (last != null && last > 0 && (available - last).abs() > 1) {
+      if (_activePointer == null && !_settlingToClose) {
+        final scaled = _extent.value * available / last;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && _activePointer == null) {
+            _extent.value = scaled.clamp(0, available).toDouble();
+          }
+        });
+      }
+    }
+    _lastAvailable = available;
     return AnimatedBuilder(
       animation: _extent,
       builder: (context, _) {

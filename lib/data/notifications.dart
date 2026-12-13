@@ -1,0 +1,190 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:timezone/data/latest_all.dart' as tz_data;
+import 'package:timezone/timezone.dart' as tz;
+
+import 'models.dart';
+
+/// Local notifications: focus-complete (immediate) and schedule
+/// reminders (inexact, no exact-alarm permission).
+///
+/// Every entry point is fail-soft: a missing platform implementation
+/// (tests, desktop), a denied permission or a plugin error must never
+/// break the feature that triggered the notification. The enabled
+/// switch lives in SharedPreferences; the OS permission is queried
+/// live so the settings row can report the truth.
+class NotificationService {
+  NotificationService._();
+
+  static final NotificationService instance = NotificationService._();
+
+  static const String enabledKey = 'seq.notifications.enabled';
+  static const int _focusId = 1001;
+
+  /// Schedule reminder ids live in [_scheduleIdBase, +2^30) so a sync
+  /// can cancel exactly its own pending requests.
+  static const int _scheduleIdBase = 2000;
+
+  final FlutterLocalNotificationsPlugin _plugin =
+      FlutterLocalNotificationsPlugin();
+  bool _initialized = false;
+  bool _available = false;
+
+  /// User switch (default on). Permission is separate: on Android 13+
+  /// nothing shows until POST_NOTIFICATIONS is granted, which the
+  /// settings row requests when the switch is turned on.
+  Future<bool> isEnabled() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      return prefs.getBool(enabledKey) ?? true;
+    } catch (_) {
+      return true;
+    }
+  }
+
+  Future<void> setEnabled(bool enabled) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(enabledKey, enabled);
+    } catch (_) {}
+    if (!enabled) await _cancelScheduleReminders();
+  }
+
+  Future<bool> _ensureInit() async {
+    if (_initialized) return _available;
+    _initialized = true;
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
+      return _available = false;
+    }
+    try {
+      tz_data.initializeTimeZones();
+      final ok = await _plugin.initialize(
+        const InitializationSettings(
+          android: AndroidInitializationSettings('@mipmap/ic_launcher'),
+        ),
+      );
+      return _available = ok ?? false;
+    } catch (_) {
+      return _available = false;
+    }
+  }
+
+  /// OS-level permission state; null when unknown/unavailable.
+  Future<bool?> permissionGranted() async {
+    if (!await _ensureInit()) return null;
+    try {
+      return await _plugin
+          .resolvePlatformSpecificImplementation<
+            AndroidFlutterLocalNotificationsPlugin
+          >()
+          ?.areNotificationsEnabled();
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Ask for POST_NOTIFICATIONS (Android 13+). Returns the grant
+  /// state, or null when the platform cannot answer.
+  Future<bool?> requestPermission() async {
+    if (!await _ensureInit()) return null;
+    try {
+      return await _plugin
+          .resolvePlatformSpecificImplementation<
+            AndroidFlutterLocalNotificationsPlugin
+          >()
+          ?.requestNotificationsPermission();
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static const NotificationDetails _focusDetails = NotificationDetails(
+    android: AndroidNotificationDetails(
+      'sequetra_focus',
+      '专注完成',
+      channelDescription: '专注计时结束时提醒',
+      importance: Importance.high,
+      priority: Priority.high,
+    ),
+  );
+
+  static const NotificationDetails _scheduleDetails = NotificationDetails(
+    android: AndroidNotificationDetails(
+      'sequetra_schedule',
+      '日程提醒',
+      channelDescription: '日程开始时提醒',
+      importance: Importance.high,
+      priority: Priority.high,
+    ),
+  );
+
+  /// 专注/休息结束的即时通知。计时结束时 app 通常存活，直接 show，
+  /// 不需要精确闹钟权限。
+  Future<void> showFocusFinished({
+    required bool wasFocus,
+    required int minutes,
+  }) async {
+    if (!await isEnabled() || !await _ensureInit()) return;
+    try {
+      await _plugin.show(
+        _focusId,
+        wasFocus ? '专注完成' : '休息结束',
+        wasFocus ? '已专注 $minutes 分钟，休息一下吧。' : '回来继续专注吧。',
+        _focusDetails,
+      );
+    } catch (_) {}
+  }
+
+  int _scheduleIdFor(String eventId) =>
+      _scheduleIdBase + (eventId.hashCode & 0x3fffffff);
+
+  Future<void> _cancelScheduleReminders() async {
+    if (!await _ensureInit()) return;
+    try {
+      final pending = await _plugin.pendingNotificationRequests();
+      for (final request in pending) {
+        if (request.id >= _scheduleIdBase) {
+          await _plugin.cancel(request.id);
+        }
+      }
+    } catch (_) {}
+  }
+
+  /// Rebuild all schedule reminders from [events]: cancel ours, then
+  /// schedule every future event at its start time. Inexact mode —
+  /// minute-level drift is acceptable and avoids the exact-alarm
+  /// permission entirely.
+  ///
+  /// The instant is computed from the local wall time and handed to
+  /// the plugin as a UTC TZDateTime, so no device time-zone name
+  /// lookup is needed and one-off reminders land correctly.
+  Future<void> syncScheduleReminders(List<ScheduleEvent> events) async {
+    if (!await _ensureInit()) return;
+    await _cancelScheduleReminders();
+    if (!await isEnabled()) return;
+    final now = DateTime.now();
+    for (final event in events) {
+      final start = DateTime(
+        event.date.year,
+        event.date.month,
+        event.date.day,
+      ).add(Duration(minutes: event.startMinutes));
+      if (!start.isAfter(now)) continue;
+      try {
+        await _plugin.zonedSchedule(
+          _scheduleIdFor(event.id),
+          event.title,
+          event.note == null || event.note!.isEmpty
+              ? '${event.timeLabel} 开始'
+              : event.note,
+          tz.TZDateTime.from(start.toUtc(), tz.UTC),
+          _scheduleDetails,
+          androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+        );
+      } catch (_) {}
+    }
+  }
+}

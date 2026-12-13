@@ -1,8 +1,7 @@
 name: xushi
 description: 序时 Sequetra · Time, Beautifully Ordered. — Flutter 正式工程（主题系统 / 动态 Dock / 页面转场 / 物理 Sheet / Liquid Glass）
 publish_to: 'none'
-# Licensed under Apache License 2.0; see LICENSE and NOTICE.
-version: 1.1.0+22
+version: 1.2.0+23
 
 environment:
   sdk: '^3.13.0'
@@ -19,6 +18,13 @@ dependencies:
   # BackdropLayer primitives for true SDF lens refraction; pinned
   # exactly so a silent minor upgrade cannot change the optics.
   fluid_glass: 0.6.0
+  # SF Symbols-style glyphs (MIT). The icon font only; widgets come
+  # from flutter/cupertino.dart.
+  cupertino_icons: ^1.0.9
+  # Local notifications: focus-complete + schedule reminders.
+  # Pinned to the 19.x API surface this code is written against.
+  flutter_local_notifications: ^19.5.0
+  timezone: ^0.10.1
 
 dev_dependencies:
   flutter_test:

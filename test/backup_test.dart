@@ -70,7 +70,7 @@ String _envelope(
   'kind': kind,
   'schemaVersion': schemaVersion,
   'exportedAt': '2026-12-12T20:00:00.000',
-  'appVersion': '1.0.1+21',
+  'appVersion': '1.2.0+23',
   'data': data,
 });
 
@@ -168,7 +168,7 @@ void main() {
         final envelope = jsonDecode(text) as Map<String, dynamic>;
         expect(envelope['kind'], 'sequetra-backup');
         expect(envelope['schemaVersion'], SequetraBackup.schemaVersion);
-        expect(envelope['appVersion'], '1.0.1+21');
+        expect(envelope['appVersion'], '1.2.0+23');
 
         final parsed = SequetraBackup.parse(text);
         expect(parsed.preview.days, 1);

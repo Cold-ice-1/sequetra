@@ -229,7 +229,29 @@ class StudyRepo extends JsonRepo<StudyTask> {
 
   int get doneCount => items.where((e) => e.done).length;
 
-  Future<void> add(StudyTask task) => _changeItems((next) => next.add(task));
+  /// Entries whose forgetting-curve review is due today or earlier,
+  /// most overdue first. Computed on open — no background work.
+  List<StudyTask> dueReviews([DateTime? today]) {
+    final day = ReviewPlan.dayOf(today ?? DateTime.now());
+    final due =
+        items.where((t) => !t.done && (t.review?.isDue(day) ?? false)).toList()
+          ..sort((a, b) => a.review!.nextDue.compareTo(b.review!.nextDue));
+    return due;
+  }
+
+  /// 今天记了啥: entries created today, newest first.
+  List<StudyTask> createdToday([DateTime? today]) {
+    final day = ReviewPlan.dayOf(today ?? DateTime.now());
+    return items.where((t) => ReviewPlan.dayOf(t.createdAt) == day).toList()
+      ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+  }
+
+  Future<void> add(StudyTask task) {
+    if (task.createdAt.millisecondsSinceEpoch == 0) {
+      task.createdAt = DateTime.now();
+    }
+    return _changeItems((next) => next.add(task));
+  }
 
   Future<void> update(StudyTask task) async {
     final snapshot = StudyTask.fromJson(task.toJson());

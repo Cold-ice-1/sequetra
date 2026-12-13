@@ -2,7 +2,9 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 
+import '../data/notifications.dart';
 import '../data/repos.dart';
 import '../data/services.dart';
 import '../motion/motion.dart';
@@ -339,6 +341,13 @@ class _FocusPageState extends State<FocusPage> {
       _endAt = null;
       _remaining = Duration(minutes: _phaseMinutes(repo));
     });
+    // Immediate local notification; fail-soft inside the service.
+    unawaited(
+      NotificationService.instance.showFocusFinished(
+        wasFocus: completedFocus,
+        minutes: repo.focusMinutes,
+      ),
+    );
   }
 
   void _switchPhase(_Phase phase, dynamic repo) {
@@ -417,8 +426,8 @@ class _FocusPageState extends State<FocusPage> {
                     : (_remaining > Duration.zero ? _start : null),
                 icon: Icon(
                   _run == _Run.running
-                      ? Icons.pause_rounded
-                      : Icons.play_arrow_rounded,
+                      ? CupertinoIcons.pause
+                      : CupertinoIcons.play_fill,
                   size: 22,
                 ),
                 label: Text(switch (_run) {
@@ -445,7 +454,10 @@ class _FocusPageState extends State<FocusPage> {
               // capsule, no outline box competing with it.
               TextButton.icon(
                 onPressed: () => _reset(repo),
-                icon: const Icon(Icons.restart_alt, size: 18),
+                icon: const Icon(
+                  CupertinoIcons.arrow_counterclockwise,
+                  size: 18,
+                ),
                 label: const Text('重置'),
                 style: TextButton.styleFrom(
                   foregroundColor: scheme.onSurfaceVariant,
@@ -564,7 +576,7 @@ class _FocusPageState extends State<FocusPage> {
                             LayoutTokens.controlMinHeight,
                           ),
                         ),
-                        icon: const Icon(Icons.refresh),
+                        icon: const Icon(CupertinoIcons.arrow_clockwise),
                         label: const Text('重试保存'),
                       ),
                     ],
@@ -959,7 +971,7 @@ class _StepperRow extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     half(
-                      icon: Icons.remove,
+                      icon: CupertinoIcons.minus,
                       tooltip: '减少$label',
                       onPressed: onChanged == null || value <= 1
                           ? null
@@ -971,7 +983,7 @@ class _StepperRow extends StatelessWidget {
                       color: scheme.outlineVariant.withValues(alpha: 0.7),
                     ),
                     half(
-                      icon: Icons.add,
+                      icon: CupertinoIcons.plus,
                       tooltip: '增加$label',
                       onPressed: onChanged == null || value >= 180
                           ? null

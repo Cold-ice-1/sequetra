@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 
 import '../data/lunar.dart';
 import '../data/models.dart';
@@ -47,7 +48,7 @@ class DaysPage extends StatelessWidget {
             const SizedBox(height: LayoutTokens.actionGap),
             if (days.isEmpty)
               EmptyState(
-                icon: Icons.calendar_month_outlined,
+                icon: CupertinoIcons.calendar,
                 title: '还没有重要日',
                 hint: '添加生日、纪念日或节日，开始倒计时。',
                 actionLabel: '新建重要日',
@@ -637,12 +638,12 @@ class _DayRowState extends State<_DayRow> with AutomaticKeepAliveClientMixin {
                       : () {
                           if (_canInteract) widget.onDetails();
                         },
-                  icon: Icons.info_outline,
+                  icon: CupertinoIcons.info_circle,
                   tooltip: '查看详情',
                 ),
                 QuietIconButton(
                   onPressed: !enabled ? null : () => _delete(day),
-                  icon: Icons.delete_outline,
+                  icon: CupertinoIcons.trash,
                   tooltip: '删除',
                 ),
               ],
@@ -875,7 +876,7 @@ class _DayEditorState extends State<_DayEditor> {
                   padding: const EdgeInsets.all(LayoutTokens.cardInset),
                   child: Row(
                     children: [
-                      Icon(Icons.event_outlined, color: kSystemBlue),
+                      Icon(CupertinoIcons.calendar, color: kSystemBlue),
                       const SizedBox(width: LayoutTokens.relatedGap),
                       Expanded(
                         child: Column(
@@ -900,7 +901,7 @@ class _DayEditorState extends State<_DayEditor> {
                         ),
                       ),
                       const SizedBox(width: LayoutTokens.relatedGap),
-                      Icon(Icons.chevron_right, color: scheme.onSurfaceVariant),
+                      Icon(CupertinoIcons.chevron_right, color: scheme.onSurfaceVariant),
                     ],
                   ),
                 ),

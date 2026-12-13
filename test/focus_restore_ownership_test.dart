@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:xushi/data/repos.dart';
@@ -45,14 +46,16 @@ class _FocusServices extends Fake implements Services {
 }
 
 Future<void> _showFocus(WidgetTester tester, FocusRepo repo) =>
-    tester.pumpWidget(MaterialApp(
-      home: Scaffold(
-        body: ServicesScope(
-          services: _FocusServices(repo),
-          child: const FocusPage(),
+    tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ServicesScope(
+            services: _FocusServices(repo),
+            child: const FocusPage(),
+          ),
         ),
       ),
-    ));
+    );
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -84,8 +87,9 @@ void main() {
           await _showFocus(tester, repo);
           await tester.pump();
           expect(repo.waiting, isTrue);
-          await tester
-              .tap(find.text(action == 'switch phase' ? '长休 15' : '重置'));
+          await tester.tap(
+            find.text(action == 'switch phase' ? '长休 15' : '重置'),
+          );
           await tester.pump();
           if (action == 'restart') {
             await tester.tap(find.text('开始'));
@@ -107,11 +111,13 @@ void main() {
         expect(find.text(cycle!), findsOneWidget);
         if (action == 'restart') {
           expect(next?['running'], isTrue);
-          expect(find.byIcon(Icons.pause_rounded), findsOneWidget);
+          expect(find.byIcon(CupertinoIcons.pause), findsOneWidget);
         } else {
           expect(repo.session, isNull);
           expect(
-              find.text(action == 'reset' ? '25:00' : '15:00'), findsOneWidget);
+            find.text(action == 'reset' ? '25:00' : '15:00'),
+            findsOneWidget,
+          );
           expect(find.text('准备开始'), findsOneWidget);
         }
         expect(tester.takeException(), isNull);
@@ -119,8 +125,9 @@ void main() {
       });
     }
 
-    testWidgets('disposed restore still finishes pending $stage once',
-        (tester) async {
+    testWidgets('disposed restore still finishes pending $stage once', (
+      tester,
+    ) async {
       final prefs = await SharedPreferences.getInstance();
       final repo = _RestoringRepo(prefs, delayHistory: delayHistory)..load();
       try {

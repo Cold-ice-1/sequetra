@@ -1,5 +1,6 @@
 import 'package:fluid_glass/fluid_glass.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:xushi/theme/design_tokens.dart';
 import 'package:xushi/theme/scheme_factory.dart';
@@ -152,7 +153,7 @@ void main() {
           ),
         ),
       );
-      await tester.tap(find.byIcon(Icons.add));
+      await tester.tap(find.byIcon(CupertinoIcons.plus));
       await tester.pump();
       expect(taps, 1);
       // Perf guardrail: small controls never sample the backdrop.

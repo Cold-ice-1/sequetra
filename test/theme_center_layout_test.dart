@@ -270,9 +270,9 @@ void main() {
           find.text('导入备份'),
           find.text('恢复导入前快照'),
           find.text('数据状态'),
-          find.text('未启用'), // 通知：如实未启用
+          find.byType(Switch), // 通知开关
           find.text('关于序时'),
-          find.text('1.0.1+21'),
+          find.text('1.2.0+23'),
         ]) {
           await _reach(tester, target);
         }
@@ -424,10 +424,11 @@ void main() {
     );
     await _reach(tester, find.text('可恢复'));
 
-    await _reach(tester, find.text('未启用'));
-    expect(find.textContaining('未接入系统通知插件'), findsOneWidget);
+    await _reach(tester, find.byType(Switch));
+    expect(find.textContaining('专注结束与日程开始时提醒'), findsOneWidget);
+    expect(find.text('开源许可'), findsNothing);
     await _tapRow(tester, '关于序时');
-    expect(find.textContaining('版本 1.0.1+21'), findsOneWidget);
+    expect(find.textContaining('版本 1.2.0+23'), findsOneWidget);
     await tester.tap(find.text('好'));
     await _animate(tester);
     await tester.pumpWidget(const SizedBox.shrink());

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:xushi/data/repos.dart';
@@ -13,18 +14,18 @@ const _sessionKey = 'seq.focus.session';
 const _journalKey = 'seq.focus.settlement.v1';
 
 Map<String, dynamic> _session() => {
-      'phase': 0,
-      'running': true,
-      'endAtMs': 1,
-      'remainingMs': 0,
-      'cycle': 2,
-    };
+  'phase': 0,
+  'running': true,
+  'endAtMs': 1,
+  'remainingMs': 0,
+  'cycle': 2,
+};
 
 // The plugin mutates its cache before a platform write is acknowledged.
 class _Prefs extends Fake implements SharedPreferences {
   _Prefs()
-      : cache = {_sessionKey: jsonEncode(_session())},
-        disk = {_sessionKey: jsonEncode(_session())};
+    : cache = {_sessionKey: jsonEncode(_session())},
+      disk = {_sessionKey: jsonEncode(_session())};
 
   final Map<String, Object> cache;
   final Map<String, Object> disk;
@@ -69,42 +70,50 @@ class _FocusServices extends Fake implements Services {
 }
 
 Future<void> _showFocus(WidgetTester tester, FocusRepo repo) =>
-    tester.pumpWidget(MaterialApp(
-      home: Scaffold(
-        body: ServicesScope(
-          services: _FocusServices(repo),
-          child: const FocusPage(),
+    tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ServicesScope(
+            services: _FocusServices(repo),
+            child: const FocusPage(),
+          ),
         ),
       ),
-    ));
+    );
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   for (final throws in [false, true]) {
     test(
-        'clear ${throws ? 'exception' : 'false'} retries without recording again',
-        () async {
-      final prefs = _Prefs()..throwOnFailure = throws;
-      final repo = FocusRepo(prefs)..load();
-      final snapshot = repo.session;
-      await expectLater(
-          repo.settleSession(snapshot, minutes: 25), throwsStateError);
-      expect(repo.session, isNull);
-      expect(prefs.cache[_sessionKey], isNull);
-      expect(prefs.disk[_sessionKey], isNotNull);
-      expect(repo.today.sessions, 1);
-      expect(repo.pendingSettlementSession, same(snapshot));
+      'clear ${throws ? 'exception' : 'false'} retries without recording again',
+      () async {
+        final prefs = _Prefs()..throwOnFailure = throws;
+        final repo = FocusRepo(prefs)..load();
+        final snapshot = repo.session;
+        await expectLater(
+          repo.settleSession(snapshot, minutes: 25),
+          throwsStateError,
+        );
+        expect(repo.session, isNull);
+        expect(prefs.cache[_sessionKey], isNull);
+        expect(prefs.disk[_sessionKey], isNotNull);
+        expect(repo.today.sessions, 1);
+        expect(repo.pendingSettlementSession, same(snapshot));
 
-      expect(await repo.settleSession(snapshot, minutes: 25), isTrue);
-      expect(await repo.settleSession(snapshot, minutes: 25), isFalse);
-      expect(repo.today.sessions, 1);
-      expect(repo.today.minutes, 25);
-      expect(prefs.disk[_sessionKey], isNull);
-      expect(repo.pendingSettlementSession, isNull);
-      expect(prefs.writes.where((key) => key != _journalKey),
-          [_historyKey, _sessionKey, _sessionKey]);
-    });
+        expect(await repo.settleSession(snapshot, minutes: 25), isTrue);
+        expect(await repo.settleSession(snapshot, minutes: 25), isFalse);
+        expect(repo.today.sessions, 1);
+        expect(repo.today.minutes, 25);
+        expect(prefs.disk[_sessionKey], isNull);
+        expect(repo.pendingSettlementSession, isNull);
+        expect(prefs.writes.where((key) => key != _journalKey), [
+          _historyKey,
+          _sessionKey,
+          _sessionKey,
+        ]);
+      },
+    );
   }
 
   test('concurrent retries share one clear', () async {
@@ -112,7 +121,9 @@ void main() {
     final repo = FocusRepo(prefs)..load();
     final snapshot = repo.session;
     await expectLater(
-        repo.settleSession(snapshot, minutes: 25), throwsStateError);
+      repo.settleSession(snapshot, minutes: 25),
+      throwsStateError,
+    );
     final started = Completer<void>();
     final release = Completer<void>();
     prefs
@@ -122,8 +133,11 @@ void main() {
     final second = repo.settleSession(snapshot, minutes: 25);
     try {
       await started.future;
-      expect(prefs.writes.where((key) => key != _journalKey),
-          [_historyKey, _sessionKey, _sessionKey]);
+      expect(prefs.writes.where((key) => key != _journalKey), [
+        _historyKey,
+        _sessionKey,
+        _sessionKey,
+      ]);
     } finally {
       release.complete();
     }
@@ -136,14 +150,16 @@ void main() {
     'new session',
     'reset',
     'reload',
-    'another repository'
+    'another repository',
   ]) {
     test('$action invalidates an old clear retry', () async {
       final prefs = _Prefs();
       final repo = FocusRepo(prefs)..load();
       final snapshot = repo.session;
       await expectLater(
-          repo.settleSession(snapshot, minutes: 25), throwsStateError);
+        repo.settleSession(snapshot, minutes: 25),
+        throwsStateError,
+      );
       switch (action) {
         case 'new session':
           await repo.saveSession(_session());
@@ -181,8 +197,11 @@ void main() {
       try {
         await _showFocus(tester, repo);
         await tester.pump();
-        expect(prefs.writes.where((key) => key != _journalKey),
-            [_historyKey, _sessionKey, _sessionKey]);
+        expect(prefs.writes.where((key) => key != _journalKey), [
+          _historyKey,
+          _sessionKey,
+          _sessionKey,
+        ]);
         if (restart) {
           await tester.tap(find.text('重置'));
           await tester.pump();
@@ -205,15 +224,17 @@ void main() {
         expect(next?['running'], isTrue);
         expect(repo.session, same(next));
         expect(jsonDecode(prefs.disk[_sessionKey]! as String), next);
-        expect(find.byIcon(Icons.pause_rounded), findsOneWidget);
+        expect(find.byIcon(CupertinoIcons.pause), findsOneWidget);
       } else {
         expect(repo.session, isNull);
         expect(prefs.disk[_sessionKey], isNull);
         // Timer phase (the 短休息 stepper row may be off-screen).
         expect(
-          find.byWidgetPredicate((widget) =>
-              widget is Semantics &&
-              (widget.properties.label ?? '').startsWith('短休息，剩余')),
+          find.byWidgetPredicate(
+            (widget) =>
+                widget is Semantics &&
+                (widget.properties.label ?? '').startsWith('短休息，剩余'),
+          ),
           findsOneWidget,
         );
         expect(find.text('05:00'), findsOneWidget);

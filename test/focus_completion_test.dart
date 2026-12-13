@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:xushi/data/repos.dart';
@@ -45,17 +46,20 @@ class _FocusServices extends Fake implements Services {
 }
 
 Future<void> _showFocus(WidgetTester tester, Services services) =>
-    tester.pumpWidget(MaterialApp(
-      home: Scaffold(
-        body: ServicesScope(services: services, child: const FocusPage()),
+    tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ServicesScope(services: services, child: const FocusPage()),
+        ),
       ),
-    ));
+    );
 
 Future<void> _completeFocus(WidgetTester tester) async {
   await tester.tap(find.text('继续'));
   // The timer uses wall-clock time, which tester.pump does not advance.
-  await tester
-      .runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+  await tester.runAsync(
+    () => Future<void>.delayed(const Duration(milliseconds: 20)),
+  );
   await tester.pump(const Duration(milliseconds: 250));
 }
 
@@ -74,8 +78,9 @@ void main() {
     });
   });
 
-  testWidgets('normal completion is not recorded again after reopening',
-      (tester) async {
+  testWidgets('normal completion is not recorded again after reopening', (
+    tester,
+  ) async {
     final services = await Services.load();
     await _showFocus(tester, services);
     await _completeFocus(tester);
@@ -97,8 +102,9 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('completion clears its session even after the page is disposed',
-      (tester) async {
+  testWidgets('completion clears its session even after the page is disposed', (
+    tester,
+  ) async {
     final prefs = await SharedPreferences.getInstance();
     final repo = _DelayedFocusRepo(prefs)..load();
     await _showFocus(tester, _FocusServices(repo));
@@ -117,30 +123,32 @@ void main() {
 
   for (final delayHistory in [true, false]) {
     testWidgets(
-        'new session survives pending ${delayHistory ? 'history' : 'clear'}',
-        (tester) async {
-      final prefs = await SharedPreferences.getInstance();
-      final repo = _DelayedFocusRepo(prefs, delayHistory: delayHistory)..load();
-      await _showFocus(tester, _FocusServices(repo));
-      await _completeFocus(tester);
-      expect(repo.started.isCompleted, isTrue);
+      'new session survives pending ${delayHistory ? 'history' : 'clear'}',
+      (tester) async {
+        final prefs = await SharedPreferences.getInstance();
+        final repo = _DelayedFocusRepo(prefs, delayHistory: delayHistory)
+          ..load();
+        await _showFocus(tester, _FocusServices(repo));
+        await _completeFocus(tester);
+        expect(repo.started.isCompleted, isTrue);
 
-      await tester.tap(find.text('重置'));
-      await tester.pump();
-      await tester.tap(find.text('开始'));
-      await tester.pump();
-      final next = repo.session;
-      expect(next?['running'], isTrue);
-      expect(next?['remainingMs'], 25 * 60000);
+        await tester.tap(find.text('重置'));
+        await tester.pump();
+        await tester.tap(find.text('开始'));
+        await tester.pump();
+        final next = repo.session;
+        expect(next?['running'], isTrue);
+        expect(next?['remainingMs'], 25 * 60000);
 
-      repo.release.complete();
-      await tester.pump();
-      expect(repo.today.sessions, 1);
-      expect(repo.session, same(next));
-      expect(jsonDecode(prefs.getString('seq.focus.session')!), next);
-      expect(find.byIcon(Icons.pause_rounded), findsOneWidget);
-      expect(tester.takeException(), isNull);
-      await tester.pumpWidget(const SizedBox.shrink());
-    });
+        repo.release.complete();
+        await tester.pump();
+        expect(repo.today.sessions, 1);
+        expect(repo.session, same(next));
+        expect(jsonDecode(prefs.getString('seq.focus.session')!), next);
+        expect(find.byIcon(CupertinoIcons.pause), findsOneWidget);
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox.shrink());
+      },
+    );
   }
 }

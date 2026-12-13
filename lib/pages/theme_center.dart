@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../data/backup.dart';
+import '../data/notifications.dart';
 import '../data/services.dart';
 import '../theme/design_tokens.dart';
 import '../theme/scheme_factory.dart';
@@ -21,8 +23,8 @@ import 'page_widgets.dart';
 /// blue accent palette, colour style, dock, tab animation) ·
 /// plaintext JSON backup export/import +
 /// pre-import snapshot restore + data health · notifications
-/// (honestly not enabled: no notification plugin is bundled) · about
-/// (version 1.0.1+21, licences).
+/// (focus-complete + schedule reminders, real switch + OS
+/// permission state) · about (version).
 class ThemeCenterPage extends StatefulWidget {
   const ThemeCenterPage({super.key, required this.store, required this.onBack});
 
@@ -37,6 +39,8 @@ class _ThemeCenterPageState extends State<ThemeCenterPage> {
   final Set<String> _expanded = {};
   DateTime? _snapshotAt;
   bool _snapshotChecked = false;
+  bool? _notifyEnabled;
+  bool? _notifyPermission;
 
   ThemeStore get store => widget.store;
   ThemeSettings get s => store.settings;
@@ -45,6 +49,37 @@ class _ThemeCenterPageState extends State<ThemeCenterPage> {
   void initState() {
     super.initState();
     _refreshSnapshot();
+    _refreshNotifications();
+  }
+
+  Future<void> _refreshNotifications() async {
+    final service = NotificationService.instance;
+    final enabled = await service.isEnabled();
+    final permission = await service.permissionGranted();
+    if (!mounted) return;
+    setState(() {
+      _notifyEnabled = enabled;
+      _notifyPermission = permission;
+    });
+  }
+
+  Future<void> _setNotifications(bool enabled) async {
+    final service = NotificationService.instance;
+    setState(() => _notifyEnabled = enabled);
+    await service.setEnabled(enabled);
+    if (enabled) {
+      // Turning it on is the moment to ask the OS (Android 13+).
+      final granted = await service.requestPermission();
+      if (mounted && granted != null) {
+        setState(() => _notifyPermission = granted);
+      }
+      // Rebuild schedule reminders under the new switch state.
+      try {
+        final services = Services.of(context);
+        await service.syncScheduleReminders(services.schedule.items);
+      } catch (_) {}
+    }
+    await _refreshNotifications();
   }
 
   Future<void> _refreshSnapshot() async {
@@ -99,7 +134,7 @@ class _ThemeCenterPageState extends State<ThemeCenterPage> {
                             IconButton(
                               onPressed: widget.onBack,
                               icon: const Icon(
-                                Icons.arrow_back_ios_new,
+                                CupertinoIcons.chevron_back,
                                 size: 19,
                                 color: kSystemBlue,
                               ),
@@ -168,7 +203,7 @@ class _ThemeCenterPageState extends State<ThemeCenterPage> {
         _GroupCard(
           children: [
             _SegmentedCell<ThemeMode>(
-              icon: Icons.contrast,
+              icon: CupertinoIcons.circle_lefthalf_fill,
               title: '外观',
               values: ThemeMode.values,
               labels: [for (final m in ThemeMode.values) m.label],
@@ -176,7 +211,7 @@ class _ThemeCenterPageState extends State<ThemeCenterPage> {
               onChanged: (mode) => store.update(s.copyWith(themeMode: mode)),
             ),
             _SettingsRow(
-              icon: Icons.dark_mode_outlined,
+              icon: CupertinoIcons.moon,
               title: '纯黑模式',
               subtitle: darkActive ? '深色背景使用纯黑' : '仅在深色外观下生效',
               enabled: darkActive,
@@ -191,7 +226,7 @@ class _ThemeCenterPageState extends State<ThemeCenterPage> {
               ),
             ),
             _SettingsRow(
-              icon: Icons.palette_outlined,
+              icon: CupertinoIcons.paintbrush,
               title: '主题色',
               value: s.seedColor == null ? '跟随系统' : xushiSeedHex(s.seedColor!),
               chevron: true,
@@ -202,7 +237,7 @@ class _ThemeCenterPageState extends State<ThemeCenterPage> {
               _ExpandedCell(child: _accentPalette(context)),
             _popupRow<XushiColorStyle>(
               context,
-              icon: Icons.color_lens_outlined,
+              icon: CupertinoIcons.color_filter,
               title: '配色风格',
               value: s.colorStyle.label,
               values: XushiColorStyle.values,
@@ -212,7 +247,7 @@ class _ThemeCenterPageState extends State<ThemeCenterPage> {
             ),
             _popupRow<XushiNavStyle>(
               context,
-              icon: Icons.view_sidebar_outlined,
+              icon: CupertinoIcons.rectangle_dock,
               title: '底栏样式',
               value: s.navStyle.label,
               values: XushiNavStyle.values,
@@ -222,7 +257,7 @@ class _ThemeCenterPageState extends State<ThemeCenterPage> {
             ),
             _popupRow<XushiTabAnimation>(
               context,
-              icon: Icons.animation_outlined,
+              icon: CupertinoIcons.sparkles,
               title: '选项卡动画',
               value: s.tabAnimation.label,
               values: XushiTabAnimation.values,
@@ -324,7 +359,7 @@ class _ThemeCenterPageState extends State<ThemeCenterPage> {
               ),
               TextButton.icon(
                 onPressed: () => _addCustomColor(context),
-                icon: const Icon(Icons.add, size: 17),
+                icon: const Icon(CupertinoIcons.plus, size: 17),
                 label: const Text('自定义'),
               ),
             ],
@@ -366,7 +401,7 @@ class _ThemeCenterPageState extends State<ThemeCenterPage> {
         _GroupCard(
           children: [
             _SettingsRow(
-              icon: Icons.ios_share,
+              icon: CupertinoIcons.square_arrow_up,
               title: '导出备份',
               subtitle: '明文 JSON，未加密，请妥善保管',
               value: '复制文本',
@@ -374,7 +409,7 @@ class _ThemeCenterPageState extends State<ThemeCenterPage> {
               onTap: () => _exportBackup(context),
             ),
             _SettingsRow(
-              icon: Icons.download_outlined,
+              icon: CupertinoIcons.arrow_down_doc,
               title: '导入备份',
               subtitle: '粘贴备份文本，先预览条数再确认',
               value: '粘贴文本',
@@ -382,7 +417,7 @@ class _ThemeCenterPageState extends State<ThemeCenterPage> {
               onTap: () => _importBackup(context, services),
             ),
             _SettingsRow(
-              icon: Icons.history,
+              icon: CupertinoIcons.arrow_counterclockwise_circle,
               title: '恢复导入前快照',
               subtitle: _snapshotAt == null
                   ? '每次导入前会自动保存一份'
@@ -398,8 +433,8 @@ class _ThemeCenterPageState extends State<ThemeCenterPage> {
             ),
             _SettingsRow(
               icon: issues.isEmpty
-                  ? Icons.check_circle_outline
-                  : Icons.warning_amber_outlined,
+                  ? CupertinoIcons.checkmark_circle
+                  : CupertinoIcons.exclamationmark_triangle,
               title: '数据状态',
               subtitle: issues.isEmpty
                   ? '全部模块加载正常'
@@ -652,17 +687,29 @@ class _ThemeCenterPageState extends State<ThemeCenterPage> {
   // ------------------------------------------------------------ notification
 
   Widget _notificationGroup(BuildContext context) {
-    return const Column(
+    final enabled = _notifyEnabled ?? true;
+    final permission = _notifyPermission;
+    final subtitle = !enabled
+        ? '专注结束与日程开始都不会提醒。'
+        : permission == false
+        ? '系统通知权限未授予，点开开关重新申请，或去系统设置开启。'
+        : '专注结束与日程开始时提醒。';
+    return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _GroupHeader('通知'),
+        const _GroupHeader('通知'),
         _GroupCard(
           children: [
             _SettingsRow(
-              icon: Icons.notifications_outlined,
+              icon: CupertinoIcons.bell,
               title: '通知',
-              subtitle: '当前版本未接入系统通知插件，专注结束与日程提醒不会推送。',
-              value: '未启用',
+              subtitle: subtitle,
+              trailing: Switch(
+                value: enabled,
+                onChanged: _notifyEnabled == null
+                    ? null
+                    : (v) => _setNotifications(v),
+              ),
             ),
           ],
         ),
@@ -680,7 +727,7 @@ class _ThemeCenterPageState extends State<ThemeCenterPage> {
         _GroupCard(
           children: [
             _SettingsRow(
-              icon: Icons.info_outline,
+              icon: CupertinoIcons.info_circle,
               title: '关于序时',
               subtitle: '序时 Sequetra · 数据仅保存在本机',
               value: SequetraBackup.appVersion,
@@ -694,7 +741,8 @@ class _ThemeCenterPageState extends State<ThemeCenterPage> {
                     '版本 ${SequetraBackup.appVersion}\n\n'
                     '重要日、专注、学习与日程，集中在一处。\n'
                     '数据仅保存在本机；备份为明文 JSON，未加密，'
-                    '导出后请妥善保管。当前版本未接入系统通知。',
+                    '导出后请妥善保管。专注结束与日程开始会发系统通知，'
+                    '可在设置里关闭。',
                   ),
                   actions: [
                     TextButton(
@@ -703,16 +751,6 @@ class _ThemeCenterPageState extends State<ThemeCenterPage> {
                     ),
                   ],
                 ),
-              ),
-            ),
-            _SettingsRow(
-              icon: Icons.description_outlined,
-              title: '开源许可',
-              chevron: true,
-              onTap: () => showLicensePage(
-                context: context,
-                applicationName: '序时 Sequetra',
-                applicationVersion: SequetraBackup.appVersion,
               ),
             ),
           ],
@@ -741,7 +779,7 @@ class _ThemeCenterPageState extends State<ThemeCenterPage> {
               children: [
                 Expanded(child: Text(labelOf(v))),
                 if (v == selected)
-                  Icon(Icons.check, size: 18, color: kSystemBlue),
+                  Icon(CupertinoIcons.checkmark, size: 18, color: kSystemBlue),
               ],
             ),
           ),
@@ -892,6 +930,8 @@ class _SettingsRow extends StatelessWidget {
                   if (subtitle != null)
                     Text(
                       subtitle!,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: scheme.onSurfaceVariant,
                       ),
@@ -900,11 +940,19 @@ class _SettingsRow extends StatelessWidget {
               ),
             ),
             if (value != null) ...[
-              const SizedBox(width: 8),
-              Flexible(
+              const SizedBox(width: 12),
+              // The value column keeps its intrinsic width and never
+              // bears layout pressure — the title/subtitle column
+              // (Expanded) does. Long subtitles used to squeeze the
+              // value into wrapping/truncation (版本号只剩「.0.1+21」)
+              // and every row's value started at a different x.
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 150),
                 child: Text(
                   value!,
                   textAlign: TextAlign.end,
+                  softWrap: false,
+                  overflow: TextOverflow.ellipsis,
                   style: theme.textTheme.bodyMedium?.copyWith(
                     color: scheme.onSurfaceVariant,
                   ),
@@ -915,7 +963,9 @@ class _SettingsRow extends StatelessWidget {
             if (chevron) ...[
               const SizedBox(width: 4),
               Icon(
-                expanded ? Icons.expand_more : Icons.chevron_right,
+                expanded
+                    ? CupertinoIcons.chevron_down
+                    : CupertinoIcons.chevron_right,
                 size: 20,
                 color: scheme.onSurfaceVariant.withValues(alpha: 0.6),
               ),
@@ -1116,7 +1166,11 @@ class _ColorDot extends StatelessWidget {
                   ),
                 ),
                 child: selected
-                    ? const Icon(Icons.check, size: 19, color: Colors.white)
+                    ? const Icon(
+                        CupertinoIcons.checkmark,
+                        size: 19,
+                        color: Colors.white,
+                      )
                     : null,
               ),
               const SizedBox(height: 5),

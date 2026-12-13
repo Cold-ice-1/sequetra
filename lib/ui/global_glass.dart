@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 
 import 'package:fluid_glass/fluid_glass.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/physics.dart';
 
 import '../theme/design_tokens.dart';
@@ -708,7 +709,7 @@ class LiquidAddButton extends StatelessWidget {
                 child: SizedBox(
                   width: 48,
                   height: 48,
-                  child: Icon(Icons.add, size: 24, color: scheme.primary),
+                  child: Icon(CupertinoIcons.plus, size: 24, color: scheme.primary),
                 ),
               ),
             ),
