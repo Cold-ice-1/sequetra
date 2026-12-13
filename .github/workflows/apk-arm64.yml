@@ -82,16 +82,26 @@ jobs:
           sed -i 's|signingConfig = signingConfigs.getByName("debug")|signingConfig = signingConfigs.getByName("debug")\n            isMinifyEnabled = true\n            isShrinkResources = true\n            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")|' "$APP"
           grep -q 'proguard-rules.pro' "$APP"
 
-      - name: Enable legacy JNI packaging (compressed native libraries)
+      - name: Restrict to arm64-v8a and enable legacy JNI packaging
         run: |
           python3 - <<'PY'
           import pathlib
           path = pathlib.Path('android/app/build.gradle.kts')
           text = path.read_text()
-          if 'useLegacyPackaging' in text:
-              raise SystemExit('useLegacyPackaging already present; refusing to patch')
+          if 'useLegacyPackaging' in text or 'abiFilters' in text:
+              raise SystemExit('packaging/abiFilters already present; refusing to patch')
           if text.count('    buildTypes {') != 1:
               raise SystemExit('expected exactly one buildTypes block')
+          # --target-platform alone does not drop plugin native libraries
+          # for other ABIs; abiFilters restricts the APK to arm64-v8a.
+          anchor = '        versionName = flutter.versionName\n'
+          if text.count(anchor) != 1:
+              raise SystemExit('expected exactly one versionName line in defaultConfig')
+          text = text.replace(
+              anchor,
+              anchor + '        ndk {\n            abiFilters += listOf("arm64-v8a")\n        }\n',
+              1,
+          )
           block = (
               '    packaging {\n'
               '        jniLibs {\n'
@@ -100,8 +110,9 @@ jobs:
               '    }\n'
           )
           path.write_text(text.replace('    buildTypes {', block + '    buildTypes {', 1))
-          print('useLegacyPackaging enabled.')
+          print('abiFilters arm64-v8a and useLegacyPackaging enabled.')
           PY
+          grep -q 'abiFilters += listOf("arm64-v8a")' android/app/build.gradle.kts
           grep -A2 'packaging {' android/app/build.gradle.kts
 
       - name: Install dependencies
