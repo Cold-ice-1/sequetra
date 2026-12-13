@@ -12,10 +12,16 @@
 - 不要提交密钥、签名文件、私人邮箱或本地构建产物（.gitignore 已覆盖
   常见项，提交前自查 `git status`）。
 - 第三方代码引入前先核对许可证：宽松协议（MIT / BSD / Apache-2.0）
-  可用并登记到 THIRD_PARTY_NOTICES.md；GPL 等 copyleft 代码不要复制
-  进本仓库，也不要作为依赖引入。
+  可用并登记到 THIRD_PARTY_NOTICES.md；升级依赖版本时同步更新
+  THIRD_PARTY_NOTICES.md 的版本号与 Used-by；GPL 等 copyleft 代码
+  不要复制进本仓库，也不要作为依赖引入。
 
 ## 提交身份
 
 请使用与你 GitHub 账号关联的邮箱（推荐 noreply 隐私邮箱）提交，
 不要伪造他人或机器人署名。
+
+## 许可证
+
+提交贡献即表示同意你的贡献按 Apache License 2.0 授权
+（inbound = outbound），与仓库 [LICENSE](LICENSE) 一致。

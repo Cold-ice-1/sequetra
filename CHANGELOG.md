@@ -1,6 +1,15 @@
 # Changelog
 
-## 1.0.1 — 2026-12-13
+章节标题与 tag 一致，使用 `vX.Y.Z` 格式。0.3.3–0.4.5 为内部
+迭代版本，未逐版记录，内容并入 v1.0.0 / v1.0.1。
+
+## Unreleased
+
+- 文档一致性收尾：许可证口径统一为 Apache-2.0，发布/签名规范
+  （docs/RELEASE.md）、贡献授权与第三方声明对齐。
+
+
+## v1.0.1 — 2026-12-13 (build 21, debug-signed)
 
 - iOS 27 精修风全量 UI 重构：蓝白灰语义色、安静清透的 Liquid
   Glass 底栏（均匀折射、无色散彩虹边）、苹果式控件（胶囊按钮 /
@@ -9,13 +18,15 @@
   玻璃质量写死最高档，不再提供切换。
 - 双击底栏透镜卡顿修复（被动吸收 + 持久 Ticker 手工步进）。
 - 数据可靠性：JSON 备份导出 / 导入、损坏记录隔离、删除撤销。
+- 本版为调试签名（每包证书不同），换版需导出备份、卸载、重装、
+  导入；项目许可证定版为 Apache License 2.0。
 
-## 1.0.0 — 2026-12-12
+## v1.0.0 — 2026-12-12
 
 - 首个正式版号：功能完善与设置重构（备份 / 关于归位），
   专注表盘与主按钮视觉修复。
 
-## 0.3.2 — 2026-10-18 (in development)
+## v0.3.2 — 2026-10-18（未单独发布，内容并入后续版本）
 
 Release-integrity overhaul after beta.3/beta.3.1 failed on-device:
 
@@ -35,7 +46,7 @@ Release-integrity overhaul after beta.3/beta.3.1 failed on-device:
 - Startup regression now boots RELEASE builds on the emulator.
 
 
-## v0.3.0-beta.3 (unreleased)
+## v0.3.0-beta.3（未单独发布，内容并入后续版本）
 
 A ground-up quality pass driven by real-device feedback on beta.2.
 
