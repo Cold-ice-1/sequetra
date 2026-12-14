@@ -154,9 +154,7 @@ class StudyPage extends StatelessWidget {
                           '已完成 $done / $total 个任务',
                           style: theme.textTheme.bodyMedium?.copyWith(
                             color: scheme.onSurfaceVariant,
-                            fontFeatures: const [
-                              FontFeature.tabularFigures(),
-                            ],
+                            fontFeatures: const [FontFeature.tabularFigures()],
                           ),
                         ),
                       ),
@@ -166,9 +164,7 @@ class StudyPage extends StatelessWidget {
                           textAlign: TextAlign.end,
                           style: theme.textTheme.bodySmall?.copyWith(
                             color: scheme.onSurfaceVariant,
-                            fontFeatures: const [
-                              FontFeature.tabularFigures(),
-                            ],
+                            fontFeatures: const [FontFeature.tabularFigures()],
                           ),
                         ),
                     ],
@@ -260,7 +256,11 @@ class StudyPage extends StatelessWidget {
     StudyTask task,
   ) async {
     if (repo.isUpdating(task.id)) return;
-    await showEditorSheet<void>(context, _TaskEditor(repo: repo, task: task));
+    await showEditorSheet<void>(
+      context,
+      _TaskEditor(repo: repo, task: task),
+      fillHeight: true,
+    );
   }
 }
 
@@ -1096,276 +1096,281 @@ class _TaskEditorState extends State<_TaskEditor> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Semantics(
-          header: true,
-          child: Text('编辑任务', style: theme.textTheme.titleLarge),
-        ),
-        const SizedBox(height: LayoutTokens.compactGap),
-        Text(
-          '安排截止日期，把目标拆成具体步骤。',
-          style: theme.textTheme.bodyMedium?.copyWith(
-            color: scheme.onSurfaceVariant,
+    // Sticky footer: 保存/取消 stay above the keyboard while the
+    // form scrolls between grabber and footer.
+    return EditorSheetLayout(
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Semantics(
+            header: true,
+            child: Text('编辑任务', style: theme.textTheme.titleLarge),
           ),
-        ),
-        const SizedBox(height: LayoutTokens.sectionGap),
-        _section('任务信息', [
-          Padding(
-            padding: const EdgeInsets.all(LayoutTokens.cardInset),
-            child: TextField(
-              key: _titleKey,
-              controller: _title,
-              focusNode: _titleFocus,
-              autofocus: true,
-              readOnly: _saving,
-              maxLength: kTitleMaxLength,
-              buildCounter: lengthCounter,
-              onChanged: (value) {
-                if (_titleError != null &&
-                    validateTitle(
-                          value,
-                          emptyMessage: '请输入任务名称',
-                          tooLongMessage: '任务名称最多 $kTitleMaxLength 个字',
-                        ) ==
-                        null) {
-                  setState(() => _titleError = null);
-                }
-              },
-              decoration: InputDecoration(
-                labelText: '任务名称',
-                errorText: _titleError,
-                border: const OutlineInputBorder(),
-              ),
+          const SizedBox(height: LayoutTokens.compactGap),
+          Text(
+            '安排截止日期，把目标拆成具体步骤。',
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: scheme.onSurfaceVariant,
             ),
           ),
-          Divider(height: 1, color: scheme.outlineVariant),
-          Row(
-            children: [
-              Expanded(
-                child: MergeSemantics(
-                  child: Semantics(
-                    button: true,
-                    enabled: !_saving,
-                    child: InkWell(
-                      onTap: _saving ? null : _pickDue,
-                      child: Padding(
-                        padding: const EdgeInsets.all(LayoutTokens.cardInset),
-                        child: Row(
-                          children: [
-                            Icon(
-                              CupertinoIcons.calendar,
-                              color: accentOf(context),
-                            ),
-                            const SizedBox(width: LayoutTokens.relatedGap),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    '截止日期',
-                                    style: theme.textTheme.titleSmall,
-                                  ),
-                                  const SizedBox(
-                                    height: LayoutTokens.compactGap,
-                                  ),
-                                  Text(
-                                    _due == null ? '未设置' : fmtDate(_due!),
-                                    style: theme.textTheme.bodyLarge,
-                                  ),
-                                ],
-                              ),
-                            ),
-                            if (_due == null) ...[
-                              const SizedBox(width: LayoutTokens.relatedGap),
+          const SizedBox(height: LayoutTokens.sectionGap),
+          _section('任务信息', [
+            Padding(
+              padding: const EdgeInsets.all(LayoutTokens.cardInset),
+              child: TextField(
+                key: _titleKey,
+                controller: _title,
+                focusNode: _titleFocus,
+                autofocus: true,
+                readOnly: _saving,
+                maxLength: kTitleMaxLength,
+                buildCounter: lengthCounter,
+                onChanged: (value) {
+                  if (_titleError != null &&
+                      validateTitle(
+                            value,
+                            emptyMessage: '请输入任务名称',
+                            tooLongMessage: '任务名称最多 $kTitleMaxLength 个字',
+                          ) ==
+                          null) {
+                    setState(() => _titleError = null);
+                  }
+                },
+                decoration: InputDecoration(
+                  labelText: '任务名称',
+                  errorText: _titleError,
+                  border: const OutlineInputBorder(),
+                ),
+              ),
+            ),
+            Divider(height: 1, color: scheme.outlineVariant),
+            Row(
+              children: [
+                Expanded(
+                  child: MergeSemantics(
+                    child: Semantics(
+                      button: true,
+                      enabled: !_saving,
+                      child: InkWell(
+                        onTap: _saving ? null : _pickDue,
+                        child: Padding(
+                          padding: const EdgeInsets.all(LayoutTokens.cardInset),
+                          child: Row(
+                            children: [
                               Icon(
-                                CupertinoIcons.chevron_right,
-                                color: scheme.onSurfaceVariant,
+                                CupertinoIcons.calendar,
+                                color: accentOf(context),
                               ),
+                              const SizedBox(width: LayoutTokens.relatedGap),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      '截止日期',
+                                      style: theme.textTheme.titleSmall,
+                                    ),
+                                    const SizedBox(
+                                      height: LayoutTokens.compactGap,
+                                    ),
+                                    Text(
+                                      _due == null ? '未设置' : fmtDate(_due!),
+                                      style: theme.textTheme.bodyLarge,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              if (_due == null) ...[
+                                const SizedBox(width: LayoutTokens.relatedGap),
+                                Icon(
+                                  CupertinoIcons.chevron_right,
+                                  color: scheme.onSurfaceVariant,
+                                ),
+                              ],
                             ],
-                          ],
+                          ),
                         ),
                       ),
                     ),
                   ),
                 ),
-              ),
-              if (_due != null)
-                Padding(
-                  padding: const EdgeInsets.only(
-                    right: LayoutTokens.compactGap,
+                if (_due != null)
+                  Padding(
+                    padding: const EdgeInsets.only(
+                      right: LayoutTokens.compactGap,
+                    ),
+                    child: IconButton(
+                      onPressed: _saving
+                          ? null
+                          : () => setState(() => _due = null),
+                      icon: const Icon(CupertinoIcons.xmark),
+                      tooltip: '清除截止日期',
+                    ),
                   ),
-                  child: IconButton(
-                    onPressed: _saving
-                        ? null
-                        : () => setState(() => _due = null),
-                    icon: const Icon(CupertinoIcons.xmark),
-                    tooltip: '清除截止日期',
+              ],
+            ),
+          ]),
+          const SizedBox(height: LayoutTokens.sectionGap),
+          _section('类型与复习', [
+            Padding(
+              padding: const EdgeInsets.all(LayoutTokens.cardInset),
+              child: Wrap(
+                spacing: LayoutTokens.relatedGap,
+                runSpacing: LayoutTokens.compactGap,
+                children: [
+                  for (final kind in StudyKind.values)
+                    ChoiceChip(
+                      label: Text(kind.label),
+                      selected: _kind == kind,
+                      showCheckmark: false,
+                      selectedColor: lightBlueContainerOf(context),
+                      labelStyle: TextStyle(
+                        color: _kind == kind
+                            ? onLightBlueContainerOf(context)
+                            : scheme.onSurface,
+                      ),
+                      onSelected: _saving
+                          ? null
+                          : (_) => setState(() {
+                              _kind = kind;
+                              if (widget.task.review == null) {
+                                _reviewOn = kind == StudyKind.words;
+                              }
+                            }),
+                    ),
+                ],
+              ),
+            ),
+            if (_kind != StudyKind.task) ...[
+              Divider(height: 1, color: scheme.outlineVariant),
+              Padding(
+                padding: const EdgeInsets.all(LayoutTokens.cardInset),
+                child: TextField(
+                  controller: _content,
+                  readOnly: _saving,
+                  maxLines: _kind == StudyKind.words ? 4 : 3,
+                  minLines: 2,
+                  decoration: InputDecoration(
+                    labelText: _kind == StudyKind.words ? '单词（每行一个）' : '日志内容',
+                    hintText: _kind == StudyKind.words
+                        ? '例如：abandon - 放弃'
+                        : '今天记了啥，写下来。',
+                    border: const OutlineInputBorder(),
                   ),
                 ),
+              ),
             ],
-          ),
-        ]),
-        const SizedBox(height: LayoutTokens.sectionGap),
-        _section('类型与复习', [
-          Padding(
-            padding: const EdgeInsets.all(LayoutTokens.cardInset),
-            child: Wrap(
-              spacing: LayoutTokens.relatedGap,
-              runSpacing: LayoutTokens.compactGap,
-              children: [
-                for (final kind in StudyKind.values)
-                  ChoiceChip(
-                    label: Text(kind.label),
-                    selected: _kind == kind,
-                    showCheckmark: false,
-                    selectedColor: lightBlueContainerOf(context),
-                    labelStyle: TextStyle(
-                      color: _kind == kind
-                          ? onLightBlueContainerOf(context)
-                          : scheme.onSurface,
-                    ),
-                    onSelected: _saving
-                        ? null
-                        : (_) => setState(() {
-                            _kind = kind;
-                            if (widget.task.review == null) {
-                              _reviewOn = kind == StudyKind.words;
-                            }
-                          }),
-                  ),
-              ],
-            ),
-          ),
-          if (_kind != StudyKind.task) ...[
             Divider(height: 1, color: scheme.outlineVariant),
+            SwitchListTile(
+              title: const Text('按遗忘曲线复习'),
+              subtitle: Text(
+                widget.task.review != null && _reviewOn
+                    ? widget.task.review!.statusLabel(DateTime.now())
+                    : '明天第一次复习，之后 2 / 4 / 7 / 15 / 30 天。',
+              ),
+              value: _reviewOn,
+              onChanged: _saving ? null : (v) => setState(() => _reviewOn = v),
+            ),
+          ]),
+          const SizedBox(height: LayoutTokens.sectionGap),
+          _section('重复规则', [
             Padding(
               padding: const EdgeInsets.all(LayoutTokens.cardInset),
-              child: TextField(
-                controller: _content,
-                readOnly: _saving,
-                maxLines: _kind == StudyKind.words ? 4 : 3,
-                minLines: 2,
-                decoration: InputDecoration(
-                  labelText: _kind == StudyKind.words ? '单词（每行一个）' : '日志内容',
-                  hintText: _kind == StudyKind.words
-                      ? '例如：abandon - 放弃'
-                      : '今天记了啥，写下来。',
-                  border: const OutlineInputBorder(),
-                ),
-              ),
-            ),
-          ],
-          Divider(height: 1, color: scheme.outlineVariant),
-          SwitchListTile(
-            title: const Text('按遗忘曲线复习'),
-            subtitle: Text(
-              widget.task.review != null && _reviewOn
-                  ? widget.task.review!.statusLabel(DateTime.now())
-                  : '明天第一次复习，之后 2 / 4 / 7 / 15 / 30 天。',
-            ),
-            value: _reviewOn,
-            onChanged: _saving ? null : (v) => setState(() => _reviewOn = v),
-          ),
-        ]),
-        const SizedBox(height: LayoutTokens.sectionGap),
-        _section('重复规则', [
-          Padding(
-            padding: const EdgeInsets.all(LayoutTokens.cardInset),
-            child: Wrap(
-              spacing: LayoutTokens.relatedGap,
-              runSpacing: LayoutTokens.compactGap,
-              children: [
-                for (final repeat in [null, '每天', '每周'])
-                  ChoiceChip(
-                    label: Text(repeat ?? '不重复'),
-                    selected: _repeat == repeat,
-                    showCheckmark: false,
-                    selectedColor: lightBlueContainerOf(context),
-                    labelStyle: TextStyle(
-                      color: _repeat == repeat
-                          ? onLightBlueContainerOf(context)
-                          : scheme.onSurface,
+              child: Wrap(
+                spacing: LayoutTokens.relatedGap,
+                runSpacing: LayoutTokens.compactGap,
+                children: [
+                  for (final repeat in [null, '每天', '每周'])
+                    ChoiceChip(
+                      label: Text(repeat ?? '不重复'),
+                      selected: _repeat == repeat,
+                      showCheckmark: false,
+                      selectedColor: lightBlueContainerOf(context),
+                      labelStyle: TextStyle(
+                        color: _repeat == repeat
+                            ? onLightBlueContainerOf(context)
+                            : scheme.onSurface,
+                      ),
+                      onSelected: _saving
+                          ? null
+                          : (_) => setState(() => _repeat = repeat),
                     ),
-                    onSelected: _saving
-                        ? null
-                        : (_) => setState(() => _repeat = repeat),
-                  ),
-              ],
+                ],
+              ),
             ),
-          ),
-        ]),
-        const SizedBox(height: LayoutTokens.sectionGap),
-        _section('子任务', [
-          if (_subs.isEmpty)
-            Padding(
-              padding: const EdgeInsets.all(LayoutTokens.cardInset),
+          ]),
+          const SizedBox(height: LayoutTokens.sectionGap),
+          _section('子任务', [
+            if (_subs.isEmpty)
+              Padding(
+                padding: const EdgeInsets.all(LayoutTokens.cardInset),
+                child: Text(
+                  '添加具体步骤，逐项完成。',
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+            for (var i = 0; i < _subs.length; i++) _subtaskRow(_subs[i], i + 1),
+            TextButton.icon(
+              onPressed: _saving
+                  ? null
+                  : () => setState(() => _subs.add(SubTask(title: ''))),
+              icon: const Icon(CupertinoIcons.plus, size: 18),
+              label: const Text('添加子任务'),
+            ),
+          ]),
+          const SizedBox(height: LayoutTokens.sectionGap),
+          if (_saveFailed) ...[
+            Semantics(
+              key: _errorKey,
+              liveRegion: true,
               child: Text(
-                '添加具体步骤，逐项完成。',
+                _missing ? '这条学习任务已不存在，请取消后重新打开。' : '保存失败，请重试。',
                 style: theme.textTheme.bodyMedium?.copyWith(
-                  color: scheme.onSurfaceVariant,
+                  color: scheme.error,
                 ),
               ),
             ),
-          for (var i = 0; i < _subs.length; i++) _subtaskRow(_subs[i], i + 1),
-          TextButton.icon(
-            onPressed: _saving
-                ? null
-                : () => setState(() => _subs.add(SubTask(title: ''))),
-            icon: const Icon(CupertinoIcons.plus, size: 18),
-            label: const Text('添加子任务'),
-          ),
-        ]),
-        const SizedBox(height: LayoutTokens.sectionGap),
-        if (_saveFailed) ...[
-          Semantics(
-            key: _errorKey,
-            liveRegion: true,
-            child: Text(
-              _missing ? '这条学习任务已不存在，请取消后重新打开。' : '保存失败，请重试。',
-              style: theme.textTheme.bodyMedium?.copyWith(color: scheme.error),
-            ),
-          ),
-          const SizedBox(height: LayoutTokens.relatedGap),
+            const SizedBox(height: LayoutTokens.relatedGap),
+          ],
         ],
-        LayoutBuilder(
-          builder: (context, constraints) {
-            final save = LiquidGlassButton(
-              tinted: true,
-              minimumSize: const Size(0, LayoutTokens.controlMinHeight),
-              child: Text(_saving ? '保存中…' : '保存'),
-              onPressed: _saving || _missing ? null : _save,
-            );
-            final cancel = TextButton(
+      ),
+      // Always one row: a stacked footer at large text sizes
+      // would eat half the sheet above the keyboard and cover
+      // the form it is meant to save.
+      footer: Row(
+        children: [
+          Expanded(
+            child: TextButton(
               onPressed: _saving ? null : () => Navigator.pop(context),
               style: TextButton.styleFrom(
                 minimumSize: const Size(0, LayoutTokens.controlMinHeight),
               ),
-              child: const Text('取消'),
-            );
-            if (constraints.maxWidth < LayoutTokens.headingInlineMinWidth ||
-                MediaQuery.textScalerOf(context).scale(14) > 24) {
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  save,
-                  const SizedBox(height: LayoutTokens.relatedGap),
-                  cancel,
-                ],
-              );
-            }
-            return Row(
-              children: [
-                Expanded(child: cancel),
-                const SizedBox(width: LayoutTokens.relatedGap),
-                Expanded(child: save),
-              ],
-            );
-          },
-        ),
-      ],
+              child: const Text(
+                '取消',
+                maxLines: 1,
+                softWrap: false,
+                overflow: TextOverflow.fade,
+              ),
+            ),
+          ),
+          const SizedBox(width: LayoutTokens.relatedGap),
+          Expanded(
+            child: LiquidGlassButton(
+              tinted: true,
+              minimumSize: const Size(0, LayoutTokens.controlMinHeight),
+              onPressed: _saving || _missing ? null : _save,
+              child: Text(
+                _saving ? '保存中…' : '保存',
+                maxLines: 1,
+                softWrap: false,
+                overflow: TextOverflow.fade,
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -1555,8 +1560,10 @@ class _NextStepCard extends StatelessWidget {
 }
 
 /// Three big, obvious entries. The names keep 序时's quiet
-/// tone; each subtitle still says plainly what the entry does
-/// （记单词/写日志/新建任务）, so the function stays obvious.
+/// tone and stand alone on the tile — no small-print subtitle
+/// under them (1.2.3). What each entry does （记单词/写日志/
+/// 新建任务） stays in the tooltip/semantics label only, so the
+/// function remains discoverable without visual clutter.
 class _QuickEntries extends StatelessWidget {
   const _QuickEntries({required this.onCreate});
   final ValueChanged<StudyKind> onCreate;
@@ -1564,27 +1571,12 @@ class _QuickEntries extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final entries = <(StudyKind, IconData, String, String)>[
-      (
-        StudyKind.words,
-        CupertinoIcons.textformat_abc,
-        '词间小记',
-        '记单词 · 遗忘曲线复习',
-      ),
-      (
-        StudyKind.journal,
-        CupertinoIcons.doc_text,
-        '今日手记',
-        '写日志 · 今天记了啥',
-      ),
-      (
-        StudyKind.task,
-        CupertinoIcons.plus_circle,
-        '添一件事',
-        '新建任务 · 拆成今天能做的',
-      ),
+      (StudyKind.words, CupertinoIcons.textformat_abc, '词间小记', '记单词 · 遗忘曲线复习'),
+      (StudyKind.journal, CupertinoIcons.doc_text, '今日手记', '写日志 · 今天记了啥'),
+      (StudyKind.task, CupertinoIcons.plus_circle, '添一件事', '新建任务 · 拆成今天能做的'),
     ];
     // IntrinsicHeight + stretch: the three tiles share one
-    // height however their subtitles wrap.
+    // height at every text size.
     return IntrinsicHeight(
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1595,7 +1587,7 @@ class _QuickEntries extends StatelessWidget {
               child: _QuickEntryTile(
                 icon: entries[i].$2,
                 title: entries[i].$3,
-                subtitle: entries[i].$4,
+                description: entries[i].$4,
                 onTap: () => onCreate(entries[i].$1),
               ),
             ),
@@ -1610,12 +1602,14 @@ class _QuickEntryTile extends StatefulWidget {
   const _QuickEntryTile({
     required this.icon,
     required this.title,
-    required this.subtitle,
+    required this.description,
     required this.onTap,
   });
   final IconData icon;
   final String title;
-  final String subtitle;
+
+  /// Spoken/tooltip explanation only; never rendered on the tile.
+  final String description;
   final VoidCallback onTap;
 
   @override
@@ -1631,10 +1625,10 @@ class _QuickEntryTileState extends State<_QuickEntryTile> {
     final scheme = theme.colorScheme;
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
     return Tooltip(
-      message: '${widget.title}，${widget.subtitle}',
+      message: '${widget.title}，${widget.description}',
       child: Semantics(
         button: true,
-        label: '${widget.title}，${widget.subtitle}',
+        label: '${widget.title}，${widget.description}',
         child: GestureDetector(
           onTapDown: (_) => setState(() => _pressed = true),
           onTapUp: (_) => setState(() => _pressed = false),
@@ -1645,25 +1639,34 @@ class _QuickEntryTileState extends State<_QuickEntryTile> {
             duration: MotionTokens.pressIn,
             curve: MotionTokens.fadeIn,
             child: Container(
-              constraints: const BoxConstraints(minHeight: 120),
-              padding: const EdgeInsets.symmetric(
-                horizontal: 12,
-                vertical: LayoutTokens.relatedGap,
-              ),
+              // One shared tile height: icon disc + title, same
+              // insets on all three cards.
+              constraints: const BoxConstraints(minHeight: 96),
+              padding: const EdgeInsets.all(LayoutTokens.actionGap),
               decoration: BoxDecoration(
                 color: scheme.surfaceContainerLow.withValues(alpha: 0.85),
                 borderRadius: BorderRadius.circular(
                   LayoutTokens.featuredCardRadius,
                 ),
+                border: Border.all(
+                  color: scheme.outlineVariant.withValues(alpha: 0.55),
+                  width: 0.5,
+                ),
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  // Fixed icon slot so titles start on one line
+                  // Fixed icon disc so titles start on one line
                   // across the three tiles.
-                  SizedBox(
-                    height: 26,
-                    child: Icon(widget.icon, size: 26, color: scheme.primary),
+                  Container(
+                    width: 40,
+                    height: 40,
+                    decoration: BoxDecoration(
+                      color: lightBlueContainerOf(context),
+                      shape: BoxShape.circle,
+                    ),
+                    child: Icon(widget.icon, size: 20, color: scheme.primary),
                   ),
                   const SizedBox(height: LayoutTokens.relatedGap),
                   Text(
@@ -1672,18 +1675,6 @@ class _QuickEntryTileState extends State<_QuickEntryTile> {
                     overflow: TextOverflow.ellipsis,
                     style: theme.textTheme.titleSmall?.copyWith(
                       fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  const SizedBox(height: LayoutTokens.compactGap),
-                  // Subtitles settle on the tiles' shared bottom
-                  // edge instead of floating at different heights.
-                  const Spacer(),
-                  Text(
-                    widget.subtitle,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: scheme.onSurfaceVariant,
                     ),
                   ),
                 ],
@@ -1848,7 +1839,9 @@ class _StudyHeatmap extends StatelessWidget {
           children: [
             Expanded(
               child: Text(
-                total == 0 ? '完成任务、复习或记一组词后，这里会亮起来。' : '按完成任务、复习判定与新记录着色，今天有描边。',
+                total == 0
+                    ? '完成任务、复习或记一组词后，这里会亮起来。'
+                    : '按完成任务、复习判定与新记录着色，今天有描边。',
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: scheme.onSurfaceVariant,
                 ),

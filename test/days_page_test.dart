@@ -292,8 +292,8 @@ void main() {
     ];
     final prefs = await _showDays(tester, days);
     final sorted = _reload(prefs).sorted(today);
-    // One delete button per list row, in row order; the row's
-    // first text is its title.
+    // One delete button per list row, in row order; each row's
+    // title text sits beside its date badge.
     final rowTitles = find.byTooltip('删除').evaluate().map((element) {
       final row = find.ancestor(
         of: find.byWidget(element.widget),
@@ -303,7 +303,7 @@ void main() {
           .widgetList<Text>(
             find.descendant(of: row, matching: find.byType(Text)),
           )
-          .first
+          .firstWhere((text) => sorted.any((day) => day.title == text.data))
           .data;
     });
     expect(rowTitles, sorted.map((day) => day.title));
@@ -369,7 +369,8 @@ void main() {
       for (final item in [
         (text: day.title, color: scheme.onSurface),
         (text: fmtDate(day.date), color: scheme.onSurfaceVariant),
-        (text: '还有 17 天', color: scheme.primary),
+        // Countdown is a filled primary chip now: onPrimary text.
+        (text: '还有 17 天', color: scheme.onPrimary),
       ]) {
         final style = _renderedStyle(tester, _rowText(day.title, item.text));
         expect(style.color, item.color);

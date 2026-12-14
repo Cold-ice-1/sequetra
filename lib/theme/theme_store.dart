@@ -12,6 +12,12 @@ enum ThemeSaveStatus { saved, saving, failed }
 /// The seed drives the scheme accent (surfaces stay neutral); a null
 /// seed means 跟随系统 — wallpaper dynamic colour when the platform
 /// provides it, system blue otherwise.
+///
+/// Fresh installs (no stored document) keep the [ThemeSettings]
+/// defaults — explicit #007AFF accent, 鲜明 style, 跟随系统
+/// appearance. A stored document always replaces them wholesale in
+/// [_load]; the defaults never overwrite an existing user's choices,
+/// including an explicit 跟随系统 (null) seed.
 class ThemeStore extends ChangeNotifier {
   ThemeStore() : this.withPreferences(SharedPreferences.getInstance);
 
@@ -144,7 +150,9 @@ class ThemeStore extends ChangeNotifier {
   }
 
   /// Effective accent seed: explicit pick, else dynamic colour,
-  /// else system blue.
+  /// else system blue. The fresh-install default is an explicit
+  /// #007AFF pick, so dynamic colour only takes over after the user
+  /// chooses 跟随系统 (null seed).
   int seedFor(Brightness brightness) =>
       _settings.seedColor ??
       (brightness == Brightness.dark ? dynamicDarkSeed : dynamicLightSeed) ??

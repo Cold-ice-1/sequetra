@@ -123,14 +123,20 @@ String xushiSeedHex(int argb) =>
 /// field of the wrong type falls back to that field's default instead
 /// of discarding the whole document. Valid stored values — including
 /// legacy non-blue seeds — are preserved exactly.
+///
+/// The constructor defaults are the fresh-install defaults only
+/// (accent #007AFF, 鲜明 style, 跟随系统 appearance): they apply when
+/// no theme document is stored at all, or per-field when an old
+/// document simply has no such key. A stored document is never
+/// rewritten to these defaults — see [ThemeSettings.fromJson].
 @immutable
 class ThemeSettings {
   const ThemeSettings({
     this.themeMode = ThemeMode.system,
     this.pureBlack = false,
-    this.seedColor,
+    this.seedColor = xushiDefaultSeed,
     this.customColors = const [],
-    this.colorStyle = XushiColorStyle.tinted,
+    this.colorStyle = XushiColorStyle.vivid,
     this.navStyle = XushiNavStyle.floating,
     this.topBarStyle = XushiTopBarStyle.floating,
     this.tabAnimation = XushiTabAnimation.slide,
@@ -143,8 +149,11 @@ class ThemeSettings {
   final ThemeMode themeMode;
   final bool pureBlack;
 
-  /// Accent choice. Null = 跟随系统 (wallpaper dynamic colour when
-  /// available, else system blue). Drives the scheme accent only;
+  /// Accent choice. The fresh-install default is the explicit
+  /// [xushiDefaultSeed] (#007AFF), not null: null means the user
+  /// picked 跟随系统 (wallpaper dynamic colour when available, else
+  /// system blue), and `ThemeStore.seedFor` would let a dynamic
+  /// wallpaper seed win over #007AFF. Drives the scheme accent only;
   /// surfaces stay neutral.
   final int? seedColor;
   final List<int> customColors;
@@ -210,7 +219,9 @@ class ThemeSettings {
 
     // A stored seed may predate the alpha byte (0xRRGGBB) or arrive as
     // a double from another writer; normalise to opaque ARGB. Anything
-    // non-numeric means "no seed" rather than a failed decode.
+    // non-numeric yields null here; the caller decides whether that
+    // means 跟随系统 (explicit stored null) or the default seed
+    // (corrupt value), and custom colours just skip such entries.
     int? seed(Object? value) {
       if (value is! num) return null;
       final argb = value.toInt() & 0xFFFFFFFF;
@@ -228,15 +239,27 @@ class ThemeSettings {
 
     final rawScale = json['textScale'];
     final font = json['fontFamily'];
+    // Stored choices are never overwritten by the fresh-install
+    // defaults: a present 'seedColor': null is the user's explicit
+    // 跟随系统 pick and stays null, and any stored colour/style/mode
+    // is kept as-is. Only a key an old document never wrote (or a
+    // corrupt non-null seed, like every other corrupt field) falls
+    // back to that field's default; neighbouring stored fields are
+    // untouched either way.
+    final storedSeed = json['seedColor'];
     return ThemeSettings(
       themeMode: pick(ThemeMode.values, json['themeMode'], ThemeMode.system),
       pureBlack: json['pureBlack'] == true,
-      seedColor: seed(json['seedColor']),
+      seedColor: !json.containsKey('seedColor')
+          ? xushiDefaultSeed
+          : storedSeed == null
+          ? null
+          : seed(storedSeed) ?? xushiDefaultSeed,
       customColors: custom,
       colorStyle: pick(
         XushiColorStyle.values,
         json['colorStyle'],
-        XushiColorStyle.tinted,
+        XushiColorStyle.vivid,
       ),
       navStyle: pick(
         XushiNavStyle.values,

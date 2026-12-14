@@ -718,13 +718,45 @@ class EmptyState extends StatelessWidget {
   }
 }
 
+/// Scroll controller of the enclosing editor sheet, for
+/// [showEditorSheet] children built with `fillHeight: true`:
+/// the child owns its layout (scrollable body + sticky footer)
+/// but must drive this controller so pull-down-to-dismiss can
+/// tell whether the body is scrolled to its top.
+class EditorSheetScrollScope extends InheritedWidget {
+  const EditorSheetScrollScope({
+    super.key,
+    required this.controller,
+    required super.child,
+  });
+
+  final ScrollController controller;
+
+  static ScrollController? maybeOf(BuildContext context) => context
+      .dependOnInheritedWidgetOfExactType<EditorSheetScrollScope>()
+      ?.controller;
+
+  @override
+  bool updateShouldNotify(EditorSheetScrollScope oldWidget) =>
+      controller != oldWidget.controller;
+}
+
 /// Opens a rounded editor sheet (visually consistent with the app's
 /// physical sheet) and returns its result.
 ///
 /// This is the only bottom sheet in this file; every editor in the
 /// app goes through it, so the grabber / keyboard behaviour below is
 /// the single sheet language.
-Future<T?> showEditorSheet<T>(BuildContext context, Widget child) {
+///
+/// With [fillHeight] the child receives the sheet's full content
+/// height and provides its own scrolling + sticky footer (read the
+/// sheet's controller via [EditorSheetScrollScope]); otherwise the
+/// child is wrapped in the sheet's scroll view.
+Future<T?> showEditorSheet<T>(
+  BuildContext context,
+  Widget child, {
+  bool fillHeight = false,
+}) {
   return showModalBottomSheet<T>(
     context: context,
     isScrollControlled: true,
@@ -748,26 +780,56 @@ Future<T?> showEditorSheet<T>(BuildContext context, Widget child) {
     // only relayouts the panel instead of rebuilding/repainting
     // the whole form and its glass.
     builder: (context) {
-      final mq = MediaQuery.of(context);
+      // Aspect-specific reads: keyboard frames rebuild only this
+      // sizing wrapper; [child] is the identical widget instance,
+      // so the form subtree is relaid out, never rebuilt.
       final available =
-          mq.size.height - mq.padding.top - mq.viewInsets.bottom;
+          MediaQuery.sizeOf(context).height -
+          MediaQuery.paddingOf(context).top -
+          MediaQuery.viewInsetsOf(context).bottom;
+      final scheme = Theme.of(context).colorScheme;
       return Padding(
-        padding: EdgeInsets.only(bottom: mq.viewInsets.bottom),
+        padding: EdgeInsets.only(
+          bottom: MediaQuery.viewInsetsOf(context).bottom,
+        ),
         child: _SheetMorph(
           child: SizedBox(
             height: available * 0.92,
             child: RepaintBoundary(
-              child: LiquidGlassPanel(
-                radius: 28,
-                topOnly: true,
-                prominent: true,
-                overContent: true,
-                child: Column(
-                  children: [
-                    const _SheetGrabber(),
-                    Expanded(child: _DragDismissScroll(child: child)),
-                  ],
-                ),
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  // Near-opaque underlay: the glass panel alone is
+                  // 0.92–0.94 alpha, enough for page text to ghost
+                  // through. Over this 0.96 surface the combined
+                  // alpha is ~0.998 — the sheet reads as a solid
+                  // iOS sheet, no透字.
+                  DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: scheme.surface.withValues(alpha: 0.96),
+                      borderRadius: const BorderRadius.vertical(
+                        top: Radius.circular(28),
+                      ),
+                    ),
+                  ),
+                  LiquidGlassPanel(
+                    radius: 28,
+                    topOnly: true,
+                    prominent: true,
+                    overContent: true,
+                    child: Column(
+                      children: [
+                        const _SheetGrabber(),
+                        Expanded(
+                          child: _DragDismissScroll(
+                            fillHeight: fillHeight,
+                            child: child,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
               ),
             ),
           ),
@@ -775,6 +837,63 @@ Future<T?> showEditorSheet<T>(BuildContext context, Widget child) {
       );
     },
   );
+}
+
+/// Editor form layout for `fillHeight` sheets: the form body
+/// scrolls in the space above a sticky footer, so 保存/取消 stay
+/// visible above the keyboard and never cover form content
+/// (the body viewport ends where the footer begins). The finite
+/// form stays fully mounted so validation can reveal any field.
+class EditorSheetLayout extends StatelessWidget {
+  const EditorSheetLayout({
+    super.key,
+    required this.body,
+    required this.footer,
+  });
+
+  final Widget body;
+  final Widget footer;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Column(
+      children: [
+        Expanded(
+          child: ListView(
+            controller: EditorSheetScrollScope.maybeOf(context),
+            primary: false,
+            padding: const EdgeInsets.fromLTRB(
+              24,
+              4,
+              24,
+              LayoutTokens.relatedGap,
+            ),
+            children: [body],
+          ),
+        ),
+        DecoratedBox(
+          decoration: BoxDecoration(
+            border: Border(
+              top: BorderSide(color: scheme.outlineVariant, width: 0.5),
+            ),
+          ),
+          child: SafeArea(
+            top: false,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(
+                24,
+                LayoutTokens.relatedGap,
+                24,
+                LayoutTokens.relatedGap,
+              ),
+              child: footer,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
 }
 
 /// The grabber bar embedded in the sheet panel's top edge: a small
@@ -815,8 +934,13 @@ class _SheetGrabber extends StatelessWidget {
 /// does a fast downward fling from the top. Scrolling up and
 /// ordinary content scrolling are untouched.
 class _DragDismissScroll extends StatefulWidget {
-  const _DragDismissScroll({required this.child});
+  const _DragDismissScroll({required this.child, this.fillHeight = false});
   final Widget child;
+
+  /// The child fills the content height and scrolls itself (via
+  /// [EditorSheetScrollScope]) with a sticky footer; the sheet
+  /// only watches the pointer stream for pull-down dismissal.
+  final bool fillHeight;
 
   @override
   State<_DragDismissScroll> createState() => _DragDismissScrollState();
@@ -881,16 +1005,21 @@ class _DragDismissScrollState extends State<_DragDismissScroll> {
       onPointerMove: _onMove,
       onPointerUp: _onEnd,
       onPointerCancel: _onEnd,
-      child: SingleChildScrollView(
+      child: EditorSheetScrollScope(
         controller: _scroll,
-        primary: false,
-        child: SafeArea(
-          top: false,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(24, 4, 24, 24),
-            child: widget.child,
-          ),
-        ),
+        child: widget.fillHeight
+            ? widget.child
+            : SingleChildScrollView(
+                controller: _scroll,
+                primary: false,
+                child: SafeArea(
+                  top: false,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(24, 4, 24, 24),
+                    child: widget.child,
+                  ),
+                ),
+              ),
       ),
     );
   }

@@ -13,7 +13,7 @@ import 'theme_settings.dart';
 /// re-tint buttons, switches, progress, icons and the dock pill:
 ///
 /// * vivid 鲜明 — seed at full saturation.
-/// * tinted 着色 — seed slightly softened (default).
+/// * tinted 着色 — seed slightly softened.
 /// * soft 柔淡 — desaturated, lighter accent and paler container.
 /// * monochrome 单色 — greyscale accent (near-black / near-white).
 ///

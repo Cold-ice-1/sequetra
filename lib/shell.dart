@@ -218,7 +218,10 @@ class _ShellPageState extends State<ShellPage> with TickerProviderStateMixin {
                 top: 0,
                 left: 0,
                 right: 0,
-                child: _ScrollEdgeFade(top: true, active: _contentScrolled && !_sheetOpen),
+                child: _ScrollEdgeFade(
+                  top: true,
+                  active: _contentScrolled && !_sheetOpen,
+                ),
               ),
               const Positioned(
                 bottom: 0,
@@ -271,6 +274,7 @@ class _ShellPageState extends State<ShellPage> with TickerProviderStateMixin {
             left: _TopBar.sideMargin * t,
             right: _TopBar.sideMargin * t,
             child: _TopBar(
+              key: const ValueKey('chrome-top-bar'),
               t: t,
               height: topBarHeight,
               topInset: topInset,
@@ -281,26 +285,33 @@ class _ShellPageState extends State<ShellPage> with TickerProviderStateMixin {
               onSettings: _openThemeCenter,
             ),
           ),
-          // Dock style morph animates the margins; the system inset
+          // Dock style morph animates the margins on the same
+          // chrome geometry as the top bar (side margin and
+          // safe-area gap from ChromeGlassTokens); the system inset
           // is added outside the tween so inset changes land
-          // instantly.
+          // instantly. The morph value also drives the Dock's
+          // corner radius, shadow and hairline, exactly like the
+          // top bar's t, so both bars expand/shrink as one pair.
+          // Building the Dock inside the builder rebuilds it per
+          // morph frame (300ms, only on a style switch) — the same
+          // subtree work its pill travel already does per frame.
           TweenAnimationBuilder<double>(
             tween: Tween(end: floating ? 1 : 0),
             duration: reduceMotion ? Duration.zero : MotionTokens.tabSlide,
             curve: MotionTokens.fadeIn,
-            builder: (context, dockT, dockChild) => Positioned(
-              left: DockTokens.sideMargin * dockT,
-              right: DockTokens.sideMargin * dockT,
-              bottom: bottomInset + DockTokens.bottomMargin * dockT,
-              child: dockChild!,
-            ),
-            child: NavigationDock(
-              items: xushiDockItems,
-              selectedIndex: _tab,
-              onSelect: _selectTab,
-              glassLevel: settings.glassLevel,
-              backdrop: _backdrops.combined,
-              floating: floating,
+            builder: (context, dockT, _) => Positioned(
+              left: ChromeGlassTokens.sideMargin * dockT,
+              right: ChromeGlassTokens.sideMargin * dockT,
+              bottom: bottomInset + ChromeGlassTokens.safeAreaGap * dockT,
+              child: NavigationDock(
+                items: xushiDockItems,
+                selectedIndex: _tab,
+                onSelect: _selectTab,
+                glassLevel: settings.glassLevel,
+                backdrop: _backdrops.combined,
+                floating: floating,
+                floatingT: dockT,
+              ),
             ),
           ),
         ],
@@ -384,9 +395,7 @@ class _KeyboardInset extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: EdgeInsets.only(
-        bottom: MediaQuery.viewInsetsOf(context).bottom,
-      ),
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
       child: RepaintBoundary(child: child),
     );
   }
@@ -490,6 +499,7 @@ class _ScrollEdgeFade extends StatelessWidget {
 /// a clean solid surface with no backdrop work.
 class _TopBar extends StatelessWidget {
   const _TopBar({
+    super.key,
     required this.t,
     required this.height,
     required this.topInset,
@@ -516,9 +526,12 @@ class _TopBar extends StatelessWidget {
   final Backdrop backdrop;
   final VoidCallback onSettings;
 
-  static const double baseHeight = 56;
-  static const double sideMargin = 16;
-  static const double topMargin = 8;
+  // Chrome geometry shared with the Dock (see ChromeGlassTokens):
+  // same height, side margin and safe-area gap, so the floating
+  // capsules are mirror images and the edge bars match.
+  static const double baseHeight = ChromeGlassTokens.height;
+  static const double sideMargin = ChromeGlassTokens.sideMargin;
+  static const double topMargin = ChromeGlassTokens.safeAreaGap;
 
   /// Extra content space the floating style reserves beyond
   /// inset + height: [topMargin] above the capsule plus a 10px
@@ -529,8 +542,7 @@ class _TopBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final dark = scheme.brightness == Brightness.dark;
-    final radius = height / 2 * t;
+    final radius = ChromeGlassTokens.radiusFor(height, t);
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
 
     final row = Padding(
@@ -596,65 +608,62 @@ class _TopBar extends StatelessWidget {
       ),
     );
 
+    // One shared chrome recipe with the Dock panel (see
+    // ChromeGlassStyle): identical blur, lens, surface tint, edge
+    // highlight, shadow and inner shadow in both styles. The
+    // title is painted above the glass and never blurred; blur
+    // softens whatever passes beneath it.
+    final chrome = ChromeGlassStyle.resolve(
+      level: glassLevel,
+      scheme: scheme,
+      highContrast: MediaQuery.highContrastOf(context),
+    );
     final Widget surface;
-    if (glassLevel == XushiGlassLevel.none) {
+    if (!chrome.isGlass) {
       surface = DecoratedBox(
         decoration: BoxDecoration(
-          color: scheme.surfaceContainer,
+          color: chrome.surfaceColor,
           borderRadius: BorderRadius.circular(radius),
           border: Border.all(
-            color: scheme.outlineVariant.withValues(alpha: 0.65 * t),
-            width: 0.8,
+            color: scheme.outlineVariant.withValues(
+              alpha: ChromeGlassTokens.solidBorderAlpha * t,
+            ),
+            width: ChromeGlassTokens.hairlineWidth,
           ),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: (dark ? 0.42 : 0.16) * t),
-              blurRadius: 28,
-              offset: const Offset(0, 10),
-            ),
-            BoxShadow(
-              color: Colors.black.withValues(alpha: (dark ? 0.28 : 0.08) * t),
-              blurRadius: 6,
-              offset: const Offset(0, 2),
-            ),
-          ],
+          boxShadow: ChromeGlassTokens.solidShadows(
+            scheme.brightness,
+            scale: t,
+          ),
         ),
         child: row,
       );
     } else {
-      final ultra = glassLevel == XushiGlassLevel.ultra;
-      // Clearer than a sheet (content shows through from underneath)
-      // but more opaque than the Dock panel: title text sits on this
-      // glass, so legibility wins a little translucency back. Blur
-      // softens whatever passes beneath; the title itself is painted
-      // above the glass and never blurred.
-      var alpha = ultra ? 0.58 : 0.72;
-      if (MediaQuery.highContrastOf(context)) {
-        alpha = (alpha + 0.18).clamp(0.0, 0.94);
-      }
-      final containerBase = dark
-          ? const Color(0xFF1C1C1E)
-          : const Color(0xFFF9F9FB);
       surface = DrawBackdrop(
         backdrop: backdrop,
         // Radius morphs capsule -> rectangle on the same t as the
-        // margins; at t=1 the radius is half the height, i.e. a true
-        // capsule. Blur + lens only, no vibrancy, no chromatic
-        // aberration — quiet, even, colour-neutral refraction, the
-        // same recipe as the Dock panel.
+        // margins; at t=1 the radius is half the height, i.e. a
+        // true capsule. Blur + lens only, no vibrancy, no
+        // chromatic aberration — quiet, even, colour-neutral
+        // refraction, the Dock panel's exact recipe.
         shape: () => RoundedRectangle(radius),
         effects: (scope) => scope
-          ..blur(ultra ? 10 : 6)
-          ..lens(ultra ? 14 : 10, ultra ? 14 : 10),
-        highlight: () => Highlight.standard.copyWith(alpha: ultra ? 0.65 : 0.5),
-        // Floating capsule casts a shadow; the edge bar sits flush.
-        shadow: () => GlassShadow.standard.copyWith(alpha: 0.4 * t),
-        innerShadow: () => GlassInnerShadow(radius: 6, alpha: 0.22),
+          ..blur(chrome.blur)
+          ..lens(chrome.lensHeight, chrome.lensAmount),
+        highlight: () =>
+            Highlight.standard.copyWith(alpha: chrome.highlightAlpha),
+        // Floating capsule casts the light chrome shadow; the
+        // edge bar sits flush and casts none.
+        shadow: () =>
+            GlassShadow.standard.copyWith(alpha: chrome.shadowAlpha * t),
+        innerShadow: () => GlassInnerShadow(
+          radius: chrome.innerShadowRadius,
+          alpha: chrome.innerShadowAlpha,
+        ),
         quality: GlassQuality.liquid,
         onDrawSurface: (canvas, size) {
           canvas.drawRect(
             Offset.zero & size,
-            Paint()..color = containerBase.withValues(alpha: alpha),
+            Paint()..color = chrome.surfaceColor,
           );
         },
         isolateSurface: false,
@@ -663,15 +672,18 @@ class _TopBar extends StatelessWidget {
     }
 
     if (t >= 0.99) return surface;
-    // Edge bar hairline along the bottom, fading in as the capsule
-    // expands to meet the edges.
+    // Edge bar hairline along the bottom (inner edge), fading in
+    // as the capsule expands to meet the edges — mirror of the
+    // Dock's top hairline, same width and alpha.
     return DecoratedBox(
       position: DecorationPosition.foreground,
       decoration: BoxDecoration(
         border: Border(
           bottom: BorderSide(
-            color: scheme.outlineVariant.withValues(alpha: 0.8 * (1 - t)),
-            width: 0.8,
+            color: scheme.outlineVariant.withValues(
+              alpha: ChromeGlassTokens.hairlineAlpha * (1 - t),
+            ),
+            width: ChromeGlassTokens.hairlineWidth,
           ),
         ),
       ),

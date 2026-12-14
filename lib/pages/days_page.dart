@@ -67,35 +67,42 @@ class DaysPage extends StatelessWidget {
               ),
               const SizedBox(height: LayoutTokens.sectionGap),
               SectionHeader(title: '全部重要日', trailing: '${days.length} 个'),
-              for (final (i, day) in days.indexed) ...[
-                if (i > 0)
-                  Divider(height: 0.5, indent: 4, color: scheme.outlineVariant),
-                _DayRow(
-                  key: ValueKey(day.id),
-                  day: day,
-                  now: now,
-                  currentDay: () =>
-                      repo.items.where((item) => item.id == day.id).firstOrNull,
-                  onTap: () => _edit(context, repo, day),
-                  onDetails: () => _showDetails(context, repo, day.id),
-                  onDelete: () async {
-                    // Capture before removal: the row leaves the tree
-                    // once the item is gone, but undo needs the
-                    // messenger, snapshot and original position.
-                    final messenger = ScaffoldMessenger.maybeOf(context);
-                    final index = repo.items.indexWhere((e) => e.id == day.id);
-                    final snapshot = ImportantDay.fromJson(day.toJson());
-                    await repo.remove(day.id);
-                    if (messenger != null) {
-                      showDeleteUndoSnackBar(
-                        messenger,
-                        label: snapshot.title,
-                        onUndo: () => repo.restore(snapshot, index),
-                      );
-                    }
-                  },
-                ),
-              ],
+              // One inset-grouped card for the whole list: rows
+              // share insets and hairlines instead of floating as
+              // loose text lines on the page background.
+              GroupedSurface(
+                children: [
+                  for (final day in days)
+                    _DayRow(
+                      key: ValueKey(day.id),
+                      day: day,
+                      now: now,
+                      currentDay: () => repo.items
+                          .where((item) => item.id == day.id)
+                          .firstOrNull,
+                      onTap: () => _edit(context, repo, day),
+                      onDetails: () => _showDetails(context, repo, day.id),
+                      onDelete: () async {
+                        // Capture before removal: the row leaves the tree
+                        // once the item is gone, but undo needs the
+                        // messenger, snapshot and original position.
+                        final messenger = ScaffoldMessenger.maybeOf(context);
+                        final index = repo.items.indexWhere(
+                          (e) => e.id == day.id,
+                        );
+                        final snapshot = ImportantDay.fromJson(day.toJson());
+                        await repo.remove(day.id);
+                        if (messenger != null) {
+                          showDeleteUndoSnackBar(
+                            messenger,
+                            label: snapshot.title,
+                            onUndo: () => repo.restore(snapshot, index),
+                          );
+                        }
+                      },
+                    ),
+                ],
+              ),
             ],
             const SizedBox(height: LayoutTokens.relatedGap),
             Padding(
@@ -133,7 +140,11 @@ class DaysPage extends StatelessWidget {
     DaysRepo repo,
     ImportantDay? day,
   ) async {
-    await showEditorSheet<void>(context, _DayEditor(repo: repo, day: day));
+    await showEditorSheet<void>(
+      context,
+      _DayEditor(repo: repo, day: day),
+      fillHeight: true,
+    );
   }
 }
 
@@ -428,15 +439,47 @@ class _DateDetails extends StatelessWidget {
     required this.day,
     required this.next,
     required this.color,
+    this.countdown,
   });
 
   final ImportantDay day;
   final DateTime next;
   final Color color;
 
+  /// List rows pass their countdown so it sits in the same chip
+  /// row as the lunar/repeat notes — one meta line language.
+  /// The hero omits it (it has the big countdown numeral).
+  final String? countdown;
+
+  Widget _chip(
+    BuildContext context,
+    String label, {
+    required Color background,
+    required Color foreground,
+    FontWeight weight = FontWeight.w600,
+  }) {
+    final theme = Theme.of(context);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(
+        color: background,
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Text(
+        label,
+        style: theme.textTheme.bodySmall?.copyWith(
+          color: foreground,
+          fontWeight: weight,
+          fontFeatures: const [FontFeature.tabularFigures()],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
     final lunar = LunarCalendar.fromSolar(next);
     const weekdays = ['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
     final notes = [
@@ -460,7 +503,7 @@ class _DateDetails extends StatelessWidget {
             ),
           ],
         ),
-        if (notes.isNotEmpty) ...[
+        if (countdown != null || notes.isNotEmpty) ...[
           const SizedBox(height: LayoutTokens.relatedGap),
           Wrap(
             alignment: WrapAlignment.start,
@@ -468,28 +511,77 @@ class _DateDetails extends StatelessWidget {
             spacing: LayoutTokens.compactGap,
             runSpacing: LayoutTokens.compactGap,
             children: [
+              if (countdown != null)
+                _chip(
+                  context,
+                  countdown!,
+                  background: scheme.primary,
+                  foreground: scheme.onPrimary,
+                  weight: FontWeight.w700,
+                ),
               for (final note in notes)
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 4,
-                  ),
-                  decoration: BoxDecoration(
-                    color: lightBlueContainerOf(context),
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                  child: Text(
-                    note,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: onLightBlueContainerOf(context),
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
+                _chip(
+                  context,
+                  note,
+                  background: lightBlueContainerOf(context),
+                  foreground: onLightBlueContainerOf(context),
                 ),
             ],
           ),
         ],
       ],
+    );
+  }
+}
+
+/// Date badge anchoring each list row: day numeral over month,
+/// same width on every row so titles share one left edge.
+/// Past one-time days read muted instead of accent-tinted.
+class _DateBadge extends StatelessWidget {
+  const _DateBadge({required this.date, required this.past});
+
+  final DateTime date;
+  final bool past;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return Container(
+      width: 52,
+      padding: const EdgeInsets.symmetric(vertical: LayoutTokens.relatedGap),
+      decoration: BoxDecoration(
+        color: past
+            ? scheme.surfaceContainerHighest.withValues(alpha: 0.6)
+            : lightBlueContainerOf(context),
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              '${date.day}',
+              style: theme.textTheme.titleLarge?.copyWith(
+                color: past
+                    ? scheme.onSurfaceVariant
+                    : onLightBlueContainerOf(context),
+                fontWeight: FontWeight.w600,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+            Text(
+              '${date.month}月',
+              style: theme.textTheme.labelSmall?.copyWith(
+                color: past
+                    ? scheme.onSurfaceVariant
+                    : onLightBlueContainerOf(context),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -595,88 +687,74 @@ class _DayRowState extends State<_DayRow> with AutomaticKeepAliveClientMixin {
     final enabled = _canInteract;
     final failedDay = _failedDay;
     final next = day.nextOccurrence(now);
-    // Pure list row: no card, hairlines come from the page list.
-    // Tap edits; detail/delete are restrained small grey icons.
+    // Grouped-card row: date badge anchors the left edge, title /
+    // date / chips share one column, detail+delete stack on the
+    // right edge. Every row uses the same insets (cardInset
+    // horizontal, actionGap vertical) so the list reads as one
+    // surface. Tap edits; the icons keep their own actions.
     return InkWell(
       onTap: !enabled
           ? null
           : () {
               if (_canInteract) widget.onTap();
             },
-      borderRadius: BorderRadius.circular(12),
       child: Padding(
         padding: const EdgeInsets.symmetric(
-          horizontal: 4,
-          vertical: LayoutTokens.relatedGap,
+          horizontal: LayoutTokens.cardInset,
+          vertical: LayoutTokens.actionGap,
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // One header line: title, countdown and the two icon
-            // buttons share a single centred axis (the buttons'
-            // 40px height sets the row height). The title takes
-            // the leftover width and ellipsises on narrow screens;
-            // the countdown keeps its intrinsic width beside the
-            // fixed-size buttons, ellipsising only at very large
-            // text sizes instead of wrapping or squeezing them.
-            ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 40),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.center,
-                children: [
-                  Expanded(
-                    child: Text(
-                      day.title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.bodyLarge?.copyWith(
-                        fontWeight: FontWeight.w500,
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _DateBadge(date: next, past: day.daysUntil(now) < 0),
+                const SizedBox(width: LayoutTokens.relatedGap),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        day.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodyLarge?.copyWith(
+                          fontWeight: FontWeight.w500,
+                        ),
                       ),
-                    ),
-                  ),
-                  const SizedBox(width: LayoutTokens.relatedGap),
-                  // Intrinsic width, capped (scaled with text
-                  // size) so the icons stay flush right and the
-                  // title keeps a usable share on narrow screens.
-                  ConstrainedBox(
-                    constraints: BoxConstraints(
-                      maxWidth: MediaQuery.textScalerOf(
-                        context,
-                      ).scale(104).clamp(104.0, 168.0),
-                    ),
-                    child: Text(
-                      _countdownLabel(day.daysUntil(now)),
-                      maxLines: 1,
-                      softWrap: false,
-                      overflow: TextOverflow.ellipsis,
-                      textAlign: TextAlign.end,
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        color: accentOf(context),
-                        fontWeight: FontWeight.w600,
-                        fontFeatures: const [FontFeature.tabularFigures()],
+                      const SizedBox(height: LayoutTokens.compactGap),
+                      _DateDetails(
+                        day: day,
+                        next: next,
+                        color: scheme.onSurfaceVariant,
+                        countdown: _countdownLabel(day.daysUntil(now)),
                       ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: LayoutTokens.compactGap),
+                Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    QuietIconButton(
+                      onPressed: !enabled
+                          ? null
+                          : () {
+                              if (_canInteract) widget.onDetails();
+                            },
+                      icon: CupertinoIcons.info_circle,
+                      tooltip: '查看详情',
                     ),
-                  ),
-                  QuietIconButton(
-                    onPressed: !enabled
-                        ? null
-                        : () {
-                            if (_canInteract) widget.onDetails();
-                          },
-                    icon: CupertinoIcons.info_circle,
-                    tooltip: '查看详情',
-                  ),
-                  QuietIconButton(
-                    onPressed: !enabled ? null : () => _delete(day),
-                    icon: CupertinoIcons.trash,
-                    tooltip: '删除',
-                  ),
-                ],
-              ),
+                    QuietIconButton(
+                      onPressed: !enabled ? null : () => _delete(day),
+                      icon: CupertinoIcons.trash,
+                      tooltip: '删除',
+                    ),
+                  ],
+                ),
+              ],
             ),
-            // Date + label chips start at the same left edge as
-            // the title above (the row's 4px horizontal inset).
-            _DateDetails(day: day, next: next, color: scheme.onSurfaceVariant),
             if (_deleting) ...[
               const SizedBox(height: LayoutTokens.relatedGap),
               Semantics(
@@ -843,175 +921,180 @@ class _DayEditorState extends State<_DayEditor> {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final lunar = LunarCalendar.fromSolar(_date);
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Semantics(
-          header: true,
-          child: Text(
-            widget.day == null ? '新建重要日' : '编辑重要日',
-            style: theme.textTheme.titleLarge,
-          ),
-        ),
-        const SizedBox(height: LayoutTokens.compactGap),
-        Text(
-          '记下值得期待和纪念的日子。',
-          style: theme.textTheme.bodyMedium?.copyWith(
-            color: scheme.onSurfaceVariant,
-          ),
-        ),
-        const SizedBox(height: LayoutTokens.sectionGap),
-        _section('基本信息', [
-          Padding(
-            padding: const EdgeInsets.all(LayoutTokens.cardInset),
-            child: TextField(
-              key: _titleKey,
-              controller: _title,
-              focusNode: _titleFocus,
-              autofocus: true,
-              readOnly: _saving,
-              maxLength: kTitleMaxLength,
-              buildCounter: lengthCounter,
-              onChanged: (value) {
-                if (_titleError != null &&
-                    validateTitle(
-                          value,
-                          emptyMessage: '请输入名称',
-                          tooLongMessage: '名称最多 $kTitleMaxLength 个字',
-                        ) ==
-                        null) {
-                  setState(() => _titleError = null);
-                }
-              },
-              decoration: InputDecoration(
-                labelText: '名称',
-                hintText: '例如：妈妈生日',
-                errorText: _titleError,
-                border: const OutlineInputBorder(),
-              ),
+    // Sticky footer: 保存/取消 stay above the keyboard while the
+    // form scrolls between grabber and footer.
+    return EditorSheetLayout(
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Semantics(
+            header: true,
+            child: Text(
+              widget.day == null ? '新建重要日' : '编辑重要日',
+              style: theme.textTheme.titleLarge,
             ),
           ),
-          Divider(height: 1, color: scheme.outlineVariant),
-          MergeSemantics(
-            child: Semantics(
-              button: true,
-              enabled: !_saving,
-              child: InkWell(
-                onTap: _saving ? null : _pickDate,
-                child: Padding(
-                  padding: const EdgeInsets.all(LayoutTokens.cardInset),
-                  child: Row(
-                    children: [
-                      Icon(CupertinoIcons.calendar, color: accentOf(context)),
-                      const SizedBox(width: LayoutTokens.relatedGap),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text('日期', style: theme.textTheme.titleSmall),
-                            const SizedBox(height: LayoutTokens.compactGap),
-                            Text(
-                              fmtDate(_date),
-                              style: theme.textTheme.bodyLarge,
-                            ),
-                            if (lunar != null) ...[
+          const SizedBox(height: LayoutTokens.compactGap),
+          Text(
+            '记下值得期待和纪念的日子。',
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: scheme.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(height: LayoutTokens.sectionGap),
+          _section('基本信息', [
+            Padding(
+              padding: const EdgeInsets.all(LayoutTokens.cardInset),
+              child: TextField(
+                key: _titleKey,
+                controller: _title,
+                focusNode: _titleFocus,
+                autofocus: true,
+                readOnly: _saving,
+                maxLength: kTitleMaxLength,
+                buildCounter: lengthCounter,
+                onChanged: (value) {
+                  if (_titleError != null &&
+                      validateTitle(
+                            value,
+                            emptyMessage: '请输入名称',
+                            tooLongMessage: '名称最多 $kTitleMaxLength 个字',
+                          ) ==
+                          null) {
+                    setState(() => _titleError = null);
+                  }
+                },
+                decoration: InputDecoration(
+                  labelText: '名称',
+                  hintText: '例如：妈妈生日',
+                  errorText: _titleError,
+                  border: const OutlineInputBorder(),
+                ),
+              ),
+            ),
+            Divider(height: 1, color: scheme.outlineVariant),
+            MergeSemantics(
+              child: Semantics(
+                button: true,
+                enabled: !_saving,
+                child: InkWell(
+                  onTap: _saving ? null : _pickDate,
+                  child: Padding(
+                    padding: const EdgeInsets.all(LayoutTokens.cardInset),
+                    child: Row(
+                      children: [
+                        Icon(CupertinoIcons.calendar, color: accentOf(context)),
+                        const SizedBox(width: LayoutTokens.relatedGap),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text('日期', style: theme.textTheme.titleSmall),
                               const SizedBox(height: LayoutTokens.compactGap),
                               Text(
-                                '农历${lunar.label}',
-                                style: theme.textTheme.bodyMedium?.copyWith(
-                                  color: scheme.onSurfaceVariant,
-                                ),
+                                fmtDate(_date),
+                                style: theme.textTheme.bodyLarge,
                               ),
+                              if (lunar != null) ...[
+                                const SizedBox(height: LayoutTokens.compactGap),
+                                Text(
+                                  '农历${lunar.label}',
+                                  style: theme.textTheme.bodyMedium?.copyWith(
+                                    color: scheme.onSurfaceVariant,
+                                  ),
+                                ),
+                              ],
                             ],
-                          ],
+                          ),
                         ),
-                      ),
-                      const SizedBox(width: LayoutTokens.relatedGap),
-                      Icon(
-                        CupertinoIcons.chevron_right,
-                        color: scheme.onSurfaceVariant,
-                      ),
-                    ],
+                        const SizedBox(width: LayoutTokens.relatedGap),
+                        Icon(
+                          CupertinoIcons.chevron_right,
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
             ),
-          ),
-        ]),
-        const SizedBox(height: LayoutTokens.sectionGap),
-        _section('重复规则', [
-          SwitchListTile(
-            contentPadding: const EdgeInsets.symmetric(
-              horizontal: LayoutTokens.cardInset,
-              vertical: LayoutTokens.compactGap,
-            ),
-            title: const Text('每年重复'),
-            value: _repeat,
-            onChanged: _saving ? null : (v) => setState(() => _repeat = v),
-          ),
-          if (_repeat) ...[
-            Divider(height: 1, color: scheme.outlineVariant),
+          ]),
+          const SizedBox(height: LayoutTokens.sectionGap),
+          _section('重复规则', [
             SwitchListTile(
               contentPadding: const EdgeInsets.symmetric(
                 horizontal: LayoutTokens.cardInset,
                 vertical: LayoutTokens.compactGap,
               ),
-              title: const Text('按农历重复'),
-              subtitle: const Text('按所选日期对应的农历月日逐年计算'),
-              value: _lunar,
-              onChanged: _saving ? null : (v) => setState(() => _lunar = v),
+              title: const Text('每年重复'),
+              value: _repeat,
+              onChanged: _saving ? null : (v) => setState(() => _repeat = v),
             ),
+            if (_repeat) ...[
+              Divider(height: 1, color: scheme.outlineVariant),
+              SwitchListTile(
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: LayoutTokens.cardInset,
+                  vertical: LayoutTokens.compactGap,
+                ),
+                title: const Text('按农历重复'),
+                subtitle: const Text('按所选日期对应的农历月日逐年计算'),
+                value: _lunar,
+                onChanged: _saving ? null : (v) => setState(() => _lunar = v),
+              ),
+            ],
+          ]),
+          const SizedBox(height: LayoutTokens.sectionGap),
+          if (_saveFailed) ...[
+            Semantics(
+              key: _errorKey,
+              liveRegion: true,
+              child: Text(
+                _missing ? '这条重要日已不存在，请取消后重新打开。' : '保存失败，请重试。',
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: scheme.error,
+                ),
+              ),
+            ),
+            const SizedBox(height: LayoutTokens.relatedGap),
           ],
-        ]),
-        const SizedBox(height: LayoutTokens.sectionGap),
-        if (_saveFailed) ...[
-          Semantics(
-            key: _errorKey,
-            liveRegion: true,
-            child: Text(
-              _missing ? '这条重要日已不存在，请取消后重新打开。' : '保存失败，请重试。',
-              style: theme.textTheme.bodyMedium?.copyWith(color: scheme.error),
-            ),
-          ),
-          const SizedBox(height: LayoutTokens.relatedGap),
         ],
-        LayoutBuilder(
-          builder: (context, constraints) {
-            final save = LiquidGlassButton(
-              tinted: true,
-              minimumSize: const Size(0, LayoutTokens.controlMinHeight),
-              child: Text(_saving ? '保存中…' : '保存'),
-              onPressed: _saving || _missing ? null : _save,
-            );
-            final cancel = TextButton(
+      ),
+      // Always one row: a stacked footer at large text sizes
+      // would eat half the sheet above the keyboard and cover
+      // the form it is meant to save.
+      footer: Row(
+        children: [
+          Expanded(
+            child: TextButton(
               onPressed: _saving ? null : () => Navigator.pop(context),
               style: TextButton.styleFrom(
                 minimumSize: const Size(0, LayoutTokens.controlMinHeight),
               ),
-              child: const Text('取消'),
-            );
-            if (constraints.maxWidth < LayoutTokens.headingInlineMinWidth ||
-                MediaQuery.textScalerOf(context).scale(14) > 24) {
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  save,
-                  const SizedBox(height: LayoutTokens.relatedGap),
-                  cancel,
-                ],
-              );
-            }
-            return Row(
-              children: [
-                Expanded(child: cancel),
-                const SizedBox(width: LayoutTokens.relatedGap),
-                Expanded(child: save),
-              ],
-            );
-          },
-        ),
-      ],
+              child: const Text(
+                '取消',
+                maxLines: 1,
+                softWrap: false,
+                overflow: TextOverflow.fade,
+              ),
+            ),
+          ),
+          const SizedBox(width: LayoutTokens.relatedGap),
+          Expanded(
+            child: LiquidGlassButton(
+              tinted: true,
+              minimumSize: const Size(0, LayoutTokens.controlMinHeight),
+              onPressed: _saving || _missing ? null : _save,
+              child: Text(
+                _saving ? '保存中…' : '保存',
+                maxLines: 1,
+                softWrap: false,
+                overflow: TextOverflow.fade,
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

@@ -133,6 +133,164 @@ class LiquidGlassStyle {
   bool get isGlass => level != XushiGlassLevel.none;
 }
 
+/// Shared chrome geometry + material for the two shell bars: the
+/// top bar and the navigation Dock are one symmetric pair (iOS 27
+/// toolbar / tab bar), so every number that defines how they sit
+/// and how their glass reads lives here exactly once. Neither bar
+/// may keep a private copy — that drift (top 56 high / 8 from the
+/// safe area / blur 10, Dock 62 / 14 / blur 8) is what made the
+/// pair look unrelated in both styles.
+///
+/// Floating: both capsules share [height], [sideMargin],
+/// [safeAreaGap] from their safe-area edge, capsule radius
+/// (height / 2) and the [ChromeGlassStyle] recipe. Edge （贴边）:
+/// both flush to the sides, square corners, no floating shadow,
+/// and a hairline on the inner edge only (bottom of the top bar,
+/// top of the Dock). The one deliberate asymmetry is the system
+/// inset: the edge top bar paints behind the status bar (inset
+/// inside the bar), while the edge Dock stays above the gesture
+/// inset (inset below it) so its glyphs never sit in the system
+/// navigation area.
+abstract final class ChromeGlassTokens {
+  /// Bar height, both bars (= the Dock's measured reference height).
+  static const double height = DockTokens.height;
+
+  /// Floating side margin, both bars.
+  static const double sideMargin = DockTokens.sideMargin;
+
+  /// Floating distance from the safe-area edge, both bars
+  /// (= the Dock's measured bottom margin).
+  static const double safeAreaGap = DockTokens.bottomMargin;
+
+  /// Floating capsule radius at [height]; edge radius is 0.
+  static const double capsuleRadius = height / 2;
+
+  /// Corner radius for a bar of [barHeight] at morph value [t]
+  /// (1 floating capsule, 0 edge bar). One formula for both bars,
+  /// so the style switch morphs corners identically top and bottom.
+  static double radiusFor(double barHeight, double t) =>
+      barHeight / 2 * t.clamp(0.0, 1.0);
+
+  /// Edge-style hairline on the inner edge, both bars, glass and
+  /// solid levels alike.
+  static const double hairlineWidth = 0.8;
+  static const double hairlineAlpha = 0.8;
+
+  /// Floating outline alpha at glass level none, both bars.
+  static const double solidBorderAlpha = 0.65;
+
+  /// Solid-level (no glass) floating shadows, both bars. Lighter
+  /// than the old Dock shadows: iOS 27 chrome separates by a soft,
+  /// short shadow, not a deep drop. [scale] is the morph value, so
+  /// the shadow fades out as the bar expands to the edge.
+  static List<BoxShadow> solidShadows(
+    Brightness brightness, {
+    double scale = 1,
+  }) {
+    final dark = brightness == Brightness.dark;
+    final s = scale.clamp(0.0, 1.0);
+    return [
+      BoxShadow(
+        color: Colors.black.withValues(alpha: (dark ? 0.34 : 0.12) * s),
+        blurRadius: 24,
+        offset: const Offset(0, 8),
+      ),
+      BoxShadow(
+        color: Colors.black.withValues(alpha: (dark ? 0.22 : 0.06) * s),
+        blurRadius: 6,
+        offset: const Offset(0, 2),
+      ),
+    ];
+  }
+}
+
+/// Resolved glass recipe for one shell bar at one level. The top
+/// bar and the Dock panel resolve through this single factory, so
+/// blur, lens, surface tint, edge highlight, shadow and inner
+/// shadow are identical by construction — in floating and edge
+/// style alike (edge only zeroes the shadow via the morph value
+/// and squares the corners; the glass itself does not change).
+///
+/// iOS 27 tuning (1.2.3): clearer surface than 1.2.2 (ultra
+/// 0.42 -> 0.40, standard 0.68 -> 0.60 for the Dock; the top bar
+/// drops from 0.58 / 0.72 to the same values), a stronger edge
+/// highlight so the refraction rim reads at rest, and a lighter
+/// floating shadow. Blur and lens stay inside the perf budget
+/// (blur <= 8, lens <= 20 / 18, no chromatic aberration, no extra
+/// backdrop sample): the clarity comes from paint values, not
+/// from more backdrop work.
+@immutable
+class ChromeGlassStyle {
+  const ChromeGlassStyle({
+    required this.level,
+    required this.blur,
+    required this.lensHeight,
+    required this.lensAmount,
+    required this.highlightAlpha,
+    required this.shadowAlpha,
+    required this.innerShadowRadius,
+    required this.innerShadowAlpha,
+    required this.surfaceColor,
+  });
+
+  factory ChromeGlassStyle.resolve({
+    required XushiGlassLevel level,
+    required ColorScheme scheme,
+    bool highContrast = false,
+  }) {
+    final dark = scheme.brightness == Brightness.dark;
+    if (level == XushiGlassLevel.none) {
+      return ChromeGlassStyle(
+        level: level,
+        blur: 0,
+        lensHeight: 0,
+        lensAmount: 0,
+        highlightAlpha: 0,
+        shadowAlpha: 0,
+        innerShadowRadius: 0,
+        innerShadowAlpha: 0,
+        surfaceColor: scheme.surfaceContainer,
+      );
+    }
+    final ultra = level == XushiGlassLevel.ultra;
+    // Clear system material: near-neutral base, low alpha, so real
+    // content shows through the refraction. High contrast raises
+    // opacity for legibility but never disables the refraction.
+    var alpha = ultra ? 0.40 : 0.60;
+    if (highContrast) alpha = math.min(alpha + 0.20, 0.92);
+    final base = dark ? const Color(0xFF1C1C1E) : const Color(0xFFF9F9FB);
+    return ChromeGlassStyle(
+      level: level,
+      blur: ultra ? 8 : 5,
+      lensHeight: ultra ? 20 : 12,
+      lensAmount: ultra ? 18 : 10,
+      // Edge refraction highlight: the bright rim is what reads as
+      // liquid glass at rest, so it carries more of the effect
+      // than the (now lighter) shadow.
+      highlightAlpha: ultra ? 0.80 : 0.62,
+      shadowAlpha: 0.30,
+      innerShadowRadius: 6,
+      innerShadowAlpha: 0.18,
+      surfaceColor: base.withValues(alpha: alpha),
+    );
+  }
+
+  final XushiGlassLevel level;
+  final double blur;
+  final double lensHeight;
+  final double lensAmount;
+  final double highlightAlpha;
+
+  /// Floating shadow strength; callers scale it by the morph
+  /// value so the edge bar casts none.
+  final double shadowAlpha;
+  final double innerShadowRadius;
+  final double innerShadowAlpha;
+  final Color surfaceColor;
+
+  bool get isGlass => level != XushiGlassLevel.none;
+}
+
 /// One true liquid-glass surface sampling the shared backdrop.
 ///
 /// [prominent] is for bars and sheets (Kyant tab-bar optics);
