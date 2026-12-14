@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' as ui;
 
 import 'package:fluid_glass/fluid_glass.dart';
 import 'package:flutter/material.dart';
@@ -53,6 +54,7 @@ class _ShellPageState extends State<ShellPage> with TickerProviderStateMixin {
   late final PageStackController _pages = PageStackController(this);
   int _tab = 0;
   bool _sheetOpen = false;
+  StudyKind _sheetKind = StudyKind.task;
 
   /// Captured backdrops every glass element refracts: the colour
   /// field and the scrolling content, combined for floating chrome.
@@ -78,7 +80,10 @@ class _ShellPageState extends State<ShellPage> with TickerProviderStateMixin {
     );
   }
 
-  void _openSheet() => setState(() => _sheetOpen = true);
+  void _openSheet([StudyKind kind = StudyKind.task]) => setState(() {
+    _sheetKind = kind;
+    _sheetOpen = true;
+  });
 
   DateTime? _lastBackAt;
   bool _showExitHint = false;
@@ -156,7 +161,10 @@ class _ShellPageState extends State<ShellPage> with TickerProviderStateMixin {
                         animation: settings.tabAnimation,
                         children: [
                           TodayPage(onGoTab: (i) => setState(() => _tab = i)),
-                          PlanPage(onNewTask: _openSheet),
+                          PlanPage(
+                            onNewTask: _openSheet,
+                            onNewEntry: _openSheet,
+                          ),
                           const SchedulePage(),
                           const FocusPage(),
                         ],
@@ -184,10 +192,20 @@ class _ShellPageState extends State<ShellPage> with TickerProviderStateMixin {
             ),
           ],
         ),
-        Positioned(
-          left: floating ? DockTokens.sideMargin : 0,
-          right: floating ? DockTokens.sideMargin : 0,
-          bottom: bottomInset + (floating ? DockTokens.bottomMargin : 0),
+        // Style morph animates the margins; the system inset is
+        // added outside the tween so inset changes land instantly.
+        TweenAnimationBuilder<double>(
+          tween: Tween(end: floating ? 1 : 0),
+          duration: MediaQuery.disableAnimationsOf(context)
+              ? Duration.zero
+              : MotionTokens.tabSlide,
+          curve: MotionTokens.fadeIn,
+          builder: (context, t, child) => Positioned(
+            left: DockTokens.sideMargin * t,
+            right: DockTokens.sideMargin * t,
+            bottom: bottomInset + DockTokens.bottomMargin * t,
+            child: child!,
+          ),
           child: NavigationDock(
             items: xushiDockItems,
             selectedIndex: _tab,
@@ -258,6 +276,8 @@ class _ShellPageState extends State<ShellPage> with TickerProviderStateMixin {
                   detents: const [0.55, 0.92],
                   onClosed: () => setState(() => _sheetOpen = false),
                   builder: (context, scroll) => _SheetQuickAdd(
+                    key: ValueKey(_sheetKind),
+                    initialKind: _sheetKind,
                     scroll: scroll,
                     onSaved: () => _sheetKey.currentState?.close(),
                     onCancel: () => _sheetKey.currentState?.close(),
@@ -272,6 +292,12 @@ class _ShellPageState extends State<ShellPage> with TickerProviderStateMixin {
   }
 }
 
+/// Scroll-edge treatment. Top: progressive blur mask — content
+/// (focus dial, large titles) dissolves softly under the chrome
+/// instead of being hard-clipped by it. A gradient ShaderMask
+/// feathers a BackdropFilter blur + surface tint from opaque at
+/// the very top to clear 88px down. Bottom: plain surface fade
+/// under the floating dock.
 class _ScrollEdgeFade extends StatelessWidget {
   const _ScrollEdgeFade({required this.top});
   final bool top;
@@ -279,16 +305,48 @@ class _ScrollEdgeFade extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final edge = scheme.surface.withValues(alpha: 0.38);
+    if (!top) {
+      final edge = scheme.surface.withValues(alpha: 0.38);
+      return IgnorePointer(
+        child: SizedBox(
+          height: 72,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.bottomCenter,
+                end: Alignment.topCenter,
+                colors: [edge, edge.withValues(alpha: 0)],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
     return IgnorePointer(
       child: SizedBox(
-        height: top ? 26 : 72,
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: top ? Alignment.topCenter : Alignment.bottomCenter,
-              end: top ? Alignment.bottomCenter : Alignment.topCenter,
-              colors: [edge, edge.withValues(alpha: 0)],
+        height: 88,
+        child: ShaderMask(
+          shaderCallback: (rect) => const LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [Colors.black, Colors.black, Colors.transparent],
+            stops: [0, 0.35, 1],
+          ).createShader(rect),
+          blendMode: BlendMode.dstIn,
+          child: BackdropFilter(
+            filter: ui.ImageFilter.blur(sigmaX: 9, sigmaY: 9),
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [
+                    scheme.surface.withValues(alpha: 0.72),
+                    scheme.surface.withValues(alpha: 0.18),
+                  ],
+                ),
+              ),
+              child: const SizedBox.expand(),
             ),
           ),
         ),
@@ -332,10 +390,13 @@ class _BrandBar extends StatelessWidget {
 /// study repository (the physical sheet arbitrates its scrolling).
 class _SheetQuickAdd extends StatefulWidget {
   const _SheetQuickAdd({
+    super.key,
+    this.initialKind = StudyKind.task,
     required this.scroll,
     required this.onSaved,
     required this.onCancel,
   });
+  final StudyKind initialKind;
   final ScrollController scroll;
   final VoidCallback onSaved;
   final VoidCallback onCancel;
@@ -348,8 +409,8 @@ class _SheetQuickAddState extends State<_SheetQuickAdd> {
   final TextEditingController _title = TextEditingController();
   final TextEditingController _sub = TextEditingController();
   final TextEditingController _content = TextEditingController();
-  StudyKind _kind = StudyKind.task;
-  bool _reviewOn = false;
+  late StudyKind _kind = widget.initialKind;
+  late bool _reviewOn = widget.initialKind == StudyKind.words;
   final _titleFocus = FocusNode();
   final _titleKey = GlobalKey();
   final _errorKey = GlobalKey();
@@ -372,7 +433,7 @@ class _SheetQuickAddState extends State<_SheetQuickAdd> {
       if (!mounted || key.currentContext == null) return;
       Scrollable.ensureVisible(
         key.currentContext!,
-        alignment: 0.1,
+        alignment: 0.35,
         duration: MotionTokens.controlFade,
         curve: MotionTokens.fadeIn,
       );
@@ -470,220 +531,264 @@ class _SheetQuickAddState extends State<_SheetQuickAdd> {
                   LayoutTokens.pageContentMaxWidth + 2 * LayoutTokens.pageInset
               ? (constraints.maxWidth - LayoutTokens.pageContentMaxWidth) / 2
               : LayoutTokens.pageInset;
-          return ListView(
-            controller: widget.scroll,
-            physics: const NeverScrollableScrollPhysics(),
-            padding: EdgeInsets.fromLTRB(
-              inset,
-              LayoutTokens.compactGap,
-              inset,
-              LayoutTokens.pageBottomInset +
-                  MediaQuery.paddingOf(context).bottom,
-            ),
+          // Sticky footer: 保存/取消 always sit above the keyboard,
+          // the form scrolls between header and footer (sheet drag
+          // arbitration drives the same controller).
+          return Column(
             children: [
-              // A finite form stays mounted so validation can reveal any field;
-              // the existing SnapSheet still owns all drag/scroll arbitration.
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Semantics(
-                    header: true,
-                    child: Text('新建学习任务', style: theme.textTheme.titleLarge),
+              Expanded(
+                child: ListView(
+                  controller: widget.scroll,
+                  physics: const NeverScrollableScrollPhysics(),
+                  padding: EdgeInsets.fromLTRB(
+                    inset,
+                    LayoutTokens.compactGap,
+                    inset,
+                    LayoutTokens.relatedGap,
                   ),
-                  const SizedBox(height: LayoutTokens.compactGap),
-                  Text(
-                    '把学习目标拆成今天能完成的一小步。',
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: scheme.onSurfaceVariant,
-                    ),
-                  ),
-                  const SizedBox(height: LayoutTokens.sectionGap),
-                  _section('任务信息', [
-                    Padding(
-                      padding: const EdgeInsets.all(LayoutTokens.cardInset),
-                      child: Column(
-                        children: [
-                          TextField(
-                            key: _titleKey,
-                            controller: _title,
-                            focusNode: _titleFocus,
-                            autofocus: true,
-                            readOnly: _saving,
-                            maxLength: kTitleMaxLength,
-                            buildCounter: lengthCounter,
-                            onChanged: (value) {
-                              if (_titleError != null &&
-                                  validateTitle(
-                                        value,
-                                        emptyMessage: '请输入任务名称',
-                                        tooLongMessage:
-                                            '任务名称最多 $kTitleMaxLength 个字',
-                                      ) ==
-                                      null) {
-                                setState(() => _titleError = null);
-                              }
-                            },
-                            decoration: InputDecoration(
-                              labelText: '任务名称',
-                              hintText: '例如：完成每日练习',
-                              errorText: _titleError,
-                              border: const OutlineInputBorder(),
-                            ),
-                          ),
-                          const SizedBox(height: LayoutTokens.relatedGap),
-                          TextField(
-                            controller: _sub,
-                            readOnly: _saving,
-                            maxLength: kTitleMaxLength,
-                            buildCounter: lengthCounter,
-                            decoration: const InputDecoration(
-                              labelText: '子任务（选填）',
-                              hintText: '例如：先复习昨天的错题',
-                              border: OutlineInputBorder(),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ]),
-                  const SizedBox(height: LayoutTokens.sectionGap),
-                  _section('类型', [
-                    Padding(
-                      padding: const EdgeInsets.all(LayoutTokens.cardInset),
-                      child: Wrap(
-                        spacing: LayoutTokens.relatedGap,
-                        runSpacing: LayoutTokens.compactGap,
-                        children: [
-                          for (final kind in StudyKind.values)
-                            ChoiceChip(
-                              label: Text(kind.label),
-                              selected: _kind == kind,
-                              showCheckmark: false,
-                              onSelected: _saving
-                                  ? null
-                                  : (_) => setState(() {
-                                      _kind = kind;
-                                      // Words default onto the curve;
-                                      // journals default off it.
-                                      _reviewOn = kind == StudyKind.words;
-                                    }),
-                            ),
-                        ],
-                      ),
-                    ),
-                    if (_kind != StudyKind.task) ...[
-                      Divider(height: 1, color: scheme.outlineVariant),
-                      Padding(
-                        padding: const EdgeInsets.all(LayoutTokens.cardInset),
-                        child: TextField(
-                          controller: _content,
-                          readOnly: _saving,
-                          maxLines: _kind == StudyKind.words ? 4 : 3,
-                          minLines: 2,
-                          decoration: InputDecoration(
-                            labelText: _kind == StudyKind.words
-                                ? '单词（每行一个）'
-                                : '日志内容',
-                            hintText: _kind == StudyKind.words
-                                ? '例如：abandon - 放弃'
-                                : '今天记了啥，写下来。',
-                            border: const OutlineInputBorder(),
+                  children: [
+                    // A finite form stays mounted so validation can reveal any field;
+                    // the existing SnapSheet still owns all drag/scroll arbitration.
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Semantics(
+                          header: true,
+                          child: Text(switch (_kind) {
+                            StudyKind.words => '记单词',
+                            StudyKind.journal => '写日志',
+                            StudyKind.task => '新建学习任务',
+                          }, style: theme.textTheme.titleLarge),
+                        ),
+                        const SizedBox(height: LayoutTokens.compactGap),
+                        Text(
+                          switch (_kind) {
+                            StudyKind.words => '写下今天要记的词，明天开始按遗忘曲线复习。',
+                            StudyKind.journal => '记下今天学到了啥，之后也能按曲线复习。',
+                            StudyKind.task => '把学习目标拆成今天能完成的一小步。',
+                          },
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            color: scheme.onSurfaceVariant,
                           ),
                         ),
-                      ),
-                    ],
-                    Divider(height: 1, color: scheme.outlineVariant),
-                    SwitchListTile(
-                      title: const Text('按遗忘曲线复习'),
-                      subtitle: Text(
-                        _reviewOn
-                            ? '明天第一次复习，之后 2 / 4 / 7 / 15 / 30 天。'
-                            : '打开应用时提醒到期复习，不挂后台。',
-                      ),
-                      value: _reviewOn,
-                      onChanged: _saving
-                          ? null
-                          : (v) => setState(() => _reviewOn = v),
-                    ),
-                  ]),
-                  const SizedBox(height: LayoutTokens.sectionGap),
-                  _section('截止日期', [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: MergeSemantics(
-                            child: Semantics(
-                              label: '截止日期',
-                              button: true,
-                              enabled: !_saving,
-                              child: InkWell(
-                                onTap: _saving ? null : _pickDue,
-                                child: Padding(
-                                  padding: const EdgeInsets.all(
-                                    LayoutTokens.cardInset,
+                        const SizedBox(height: LayoutTokens.sectionGap),
+                        _section('任务信息', [
+                          Padding(
+                            padding: const EdgeInsets.all(
+                              LayoutTokens.cardInset,
+                            ),
+                            child: Column(
+                              children: [
+                                TextField(
+                                  key: _titleKey,
+                                  controller: _title,
+                                  focusNode: _titleFocus,
+                                  autofocus: true,
+                                  readOnly: _saving,
+                                  maxLength: kTitleMaxLength,
+                                  buildCounter: lengthCounter,
+                                  onChanged: (value) {
+                                    if (_titleError != null &&
+                                        validateTitle(
+                                              value,
+                                              emptyMessage: '请输入任务名称',
+                                              tooLongMessage:
+                                                  '任务名称最多 $kTitleMaxLength 个字',
+                                            ) ==
+                                            null) {
+                                      setState(() => _titleError = null);
+                                    }
+                                  },
+                                  decoration: InputDecoration(
+                                    labelText: switch (_kind) {
+                                      StudyKind.words => '这组单词叫什么',
+                                      StudyKind.journal => '日志标题',
+                                      StudyKind.task => '任务名称',
+                                    },
+                                    hintText: switch (_kind) {
+                                      StudyKind.words => '例如：阅读核心词 20 个',
+                                      StudyKind.journal => '例如：今天搞懂了凑微分',
+                                      StudyKind.task => '例如：完成每日练习',
+                                    },
+                                    errorText: _titleError,
+                                    border: const OutlineInputBorder(),
                                   ),
-                                  child: Row(
-                                    children: [
-                                      Icon(
-                                        CupertinoIcons.calendar,
-                                        color: scheme.primary,
-                                      ),
-                                      const SizedBox(
-                                        width: LayoutTokens.relatedGap,
-                                      ),
-                                      Expanded(
-                                        child: Text(
-                                          _due == null ? '未设置' : fmtDate(_due!),
-                                          style: theme.textTheme.bodyLarge,
-                                        ),
-                                      ),
-                                      if (_due == null) ...[
-                                        const SizedBox(
-                                          width: LayoutTokens.relatedGap,
-                                        ),
-                                        Icon(
-                                          CupertinoIcons.chevron_right,
-                                          color: scheme.onSurfaceVariant,
-                                        ),
-                                      ],
-                                    ],
+                                ),
+                                const SizedBox(height: LayoutTokens.relatedGap),
+                                TextField(
+                                  controller: _sub,
+                                  readOnly: _saving,
+                                  maxLength: kTitleMaxLength,
+                                  buildCounter: lengthCounter,
+                                  decoration: const InputDecoration(
+                                    labelText: '子任务（选填）',
+                                    hintText: '例如：先复习昨天的错题',
+                                    border: OutlineInputBorder(),
                                   ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ]),
+                        const SizedBox(height: LayoutTokens.sectionGap),
+                        _section('类型', [
+                          Padding(
+                            padding: const EdgeInsets.all(
+                              LayoutTokens.cardInset,
+                            ),
+                            child: Wrap(
+                              spacing: LayoutTokens.relatedGap,
+                              runSpacing: LayoutTokens.compactGap,
+                              children: [
+                                for (final kind in StudyKind.values)
+                                  ChoiceChip(
+                                    label: Text(kind.label),
+                                    selected: _kind == kind,
+                                    showCheckmark: false,
+                                    onSelected: _saving
+                                        ? null
+                                        : (_) => setState(() {
+                                            _kind = kind;
+                                            // Words default onto the curve;
+                                            // journals default off it.
+                                            _reviewOn = kind == StudyKind.words;
+                                          }),
+                                  ),
+                              ],
+                            ),
+                          ),
+                          if (_kind != StudyKind.task) ...[
+                            Divider(height: 1, color: scheme.outlineVariant),
+                            Padding(
+                              padding: const EdgeInsets.all(
+                                LayoutTokens.cardInset,
+                              ),
+                              child: TextField(
+                                controller: _content,
+                                readOnly: _saving,
+                                maxLines: _kind == StudyKind.words ? 4 : 3,
+                                minLines: 2,
+                                decoration: InputDecoration(
+                                  labelText: _kind == StudyKind.words
+                                      ? '单词（每行一个）'
+                                      : '日志内容',
+                                  hintText: _kind == StudyKind.words
+                                      ? '例如：abandon - 放弃'
+                                      : '今天记了啥，写下来。',
+                                  border: const OutlineInputBorder(),
                                 ),
                               ),
                             ),
-                          ),
-                        ),
-                        if (_due != null)
-                          Padding(
-                            padding: const EdgeInsets.only(
-                              right: LayoutTokens.compactGap,
+                          ],
+                          Divider(height: 1, color: scheme.outlineVariant),
+                          SwitchListTile(
+                            title: const Text('按遗忘曲线复习'),
+                            subtitle: Text(
+                              _reviewOn
+                                  ? '明天第一次复习，之后 2 / 4 / 7 / 15 / 30 天。'
+                                  : '打开应用时提醒到期复习，不挂后台。',
                             ),
-                            child: IconButton(
-                              onPressed: _saving
-                                  ? null
-                                  : () => setState(() => _due = null),
-                              icon: const Icon(CupertinoIcons.xmark),
-                              tooltip: '清除截止日期',
+                            value: _reviewOn,
+                            onChanged: _saving
+                                ? null
+                                : (v) => setState(() => _reviewOn = v),
+                          ),
+                        ]),
+                        const SizedBox(height: LayoutTokens.sectionGap),
+                        _section('截止日期', [
+                          Row(
+                            children: [
+                              Expanded(
+                                child: MergeSemantics(
+                                  child: Semantics(
+                                    label: '截止日期',
+                                    button: true,
+                                    enabled: !_saving,
+                                    child: InkWell(
+                                      onTap: _saving ? null : _pickDue,
+                                      child: Padding(
+                                        padding: const EdgeInsets.all(
+                                          LayoutTokens.cardInset,
+                                        ),
+                                        child: Row(
+                                          children: [
+                                            Icon(
+                                              CupertinoIcons.calendar,
+                                              color: scheme.primary,
+                                            ),
+                                            const SizedBox(
+                                              width: LayoutTokens.relatedGap,
+                                            ),
+                                            Expanded(
+                                              child: Text(
+                                                _due == null
+                                                    ? '未设置'
+                                                    : fmtDate(_due!),
+                                                style:
+                                                    theme.textTheme.bodyLarge,
+                                              ),
+                                            ),
+                                            if (_due == null) ...[
+                                              const SizedBox(
+                                                width: LayoutTokens.relatedGap,
+                                              ),
+                                              Icon(
+                                                CupertinoIcons.chevron_right,
+                                                color: scheme.onSurfaceVariant,
+                                              ),
+                                            ],
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              if (_due != null)
+                                Padding(
+                                  padding: const EdgeInsets.only(
+                                    right: LayoutTokens.compactGap,
+                                  ),
+                                  child: IconButton(
+                                    onPressed: _saving
+                                        ? null
+                                        : () => setState(() => _due = null),
+                                    icon: const Icon(CupertinoIcons.xmark),
+                                    tooltip: '清除截止日期',
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ]),
+                        const SizedBox(height: LayoutTokens.sectionGap),
+                        if (_saveFailed) ...[
+                          Semantics(
+                            key: _errorKey,
+                            liveRegion: true,
+                            child: Text(
+                              '保存失败，请重试。',
+                              style: theme.textTheme.bodyMedium?.copyWith(
+                                color: scheme.error,
+                              ),
                             ),
                           ),
+                          const SizedBox(height: LayoutTokens.relatedGap),
+                        ],
                       ],
                     ),
-                  ]),
-                  const SizedBox(height: LayoutTokens.sectionGap),
-                  if (_saveFailed) ...[
-                    Semantics(
-                      key: _errorKey,
-                      liveRegion: true,
-                      child: Text(
-                        '保存失败，请重试。',
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          color: scheme.error,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: LayoutTokens.relatedGap),
                   ],
-                  LayoutBuilder(
+                ),
+              ),
+              if (constraints.maxHeight > 160)
+                Padding(
+                  padding: EdgeInsets.fromLTRB(
+                    inset,
+                    LayoutTokens.compactGap,
+                    inset,
+                    LayoutTokens.relatedGap +
+                        MediaQuery.paddingOf(context).bottom,
+                  ),
+                  child: LayoutBuilder(
                     builder: (context, constraints) {
                       final save = LiquidGlassButton(
                         tinted: true,
@@ -691,7 +796,10 @@ class _SheetQuickAddState extends State<_SheetQuickAdd> {
                           0,
                           LayoutTokens.controlMinHeight,
                         ),
-                        child: Text(_saving ? '保存中…' : '保存任务'),
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(_saving ? '保存中…' : '保存任务'),
+                        ),
                         onPressed: _saving ? null : _save,
                       );
                       final cancel = TextButton(
@@ -702,20 +810,11 @@ class _SheetQuickAddState extends State<_SheetQuickAdd> {
                             LayoutTokens.controlMinHeight,
                           ),
                         ),
-                        child: const Text('取消'),
+                        child: const FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text('取消'),
+                        ),
                       );
-                      if (constraints.maxWidth <
-                              LayoutTokens.headingInlineMinWidth ||
-                          MediaQuery.textScalerOf(context).scale(14) > 24) {
-                        return Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            save,
-                            const SizedBox(height: LayoutTokens.relatedGap),
-                            cancel,
-                          ],
-                        );
-                      }
                       return Row(
                         children: [
                           Expanded(child: cancel),
@@ -725,8 +824,7 @@ class _SheetQuickAddState extends State<_SheetQuickAdd> {
                       );
                     },
                   ),
-                ],
-              ),
+                ),
             ],
           );
         },

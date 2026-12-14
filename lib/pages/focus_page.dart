@@ -373,6 +373,7 @@ class _FocusPageState extends State<FocusPage> {
     return AnimatedBuilder(
       animation: repo,
       builder: (context, _) => ModulePage(
+        storageId: 'focus',
         children: [
           PageHeading(
             title: '专注',
@@ -438,7 +439,7 @@ class _FocusPageState extends State<FocusPage> {
                 style: FilledButton.styleFrom(
                   // Explicit system blue, not the muted theme primary:
                   // the primary action must read as vivid blue.
-                  backgroundColor: kSystemBlue,
+                  backgroundColor: accentOf(context),
                   foregroundColor: Colors.white,
                   disabledBackgroundColor: scheme.surfaceContainerHighest,
                   disabledForegroundColor: scheme.onSurfaceVariant,
@@ -700,14 +701,15 @@ class _FocusTimer extends StatelessWidget {
                       child: CustomPaint(
                         painter: _DialPainter(
                           progress: progress,
-                          arcColor: kSystemBlue,
+                          arcColor: accentOf(context),
                           trackColor: scheme.outlineVariant.withValues(
                             alpha: 0.45,
                           ),
                           tickColor: scheme.onSurfaceVariant.withValues(
                             alpha: 0.35,
                           ),
-                          elapsedTickColor: kSystemBlue.withValues(alpha: 0.55),
+                          elapsedTickColor: accentOf(context)
+                              .withValues(alpha: 0.55),
                         ),
                       ),
                     ),
@@ -753,7 +755,7 @@ class _FocusTimer extends StatelessWidget {
                 value: progress,
                 minHeight: 6,
                 borderRadius: BorderRadius.circular(6),
-                color: kSystemBlue,
+                color: accentOf(context),
                 backgroundColor: scheme.outlineVariant.withValues(alpha: 0.35),
               ),
               const SizedBox(height: LayoutTokens.relatedGap),
@@ -926,7 +928,7 @@ class _StepperRow extends StatelessWidget {
       onPressed: onPressed,
       tooltip: tooltip,
       icon: Icon(icon, size: 20),
-      color: kSystemBlue,
+      color: accentOf(context),
       disabledColor: scheme.onSurfaceVariant.withValues(alpha: 0.4),
       constraints: const BoxConstraints(minWidth: 46, minHeight: 38),
       padding: EdgeInsets.zero,
@@ -1000,9 +1002,10 @@ class _StepperRow extends StatelessWidget {
   }
 }
 
-/// Tick dial + progress arc: 60 minute
-/// ticks (major every 5) inside a slim vivid-blue arc. Static paint,
-/// no backdrop sampling; repaints only when progress or colours change.
+/// Thick progress ring with fine inner ticks (render target):
+/// a bold accent arc over a quiet track, 120 fine ticks just
+/// inside the ring with a longer major every 10. Static paint, no
+/// backdrop sampling; repaints only when progress/colours change.
 class _DialPainter extends CustomPainter {
   const _DialPainter({
     required this.progress,
@@ -1022,7 +1025,7 @@ class _DialPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final center = Offset(size.width / 2, size.height / 2);
     final radius = math.min(size.width, size.height) / 2;
-    const arcWidth = 5.0;
+    const arcWidth = LayoutTokens.timerStrokeWidth;
     final arcRect = Rect.fromCircle(
       center: center,
       radius: radius - arcWidth / 2,
@@ -1046,20 +1049,21 @@ class _DialPainter extends CustomPainter {
         arc,
       );
     }
-    // Minute ticks just inside the arc; elapsed ticks take the blue.
-    final tickOuter = radius - arcWidth - 6;
-    for (var i = 0; i < 60; i++) {
-      final major = i % 5 == 0;
-      final tickInner = tickOuter - (major ? 12 : 6);
-      final angle = -math.pi / 2 + i * math.pi * 2 / 60;
+    // Fine ticks just inside the thick ring; elapsed ticks take
+    // the accent, the rest stay quiet grey.
+    final tickOuter = radius - arcWidth - 5;
+    for (var i = 0; i < 120; i++) {
+      final major = i % 10 == 0;
+      final tickInner = tickOuter - (major ? 14 : 7);
+      final angle = -math.pi / 2 + i * math.pi * 2 / 120;
       final dir = Offset(math.cos(angle), math.sin(angle));
-      final elapsed = i / 60 <= progress;
+      final elapsed = i / 120 <= progress;
       canvas.drawLine(
         center + dir * tickInner,
         center + dir * tickOuter,
         Paint()
           ..color = elapsed ? elapsedTickColor : tickColor
-          ..strokeWidth = major ? 2 : 1.2
+          ..strokeWidth = major ? 1.8 : 1
           ..strokeCap = StrokeCap.round,
       );
     }

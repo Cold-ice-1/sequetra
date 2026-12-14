@@ -19,7 +19,7 @@ enum XushiNavStyle { floating, fixed }
 extension XushiNavStyleLabel on XushiNavStyle {
   String get label => switch (this) {
     XushiNavStyle.floating => '悬浮',
-    XushiNavStyle.fixed => '固定',
+    XushiNavStyle.fixed => '贴边',
   };
 }
 
@@ -67,31 +67,33 @@ const Map<String, String?> xushiFontOptions = {
   '紧凑 Condensed': 'sans-serif-condensed',
 };
 
-/// The curated accent palette: a blue family on the blue-white Apple
-/// base (grouped #F2F2F7 ground, white cells). Seeds saved by older
-/// builds (warm / green / pink presets, custom hex) are NOT in this
-/// list any more but remain valid [ThemeSettings.seedColor] values —
-/// decoding never rewrites a stored seed, and the settings page shows
-/// such a seed as the current colour so it can be kept or replaced.
-// Blue family only — indigo/teal presets were removed with the
-// forced blue-white-grey scheme (they read as grey-purple on glass).
+/// The curated accent palette. Since 1.2.1 the seed really drives
+/// the scheme accent (primary / primaryContainer / onPrimaryContainer)
+/// while surfaces stay on the neutral HIG ramp, so the palette spans
+/// hues — picking one visibly re-tints buttons, switches, the dock
+/// pill and progress. Seeds saved by older builds remain valid
+/// [ThemeSettings.seedColor] values; decoding never rewrites them.
 const List<int> xushiPresetColors = [
-  0xFF007AFF, // 系统蓝
-  0xFF0057D9, // 深海蓝
-  0xFF0A84FF, // 亮蓝（深色外观系统蓝）
-  0xFF32ADE6, // 天空蓝
-  0xFF64D2FF, // 浅空蓝
-  0xFF5AC8FA, // 浅蓝
+  0xFF007AFF, // 蓝
+  0xFFAF52DE, // 紫
+  0xFFFF2D55, // 粉
+  0xFFFF3B30, // 红
+  0xFFFF9500, // 橙
+  0xFF34C759, // 绿
+  0xFF00C7BE, // 青
+  0xFF8E8E93, // 灰
 ];
 
 /// Display names parallel to [xushiPresetColors].
 const List<String> xushiPresetColorNames = [
-  '系统蓝',
-  '深海蓝',
-  '亮蓝',
-  '天空蓝',
-  '浅空蓝',
-  '浅蓝',
+  '蓝',
+  '紫',
+  '粉',
+  '红',
+  '橙',
+  '绿',
+  '青',
+  '灰',
 ];
 
 const int xushiDefaultSeed = 0xFF007AFF; // 系统蓝 accent
@@ -128,8 +130,9 @@ class ThemeSettings {
   final ThemeMode themeMode;
   final bool pureBlack;
 
-  /// Legacy accent choice. Persisted for compatibility; the forced
-  /// iOS 27 scheme ignores it (and dynamic colour) entirely.
+  /// Accent choice. Null = 跟随系统 (wallpaper dynamic colour when
+  /// available, else system blue). Drives the scheme accent only;
+  /// surfaces stay neutral.
   final int? seedColor;
   final List<int> customColors;
   final XushiColorStyle colorStyle;

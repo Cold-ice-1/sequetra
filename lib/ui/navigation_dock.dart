@@ -429,7 +429,7 @@ class DockLiquidSurface extends StatelessWidget {
         child: child,
       );
     }
-    return DrawBackdrop(
+    final glass = DrawBackdrop(
       backdrop: backdrop,
       shape: () => floating ? const Capsule() : const Rectangle(),
       // No vibrancy(): its saturation lift coloured the fringe.
@@ -440,7 +440,8 @@ class DockLiquidSurface extends StatelessWidget {
       highlight: () => Highlight.standard.copyWith(
         alpha: level == XushiGlassLevel.ultra ? 0.65 : 0.5,
       ),
-      shadow: () => GlassShadow.standard.copyWith(alpha: 0.4),
+      // 贴边 bar sits flush: no floating shadow, hairline instead.
+      shadow: () => GlassShadow.standard.copyWith(alpha: floating ? 0.4 : 0),
       innerShadow: () => GlassInnerShadow(radius: 6, alpha: 0.22),
       quality: GlassQuality.liquid,
       onDrawSurface: (canvas, size) {
@@ -451,6 +452,19 @@ class DockLiquidSurface extends StatelessWidget {
       },
       isolateSurface: false,
       child: child,
+    );
+    if (floating) return glass;
+    return DecoratedBox(
+      position: DecorationPosition.foreground,
+      decoration: BoxDecoration(
+        border: Border(
+          top: BorderSide(
+            color: scheme.outlineVariant.withValues(alpha: 0.8),
+            width: 0.8,
+          ),
+        ),
+      ),
+      child: glass,
     );
   }
 }

@@ -107,7 +107,11 @@ class LiquidGlassStyle {
     final ultra = level == XushiGlassLevel.ultra;
     final base =
         tint ?? (dark ? const Color(0xFF1C1C1E) : const Color(0xFFF9F9FB));
-    var alpha = prominent ? (ultra ? 0.62 : 0.74) : (ultra ? 0.55 : 0.68);
+    // Prominent surfaces (sheets/bars) float over real text: keep
+    // them near-opaque so underlying content never reads through
+    // (dark sheets at 0.62 showed overlapping text). In-page glass
+    // keeps the lighter alpha.
+    var alpha = prominent ? (dark ? 0.92 : 0.94) : (ultra ? 0.55 : 0.68);
     if (highContrast) alpha = math.min(alpha + 0.22, 0.94);
     return LiquidGlassStyle(
       level: level,
@@ -654,16 +658,18 @@ class LiquidGlassButton extends StatelessWidget {
                           Icon(icon, size: 20, color: foreground),
                           const SizedBox(width: 8),
                         ],
-                        DefaultTextStyle(
-                          style:
-                              (Theme.of(context).textTheme.labelLarge ??
-                                      const TextStyle())
-                                  .copyWith(
-                                    color: foreground,
-                                    fontSize: 15,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                          child: child,
+                        Flexible(
+                          child: DefaultTextStyle(
+                            style:
+                                (Theme.of(context).textTheme.labelLarge ??
+                                        const TextStyle())
+                                    .copyWith(
+                                      color: foreground,
+                                      fontSize: 15,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                            child: child,
+                          ),
                         ),
                       ],
                     ),
@@ -709,7 +715,11 @@ class LiquidAddButton extends StatelessWidget {
                 child: SizedBox(
                   width: 48,
                   height: 48,
-                  child: Icon(CupertinoIcons.plus, size: 24, color: scheme.primary),
+                  child: Icon(
+                    CupertinoIcons.plus,
+                    size: 24,
+                    color: scheme.primary,
+                  ),
                 ),
               ),
             ),

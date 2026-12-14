@@ -130,7 +130,20 @@ Rect _surface(WidgetTester tester) =>
     tester.getRect(_inSheet(find.byType(DecoratedBox)).first);
 
 Future<void> _open(WidgetTester tester) async {
-  await tester.tap(find.byTooltip('新建任务'));
+  final entry = find.byTooltip('新建任务');
+  // At 2x on a small phone the entry sits below the fold and the
+  // lazy list has not built it yet; scroll the visible page.
+  for (var i = 0; i < 12 && entry.evaluate().isEmpty; i++) {
+    final size = tester.view.physicalSize / tester.view.devicePixelRatio;
+    await tester.dragFrom(
+      Offset(size.width / 2, size.height * 0.6),
+      const Offset(0, -220),
+    );
+    await tester.pumpAndSettle();
+  }
+  await tester.ensureVisible(entry);
+  await tester.pumpAndSettle();
+  await tester.tap(entry);
   await tester.pumpAndSettle();
   expect(find.byType(SnapSheet), findsOneWidget);
   expect(tester.takeException(), isNull);

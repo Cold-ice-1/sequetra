@@ -234,6 +234,7 @@ class StudyTask {
     this.kind = StudyKind.task,
     this.content,
     this.review,
+    this.completedAt,
     DateTime? createdAt,
     String? id,
   }) : subtasks = subtasks ?? [],
@@ -260,6 +261,10 @@ class StudyTask {
   /// unstamped (old entries, drafts); StudyRepo.add stamps it.
   DateTime createdAt;
 
+  /// When the task was last marked done (null = not done, or done
+  /// before 1.2.1 started stamping). Feeds the study heatmap.
+  DateTime? completedAt;
+
   bool get reviewDue => review?.isDue(DateTime.now()) ?? false;
 
   /// Overdue by calendar date: a task due today is not overdue, even
@@ -282,6 +287,7 @@ class StudyTask {
     'kind': kind.name,
     'content': content,
     'review': review?.toJson(),
+    'completedAt': completedAt?.toIso8601String(),
     'createdAt': createdAt.toIso8601String(),
   };
 
@@ -302,6 +308,9 @@ class StudyTask {
     review: j['review'] == null
         ? null
         : ReviewPlan.fromJson(j['review'] as Map<String, dynamic>),
+    completedAt: j['completedAt'] == null
+        ? null
+        : DateTime.parse(j['completedAt'] as String),
     createdAt: j['createdAt'] == null
         ? DateTime.fromMillisecondsSinceEpoch(0)
         : DateTime.parse(j['createdAt'] as String),

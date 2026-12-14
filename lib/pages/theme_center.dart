@@ -41,6 +41,7 @@ class _ThemeCenterPageState extends State<ThemeCenterPage> {
   bool _snapshotChecked = false;
   bool? _notifyEnabled;
   bool? _notifyPermission;
+  bool _notifyTesting = false;
 
   ThemeStore get store => widget.store;
   ThemeSettings get s => store.settings;
@@ -80,6 +81,32 @@ class _ThemeCenterPageState extends State<ThemeCenterPage> {
       } catch (_) {}
     }
     await _refreshNotifications();
+  }
+
+  Future<void> _sendTestNotification() async {
+    if (_notifyTesting) return;
+    setState(() => _notifyTesting = true);
+    final service = NotificationService.instance;
+    var permission = await service.permissionGranted();
+    if (permission == false) {
+      permission = await service.requestPermission();
+      if (mounted && permission != null) {
+        setState(() => _notifyPermission = permission);
+      }
+    }
+    final sent = permission == false
+        ? false
+        : await service.showTestNotification();
+    if (!mounted) return;
+    setState(() => _notifyTesting = false);
+    _snack(
+      context,
+      sent
+          ? '测试通知已发送，下拉通知栏看看。'
+          : permission == false
+          ? '系统通知权限未授予，请在系统设置里允许序时发送通知。'
+          : '测试通知发送失败，请稍后再试。',
+    );
   }
 
   Future<void> _refreshSnapshot() async {
@@ -122,6 +149,7 @@ class _ThemeCenterPageState extends State<ThemeCenterPage> {
               builder: (context, _) {
                 final brightness = _brightness(context);
                 final page = ModulePage(
+                  storageId: 'settings',
                   children: [
                     // Keep this finite set of settings mounted while
                     // scrolling, rather than resetting expansion state
@@ -133,10 +161,10 @@ class _ThemeCenterPageState extends State<ThemeCenterPage> {
                           children: [
                             IconButton(
                               onPressed: widget.onBack,
-                              icon: const Icon(
+                              icon: Icon(
                                 CupertinoIcons.chevron_back,
                                 size: 19,
-                                color: kSystemBlue,
+                                color: accentOf(context),
                               ),
                               tooltip: '返回',
                             ),
@@ -239,6 +267,7 @@ class _ThemeCenterPageState extends State<ThemeCenterPage> {
               context,
               icon: CupertinoIcons.color_filter,
               title: '配色风格',
+              subtitle: '鲜明 / 着色 / 柔淡 / 单色，改变主题色的浓淡',
               value: s.colorStyle.label,
               values: XushiColorStyle.values,
               labelOf: (v) => v.label,
@@ -249,6 +278,7 @@ class _ThemeCenterPageState extends State<ThemeCenterPage> {
               context,
               icon: CupertinoIcons.rectangle_dock,
               title: '底栏样式',
+              subtitle: '悬浮胶囊或贴边全宽，下方预览实时变化',
               value: s.navStyle.label,
               values: XushiNavStyle.values,
               labelOf: (v) => v.label,
@@ -259,12 +289,14 @@ class _ThemeCenterPageState extends State<ThemeCenterPage> {
               context,
               icon: CupertinoIcons.sparkles,
               title: '选项卡动画',
+              subtitle: '切换今天 / 计划 / 日程 / 专注时的过渡',
               value: s.tabAnimation.label,
               values: XushiTabAnimation.values,
               labelOf: (v) => v.label,
               selected: s.tabAnimation,
               onSelected: (v) => store.update(s.copyWith(tabAnimation: v)),
             ),
+            _ExpandedCell(child: _AppearancePreview(settings: s)),
           ],
         ),
       ],
@@ -687,12 +719,13 @@ class _ThemeCenterPageState extends State<ThemeCenterPage> {
   // ------------------------------------------------------------ notification
 
   Widget _notificationGroup(BuildContext context) {
-    final enabled = _notifyEnabled ?? true;
+    // Default off: until the stored switch loads, show off.
+    final enabled = _notifyEnabled ?? false;
     final permission = _notifyPermission;
     final subtitle = !enabled
-        ? '专注结束与日程开始都不会提醒。'
+        ? '默认关闭。打开后专注结束与日程开始会提醒。'
         : permission == false
-        ? '系统通知权限未授予，点开开关重新申请，或去系统设置开启。'
+        ? '系统通知权限未授予，点「发送测试通知」重新申请，或去系统设置开启。'
         : '专注结束与日程开始时提醒。';
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -711,6 +744,16 @@ class _ThemeCenterPageState extends State<ThemeCenterPage> {
                     : (v) => _setNotifications(v),
               ),
             ),
+            if (enabled)
+              _SettingsRow(
+                icon: CupertinoIcons.paperplane,
+                title: '发送测试通知',
+                subtitle: '真发一条，确认通知能到。',
+                value: _notifyTesting ? '发送中' : null,
+                chevron: !_notifyTesting,
+                enabled: !_notifyTesting,
+                onTap: _notifyTesting ? null : _sendTestNotification,
+              ),
           ],
         ),
       ],
@@ -763,6 +806,7 @@ class _ThemeCenterPageState extends State<ThemeCenterPage> {
     BuildContext context, {
     required IconData icon,
     required String title,
+    String? subtitle,
     required String value,
     required List<T> values,
     required String Function(T) labelOf,
@@ -779,7 +823,11 @@ class _ThemeCenterPageState extends State<ThemeCenterPage> {
               children: [
                 Expanded(child: Text(labelOf(v))),
                 if (v == selected)
-                  Icon(CupertinoIcons.checkmark, size: 18, color: kSystemBlue),
+                  Icon(
+                    CupertinoIcons.checkmark,
+                    size: 18,
+                    color: accentOf(context),
+                  ),
               ],
             ),
           ),
@@ -787,8 +835,112 @@ class _ThemeCenterPageState extends State<ThemeCenterPage> {
       child: _SettingsRow(
         icon: icon,
         title: title,
+        subtitle: subtitle,
         value: value,
         chevron: true,
+      ),
+    );
+  }
+}
+
+/// Live appearance preview: a miniature dock that morphs between
+/// 悬浮胶囊 and 贴边全宽， tinted by the current 主题色/配色风格， so
+/// the effect is visible here instead of only after leaving
+/// settings (the real dock is covered by this page).
+class _AppearancePreview extends StatelessWidget {
+  const _AppearancePreview({required this.settings});
+  final ThemeSettings settings;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final floating = settings.navStyle == XushiNavStyle.floating;
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    const icons = [
+      CupertinoIcons.calendar,
+      CupertinoIcons.book,
+      CupertinoIcons.list_bullet,
+      CupertinoIcons.timer,
+    ];
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            '预览 · ${settings.navStyle.label}底栏 · ${settings.tabAnimation.label}切换',
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: scheme.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(height: 10),
+          Container(
+            height: 76,
+            decoration: BoxDecoration(
+              color: scheme.surface,
+              borderRadius: BorderRadius.circular(16),
+            ),
+            alignment: Alignment.bottomCenter,
+            child: AnimatedContainer(
+              duration: reduceMotion
+                  ? Duration.zero
+                  : const Duration(milliseconds: 380),
+              curve: Curves.easeOutCubic,
+              margin: EdgeInsets.fromLTRB(
+                floating ? 28 : 0,
+                0,
+                floating ? 28 : 0,
+                floating ? 10 : 0,
+              ),
+              height: 48,
+              decoration: BoxDecoration(
+                color: scheme.surfaceContainerLow.withValues(alpha: 0.92),
+                borderRadius: BorderRadius.circular(floating ? 24 : 0),
+                border: floating
+                    ? null
+                    : Border(top: BorderSide(color: scheme.outlineVariant)),
+                boxShadow: floating
+                    ? [
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: 0.14),
+                          blurRadius: 14,
+                          offset: const Offset(0, 5),
+                        ),
+                      ]
+                    : null,
+              ),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                children: [
+                  for (var i = 0; i < icons.length; i++)
+                    AnimatedContainer(
+                      duration: reduceMotion
+                          ? Duration.zero
+                          : const Duration(milliseconds: 300),
+                      padding: EdgeInsets.symmetric(
+                        horizontal: i == 1 ? 18 : 10,
+                        vertical: 6,
+                      ),
+                      decoration: BoxDecoration(
+                        color: i == 1
+                            ? scheme.primaryContainer
+                            : Colors.transparent,
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: Icon(
+                        icons[i],
+                        size: 20,
+                        color: i == 1
+                            ? scheme.primary
+                            : scheme.onSurfaceVariant,
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -918,7 +1070,7 @@ class _SettingsRow extends StatelessWidget {
             // language for every row, status carried by the text.
             SizedBox(
               width: 29,
-              child: Icon(icon, size: 22, color: kSystemBlue),
+              child: Icon(icon, size: 22, color: accentOf(context)),
             ),
             const SizedBox(width: 12),
             Expanded(
@@ -1161,7 +1313,7 @@ class _ColorDot extends StatelessWidget {
                         )
                       : null,
                   border: Border.all(
-                    color: selected ? kSystemBlue : scheme.outlineVariant,
+                    color: selected ? accentOf(context) : scheme.outlineVariant,
                     width: selected ? 2.4 : 0.8,
                   ),
                 ),
@@ -1181,7 +1333,9 @@ class _ColorDot extends StatelessWidget {
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: theme.textTheme.bodySmall?.copyWith(
-                    color: selected ? kSystemBlue : scheme.onSurfaceVariant,
+                    color: selected
+                        ? accentOf(context)
+                        : scheme.onSurfaceVariant,
                     fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
                   ),
                 ),
@@ -1221,6 +1375,9 @@ class _SchemeChip extends StatelessWidget {
 
 /// Owns its [TextEditingController] so disposal happens with the
 /// dialog route, not while its exit animation is still building.
+/// Visual colour picker: hue / saturation / lightness sliders with
+/// a live preview, hex kept as the advanced input. Returns the
+/// picked ARGB int.
 class _CustomColorDialog extends StatefulWidget {
   const _CustomColorDialog();
 
@@ -1229,43 +1386,226 @@ class _CustomColorDialog extends StatefulWidget {
 }
 
 class _CustomColorDialogState extends State<_CustomColorDialog> {
-  final _controller = TextEditingController();
+  HSLColor _hsl = HSLColor.fromColor(const Color(0xFF007AFF));
+  final _hex = TextEditingController(text: '#007AFF');
+  String? _hexError;
 
   @override
   void dispose() {
-    _controller.dispose();
+    _hex.dispose();
     super.dispose();
   }
 
+  Color get _color => _hsl.toColor();
+
+  void _setHsl(HSLColor next) {
+    setState(() {
+      _hsl = next;
+      _hex.text = xushiSeedHex(_color.toARGB32());
+      _hexError = null;
+    });
+  }
+
+  void _applyHex(String raw) {
+    var text = raw.trim();
+    if (text.startsWith('#')) text = text.substring(1);
+    final value = int.tryParse(text, radix: 16);
+    if (value == null || text.length != 6) {
+      setState(() => _hexError = '请输入 6 位十六进制颜色，例如 #007AFF');
+      return;
+    }
+    setState(() {
+      _hsl = HSLColor.fromColor(Color(0xFF000000 | value));
+      _hexError = null;
+    });
+  }
+
+  Widget _slider({
+    required String label,
+    required double value,
+    required double max,
+    required ValueChanged<double> onChanged,
+    List<Color>? trackColors,
+    String? readout,
+  }) {
+    final theme = Theme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Text(label, style: theme.textTheme.bodyMedium),
+            const Spacer(),
+            Text(
+              readout ?? '',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ],
+        ),
+        Stack(
+          alignment: Alignment.center,
+          children: [
+            if (trackColors != null)
+              Container(
+                height: 14,
+                margin: const EdgeInsets.symmetric(horizontal: 12),
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(colors: trackColors),
+                  borderRadius: BorderRadius.circular(7),
+                ),
+              ),
+            SliderTheme(
+              data: SliderTheme.of(context).copyWith(
+                activeTrackColor: trackColors == null
+                    ? null
+                    : Colors.transparent,
+                inactiveTrackColor: trackColors == null
+                    ? null
+                    : Colors.transparent,
+                thumbColor: Colors.white,
+                overlayColor: _color.withValues(alpha: 0.18),
+              ),
+              child: Slider(
+                value: value.clamp(0, max),
+                max: max,
+                onChanged: onChanged,
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
   @override
-  Widget build(BuildContext context) => AlertDialog(
-    title: const Text('自定义主题色'),
-    content: TextField(
-      controller: _controller,
-      decoration: const InputDecoration(
-        labelText: '十六进制颜色',
-        hintText: '#007AFF',
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return AlertDialog(
+      title: const Text('自定义主题色'),
+      content: SizedBox(
+        width: double.maxFinite,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    width: 56,
+                    height: 56,
+                    decoration: BoxDecoration(
+                      color: _color,
+                      shape: BoxShape.circle,
+                      border: Border.all(color: scheme.outlineVariant),
+                    ),
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          xushiSeedHex(_color.toARGB32()),
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        Text(
+                          '拖动滑杆选色，点「使用」后全应用主题色随之变化。',
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: scheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              _slider(
+                label: '色相',
+                value: _hsl.hue,
+                max: 360,
+                readout: '${_hsl.hue.round()}°',
+                trackColors: [
+                  for (var h = 0; h <= 360; h += 60)
+                    HSLColor.fromAHSL(1, h.toDouble(), 1, 0.5).toColor(),
+                ],
+                onChanged: (v) => _setHsl(_hsl.withHue(v)),
+              ),
+              _slider(
+                label: '饱和度',
+                value: _hsl.saturation,
+                max: 1,
+                readout: '${(_hsl.saturation * 100).round()}%',
+                trackColors: [
+                  HSLColor.fromAHSL(1, _hsl.hue, 0, _hsl.lightness).toColor(),
+                  HSLColor.fromAHSL(1, _hsl.hue, 1, _hsl.lightness).toColor(),
+                ],
+                onChanged: (v) => _setHsl(_hsl.withSaturation(v)),
+              ),
+              _slider(
+                label: '明度',
+                value: _hsl.lightness,
+                max: 1,
+                readout: '${(_hsl.lightness * 100).round()}%',
+                trackColors: [
+                  HSLColor.fromAHSL(
+                    1,
+                    _hsl.hue,
+                    _hsl.saturation,
+                    0.08,
+                  ).toColor(),
+                  HSLColor.fromAHSL(
+                    1,
+                    _hsl.hue,
+                    _hsl.saturation,
+                    0.5,
+                  ).toColor(),
+                  HSLColor.fromAHSL(
+                    1,
+                    _hsl.hue,
+                    _hsl.saturation,
+                    0.92,
+                  ).toColor(),
+                ],
+                onChanged: (v) => _setHsl(_hsl.withLightness(v)),
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: _hex,
+                decoration: InputDecoration(
+                  labelText: '十六进制（高级）',
+                  hintText: '#007AFF',
+                  errorText: _hexError,
+                ),
+                onSubmitted: _applyHex,
+                onChanged: (raw) {
+                  if (raw.trim().replaceFirst('#', '').length == 6) {
+                    _applyHex(raw);
+                  }
+                },
+              ),
+            ],
+          ),
+        ),
       ),
-      autofocus: true,
-    ),
-    actions: [
-      TextButton(
-        onPressed: () => Navigator.pop(context),
-        child: const Text('取消'),
-      ),
-      TextButton(
-        onPressed: () {
-          var raw = _controller.text.trim();
-          if (raw.startsWith('#')) raw = raw.substring(1);
-          final value = int.tryParse(raw, radix: 16);
-          if (value != null && raw.length == 6) {
-            Navigator.pop(context, 0xFF000000 | value);
-          }
-        },
-        child: const Text('使用'),
-      ),
-    ],
-  );
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('取消'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.pop(context, _color.toARGB32()),
+          child: const Text('使用'),
+        ),
+      ],
+    );
+  }
 }
 
 class _ImportBackupDialog extends StatefulWidget {

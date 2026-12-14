@@ -81,6 +81,7 @@ class _SchedulePageState extends State<SchedulePage> {
         // editor result or a change of the selected day.
         final events = repo.forDay(_day);
         return ModulePage(
+          storageId: 'schedule',
           children: [
             PageHeading(
               title: '日程',
@@ -409,7 +410,7 @@ class _MonthCalendar extends StatelessWidget {
                       DateTime(today.year, today.month, today.day),
                     ),
                     style: TextButton.styleFrom(
-                      foregroundColor: kSystemBlue,
+                      foregroundColor: accentOf(context),
                       minimumSize: const Size(0, 44),
                       padding: const EdgeInsets.symmetric(
                         horizontal: LayoutTokens.compactGap,
@@ -421,14 +422,14 @@ class _MonthCalendar extends StatelessWidget {
                   onPressed: () =>
                       onMonthChanged(DateTime(month.year, month.month - 1)),
                   icon: const Icon(CupertinoIcons.chevron_left, size: 22),
-                  color: kSystemBlue,
+                  color: accentOf(context),
                   tooltip: '上个月',
                 ),
                 IconButton(
                   onPressed: () =>
                       onMonthChanged(DateTime(month.year, month.month + 1)),
                   icon: const Icon(CupertinoIcons.chevron_right, size: 22),
-                  color: kSystemBlue,
+                  color: accentOf(context),
                   tooltip: '下个月',
                 ),
               ],
@@ -484,7 +485,7 @@ class _MonthCalendar extends StatelessWidget {
     final numberColor = selected
         ? Colors.white
         : isToday
-        ? kSystemBlue
+        ? accentOf(context)
         : inMonth
         ? scheme.onSurface
         : scheme.onSurfaceVariant.withValues(alpha: 0.55);
@@ -510,7 +511,7 @@ class _MonthCalendar extends StatelessWidget {
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  color: selected ? kSystemBlue : Colors.transparent,
+                  color: selected ? accentOf(context) : Colors.transparent,
                 ),
                 child: Text(
                   '${date.day}',
@@ -531,8 +532,8 @@ class _MonthCalendar extends StatelessWidget {
                   shape: BoxShape.circle,
                   color: hasEvents
                       ? (selected
-                            ? kSystemBlue.withValues(alpha: 0.55)
-                            : kSystemBlue)
+                            ? accentOf(context).withValues(alpha: 0.55)
+                            : accentOf(context))
                       : Colors.transparent,
                 ),
               ),
@@ -648,7 +649,7 @@ class _EventCardState extends State<_EventCard> {
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
                   color: groupedSurfaceOf(context),
-                  border: Border.all(color: kSystemBlue, width: 2),
+                  border: Border.all(color: accentOf(context), width: 2),
                 ),
               ),
               Expanded(
@@ -703,7 +704,10 @@ class _EventCardState extends State<_EventCard> {
                             final actions = [
                               IconButton(
                                 onPressed: widget.onDetails,
-                                icon: const Icon(CupertinoIcons.info_circle, size: 20),
+                                icon: const Icon(
+                                  CupertinoIcons.info_circle,
+                                  size: 20,
+                                ),
                                 color: scheme.onSurfaceVariant,
                                 tooltip: '查看详情',
                               ),
@@ -782,7 +786,7 @@ class _EventCardState extends State<_EventCard> {
                           TextButton(
                             onPressed: widget.onDelete,
                             style: TextButton.styleFrom(
-                              foregroundColor: kSystemBlue,
+                              foregroundColor: accentOf(context),
                             ),
                             child: const Text('重试删除'),
                           ),
@@ -985,7 +989,7 @@ class _EventEditorState extends State<_EventEditor> {
                   padding: const EdgeInsets.all(LayoutTokens.cardInset),
                   child: Row(
                     children: [
-                      Icon(icon, color: kSystemBlue, size: 22),
+                      Icon(icon, color: accentOf(context), size: 22),
                       const SizedBox(width: LayoutTokens.relatedGap),
                       Expanded(
                         child: Column(

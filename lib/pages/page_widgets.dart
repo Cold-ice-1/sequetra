@@ -10,24 +10,23 @@ import '../theme/design_tokens.dart';
 import '../theme/theme_settings.dart';
 import '../ui/global_glass.dart';
 
-/// iOS system blue, used explicitly for primary actions and progress
-/// so they stay vivid regardless of the (muted) theme seed primary.
+/// iOS system blue — the default accent when the user has not
+/// picked a 主题色. Live UI should use [accentOf] so a picked theme
+/// colour actually shows up everywhere.
 const Color kSystemBlue = Color(0xFF007AFF);
 
-/// Pale-blue container that replaces the theme seed's grey-purple
-/// primaryContainer on content surfaces (chips, hero/goal fills).
-/// Explicit so it stays blue whatever seed the user picks; the dark
-/// variant is a deep blue, calibrated separately, not an inversion.
+/// The live accent （主题色） for primary actions, progress, icons.
+Color accentOf(BuildContext context) => Theme.of(context).colorScheme.primary;
+
+/// Pale accent container for content surfaces (chips, hero/goal
+/// fills) — derived from the picked seed by SchemeFactory, so it
+/// follows 主题色 instead of staying blue.
 Color lightBlueContainerOf(BuildContext context) =>
-    Theme.of(context).colorScheme.brightness == Brightness.dark
-    ? const Color(0xFF14365E)
-    : const Color(0xFFDCEBFF);
+    Theme.of(context).colorScheme.primaryContainer;
 
 /// Foreground paired with [lightBlueContainerOf].
 Color onLightBlueContainerOf(BuildContext context) =>
-    Theme.of(context).colorScheme.brightness == Brightness.dark
-    ? const Color(0xFFB9D7FF)
-    : const Color(0xFF0B4F9E);
+    Theme.of(context).colorScheme.onPrimaryContainer;
 
 /// The tick-ruler motif: fine vertical ticks, every fifth taller,
 /// with a short system-blue lead segment. Static paint, zero cost
@@ -49,7 +48,7 @@ class TickRuler extends StatelessWidget {
           child: CustomPaint(
             painter: _TickRulerPainter(
               tick: scheme.outlineVariant,
-              lead: kSystemBlue,
+              lead: accentOf(context),
               leadFraction: leadFraction.clamp(0.0, 1.0),
             ),
             size: Size.infinite,
@@ -110,8 +109,8 @@ class TickBars extends StatelessWidget {
               height: h,
               decoration: BoxDecoration(
                 color: i == 2
-                    ? kSystemBlue
-                    : kSystemBlue.withValues(alpha: 0.45),
+                    ? accentOf(context)
+                    : accentOf(context).withValues(alpha: 0.45),
                 borderRadius: BorderRadius.circular(1.5),
               ),
             ),
@@ -151,8 +150,8 @@ class SmallBlueAddButton extends StatelessWidget {
               child: Container(
                 width: 34,
                 height: 34,
-                decoration: const BoxDecoration(
-                  color: kSystemBlue,
+                decoration: BoxDecoration(
+                  color: accentOf(context),
                   shape: BoxShape.circle,
                 ),
                 child: const Icon(
@@ -289,9 +288,15 @@ void showDeleteUndoSnackBar(
 /// The shell keeps only the system bottom inset. Also supplies content
 /// spacing and a readable width on tablets.
 class ModulePage extends StatelessWidget {
-  const ModulePage({super.key, required this.children});
+  const ModulePage({super.key, required this.children, this.storageId});
 
   final List<Widget> children;
+
+  /// Distinct scroll-storage identity per page. Without it, sibling
+  /// pages under one parent (计划： 学习/重要日） can inherit each
+  /// other's scroll offset, leaving the first row half-clipped
+  /// under the segmented control after switching.
+  final String? storageId;
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
@@ -304,6 +309,7 @@ class ModulePage extends StatelessWidget {
         (constraints.maxWidth - maxWidth) / 2,
       );
       return ListView(
+        key: storageId == null ? null : PageStorageKey(storageId),
         padding: EdgeInsets.fromLTRB(
           inset,
           LayoutTokens.pageTopInset,
@@ -377,7 +383,10 @@ class _EntranceItemState extends State<_EntranceItem>
     return AnimatedBuilder(
       animation: _fade,
       builder: (context, child) => Opacity(
-        opacity: 0.25 + 0.75 * _fade.value,
+        // Entrance starts at 0; keep semantics (headers, actions)
+        // present for assistive tech during the fade.
+        alwaysIncludeSemantics: true,
+        opacity: _fade.value.clamp(0.0, 1.0),
         child: Transform.translate(
           offset: Offset(0, MotionTokens.entranceRise * (1 - _fade.value)),
           child: child,

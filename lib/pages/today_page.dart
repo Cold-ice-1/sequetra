@@ -5,6 +5,7 @@ import '../data/models.dart';
 import '../data/services.dart';
 import '../theme/design_tokens.dart';
 import 'page_widgets.dart';
+import 'study_page.dart' show ReviewSection;
 
 /// 「今天」聚合首屏（定稿图）：大日期领衔，倒计时 + 细刻度尺，
 /// 今日任务纯列表（圆勾选、发丝线、无卡片），唯一主动作是
@@ -43,6 +44,7 @@ class TodayPage extends StatelessWidget {
         final shownEvents = events.take(3).toList();
         final shownTasks = tasks.take(3).toList();
         return ModulePage(
+          storageId: 'today',
           children: [
             // 大日期：页面主角，星期右对齐落在日期下方。
             Semantics(
@@ -87,7 +89,7 @@ class TodayPage extends StatelessWidget {
               const SizedBox(height: LayoutTokens.sectionGap),
             ],
             if (services.study.dueReviews(now).isNotEmpty) ...[
-              _ReviewSection(tasks: services.study.dueReviews(now)),
+              ReviewSection(tasks: services.study.dueReviews(now)),
               const SizedBox(height: LayoutTokens.sectionGap),
             ],
             SectionHeader(
@@ -139,7 +141,7 @@ class TodayPage extends StatelessWidget {
               style: FilledButton.styleFrom(
                 // Explicit system blue capsule: the theme primary is
                 // muted and read as grey-blue in screenshots.
-                backgroundColor: kSystemBlue,
+                backgroundColor: accentOf(context),
                 foregroundColor: Colors.white,
                 elevation: 0,
                 minimumSize: const Size.fromHeight(56),
@@ -278,15 +280,15 @@ class _EventRow extends StatelessWidget {
         constraints: const BoxConstraints(minHeight: 56),
         child: Row(
           children: [
-            const SizedBox(
+            SizedBox(
               width: 48,
               child: Center(
                 child: DecoratedBox(
                   decoration: BoxDecoration(
-                    color: kSystemBlue,
+                    color: accentOf(context),
                     shape: BoxShape.circle,
                   ),
-                  child: SizedBox(width: 8, height: 8),
+                  child: const SizedBox(width: 8, height: 8),
                 ),
               ),
             ),
@@ -443,156 +445,6 @@ class _EmptyLine extends StatelessWidget {
             ),
           ],
         ),
-      ),
-    );
-  }
-}
-
-/// 待复习: forgetting-curve entries due today, judged in place.
-/// Words hide their content until tapped (recall first, then check).
-class _ReviewSection extends StatefulWidget {
-  const _ReviewSection({required this.tasks});
-  final List<StudyTask> tasks;
-
-  @override
-  State<_ReviewSection> createState() => _ReviewSectionState();
-}
-
-class _ReviewSectionState extends State<_ReviewSection> {
-  final Set<String> _revealed = {};
-  final Set<String> _busy = {};
-
-  Future<void> _judge(StudyTask task, String verdict) async {
-    if (_busy.contains(task.id)) return;
-    final repo = Services.of(context).study;
-    final draft = StudyTask.fromJson(task.toJson());
-    final plan = draft.review;
-    if (plan == null) return;
-    final today = DateTime.now();
-    switch (verdict) {
-      case 'remembered':
-        plan.markRemembered(today);
-      case 'forgotten':
-        plan.markForgotten(today);
-      case 'snooze':
-        if (!plan.snooze(today)) {
-          ScaffoldMessenger.maybeOf(
-            context,
-          )?.showSnackBar(const SnackBar(content: Text('已经顺延 3 次了，今天判定一次吧。')));
-          return;
-        }
-    }
-    setState(() => _busy.add(task.id));
-    try {
-      await repo.update(draft);
-    } catch (_) {
-      if (mounted) {
-        ScaffoldMessenger.maybeOf(context)
-            ?.showSnackBar(const SnackBar(content: Text('复习判定保存失败，请重试。')));
-      }
-    } finally {
-      if (mounted) setState(() => _busy.remove(task.id));
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        SectionHeader(title: '待复习', trailing: '${widget.tasks.length} 项'),
-        for (var i = 0; i < widget.tasks.length; i++) ...[
-          if (i > 0) const _Hairline(),
-          _reviewRow(theme, scheme, widget.tasks[i]),
-        ],
-      ],
-    );
-  }
-
-  Widget _reviewRow(ThemeData theme, ColorScheme scheme, StudyTask task) {
-    final revealed = _revealed.contains(task.id);
-    final busy = _busy.contains(task.id);
-    final hasContent = task.content != null && task.content!.isNotEmpty;
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: LayoutTokens.relatedGap),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  task.title,
-                  style: theme.textTheme.bodyLarge?.copyWith(
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-              ),
-              Text(
-                task.review!.statusLabel(DateTime.now()),
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: scheme.onSurfaceVariant,
-                ),
-              ),
-            ],
-          ),
-          if (hasContent) ...[
-            const SizedBox(height: LayoutTokens.compactGap),
-            InkWell(
-              onTap: revealed
-                  ? null
-                  : () => setState(() => _revealed.add(task.id)),
-              borderRadius: BorderRadius.circular(12),
-              child: Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(LayoutTokens.cardInset),
-                decoration: BoxDecoration(
-                  color: scheme.surfaceContainerLow.withValues(alpha: 0.72),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Text(
-                  revealed
-                      ? task.content!
-                      : task.kind == StudyKind.words
-                      ? '先回忆，再点按看单词'
-                      : '点按查看内容',
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: revealed
-                        ? scheme.onSurface
-                        : scheme.onSurfaceVariant,
-                  ),
-                ),
-              ),
-            ),
-          ],
-          const SizedBox(height: LayoutTokens.relatedGap),
-          Wrap(
-            spacing: LayoutTokens.relatedGap,
-            children: [
-              FilledButton(
-                onPressed: busy ? null : () => _judge(task, 'remembered'),
-                style: FilledButton.styleFrom(
-                  backgroundColor: kSystemBlue,
-                  foregroundColor: Colors.white,
-                  elevation: 0,
-                  shape: const StadiumBorder(),
-                ),
-                child: const Text('记住了'),
-              ),
-              OutlinedButton(
-                onPressed: busy ? null : () => _judge(task, 'forgotten'),
-                style: OutlinedButton.styleFrom(shape: const StadiumBorder()),
-                child: const Text('忘了'),
-              ),
-              TextButton(
-                onPressed: busy ? null : () => _judge(task, 'snooze'),
-                child: const Text('明天再说'),
-              ),
-            ],
-          ),
-        ],
       ),
     );
   }

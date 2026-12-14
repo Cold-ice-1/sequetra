@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../data/models.dart';
+import '../motion/motion.dart';
 import '../theme/design_tokens.dart';
 import 'days_page.dart';
 import 'page_widgets.dart';
@@ -9,8 +11,14 @@ import 'study_page.dart';
 /// 大标题 + 分段白滑块（浅灰蓝轨道、白色滑块）切换，
 /// 重要日数据与完整 CRUD 入口在此可达。
 class PlanPage extends StatefulWidget {
-  const PlanPage({super.key, required this.onNewTask, this.initialSegment = 0});
+  const PlanPage({
+    super.key,
+    required this.onNewTask,
+    this.onNewEntry,
+    this.initialSegment = 0,
+  });
   final VoidCallback onNewTask;
+  final ValueChanged<StudyKind>? onNewEntry;
   final int initialSegment;
 
   @override
@@ -57,11 +65,39 @@ class _PlanPageState extends State<PlanPage> {
           ),
         ),
         Expanded(
-          child: IndexedStack(
-            index: _segment,
+          // Both segments stay mounted (scroll/state preserved) but
+          // cross-fade with a small directional slide instead of the
+          // old hard IndexedStack cut.
+          child: Stack(
             children: [
-              StudyPage(onNewTask: widget.onNewTask),
-              const DaysPage(),
+              for (var i = 0; i < 2; i++)
+                Positioned.fill(
+                  child: IgnorePointer(
+                    ignoring: _segment != i,
+                    child: AnimatedOpacity(
+                      opacity: _segment == i ? 1 : 0,
+                      duration: MediaQuery.disableAnimationsOf(context)
+                          ? Duration.zero
+                          : MotionTokens.tabFade,
+                      curve: MotionTokens.fadeIn,
+                      child: AnimatedSlide(
+                        offset: _segment == i
+                            ? Offset.zero
+                            : Offset(i < _segment ? -0.04 : 0.04, 0),
+                        duration: MediaQuery.disableAnimationsOf(context)
+                            ? Duration.zero
+                            : MotionTokens.tabSlide,
+                        curve: MotionTokens.fadeIn,
+                        child: i == 0
+                            ? StudyPage(
+                                onNewTask: widget.onNewTask,
+                                onNewEntry: widget.onNewEntry,
+                              )
+                            : const DaysPage(),
+                      ),
+                    ),
+                  ),
+                ),
             ],
           ),
         ),

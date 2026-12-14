@@ -38,8 +38,8 @@ abstract final class LayoutTokens {
   static const wideBreakpoint = 840.0;
   static const wideContentMaxWidth = 760.0;
 
-  static const timerDiameter = 280.0;
-  static const timerStrokeWidth = 8.0;
+  static const timerDiameter = 300.0;
+  static const timerStrokeWidth = 26.0;
 }
 
 /// Shared glass values for the liquid-glass Dock, the lab page,

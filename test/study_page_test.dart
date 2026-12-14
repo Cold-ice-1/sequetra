@@ -102,6 +102,8 @@ Future<void> _reach(WidgetTester tester, Finder target) async {
     maxScrolls: 50,
   );
   await tester.pumpAndSettle();
+  await Scrollable.ensureVisible(tester.element(target), alignment: 0.35);
+  await tester.pumpAndSettle();
   expect(target.hitTestable(), findsOneWidget);
   expect(tester.takeException(), isNull);
 }
@@ -199,6 +201,8 @@ void main() {
       expect(_rowText(task.id, '子任务 1 / 2'), findsOneWidget);
 
       Future<StudyTask> toggle(String title) async {
+        await tester.ensureVisible(_rowText(task.id, title));
+        await tester.pumpAndSettle();
         await tester.tap(_rowText(task.id, title));
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull);
@@ -308,6 +312,8 @@ void main() {
       );
       final removed = StudyTask(id: 'removed-task', title: kept.title);
       final prefs = await _showStudy(tester, [kept, removed]);
+      await tester.ensureVisible(_action(removed.id, '删除'));
+      await tester.pumpAndSettle();
       await tester.tap(_action(removed.id, '删除'));
       await tester.pumpAndSettle();
       expect(_reload(prefs).items.map((item) => item.toJson()), [
@@ -338,7 +344,7 @@ void main() {
       await _reach(tester, find.byType(LinearProgressIndicator));
       _expectProgress(tester, 0, 0, 0);
       await _reach(tester, find.text('还没有任务'));
-      final newTask = find.widgetWithText(LiquidGlassButton, '新建任务');
+      final newTask = find.widgetWithText(LiquidGlassButton, '记单词');
       await _reach(tester, newTask);
       await tester.tap(newTask);
       expect(creations, 2);

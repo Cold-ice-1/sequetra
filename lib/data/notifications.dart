@@ -23,6 +23,7 @@ class NotificationService {
 
   static const String enabledKey = 'seq.notifications.enabled';
   static const int _focusId = 1001;
+  static const int _testId = 1002;
 
   /// Schedule reminder ids live in [_scheduleIdBase, +2^30) so a sync
   /// can cancel exactly its own pending requests.
@@ -33,15 +34,16 @@ class NotificationService {
   bool _initialized = false;
   bool _available = false;
 
-  /// User switch (default on). Permission is separate: on Android 13+
-  /// nothing shows until POST_NOTIFICATIONS is granted, which the
-  /// settings row requests when the switch is turned on.
+  /// User switch, default OFF: notifications only start after the
+  /// user turns the switch on in settings, which is also the moment
+  /// POST_NOTIFICATIONS is requested (Android 13+). A stored value
+  /// from an older build is honoured as-is.
   Future<bool> isEnabled() async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      return prefs.getBool(enabledKey) ?? true;
+      return prefs.getBool(enabledKey) ?? false;
     } catch (_) {
-      return true;
+      return false;
     }
   }
 
@@ -136,6 +138,29 @@ class NotificationService {
         _focusDetails,
       );
     } catch (_) {}
+  }
+
+  static const NotificationDetails _testDetails = NotificationDetails(
+    android: AndroidNotificationDetails(
+      'sequetra_test',
+      '测试通知',
+      channelDescription: '设置页发送的测试通知',
+      importance: Importance.high,
+      priority: Priority.high,
+    ),
+  );
+
+  /// Settings 「发送测试通知」: posts one real notification so the
+  /// user can verify permission + channel end to end. Returns false
+  /// when the platform is unavailable or the post failed.
+  Future<bool> showTestNotification() async {
+    if (!await _ensureInit()) return false;
+    try {
+      await _plugin.show(_testId, '序时通知测试', '能看到这条，说明通知已经通了。', _testDetails);
+      return true;
+    } catch (_) {
+      return false;
+    }
   }
 
   int _scheduleIdFor(String eventId) =>

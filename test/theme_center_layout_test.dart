@@ -237,70 +237,67 @@ TextStyle _renderedStyle(WidgetTester tester, Finder text) => tester
 
 void main() {
   for (final scale in [1.0, 2.0]) {
-    testWidgets(
-      '320x568 at ${scale}x keeps settings reachable',
-      (tester) async {
-        _viewport(tester);
-        await _open(tester, systemScale: scale);
-        for (final label in _sectionLabels) {
-          final text = find.descendant(
-            of: _section(label),
-            matching: find.text(label),
-          );
-          // A stacked section's outer center may be blank space beside its
-          // action. Reach the actual heading and check actions separately.
-          await _reach(tester, text);
-          final context = tester.element(text);
-          final widget = tester.widget<Text>(text);
-          expect(
-            (widget.textScaler ?? MediaQuery.textScalerOf(context)).scale(20),
-            20 * scale,
-          );
-          expect(tester.getSemantics(text).flagsCollection.isHeader, isTrue);
-        }
-        for (final target in [
-          _option('跟随系统'),
-          _option('浅色'),
-          _option('深色'),
-          find.byType(XushiToggle).first, // 纯黑模式
-          find.byType(PopupMenuButton<XushiColorStyle>),
-          find.byType(PopupMenuButton<XushiNavStyle>),
-          find.byType(PopupMenuButton<XushiTabAnimation>),
-          find.text('导出备份'),
-          find.text('导入备份'),
-          find.text('恢复导入前快照'),
-          find.text('数据状态'),
-          find.byType(Switch), // 通知开关
-          find.text('关于序时'),
-          find.text('1.2.0+23'),
-        ]) {
-          await _reach(tester, target);
-        }
-        // Expandable detail controls, in place inside their groups.
-        await _top(tester);
-        await _tapRow(tester, '主题色');
-        for (final target in [
-          find.text('自定义'),
-          find.text('浅色主色'),
-          find.text('深色主色'),
-          find.text('当前：跟随系统'),
-        ]) {
-          await _reach(tester, target);
-        }
-        await _top(tester);
-        expect(find.byTooltip('返回').hitTestable(), findsOneWidget);
-        await tester.pumpWidget(const SizedBox.shrink());
-        await _animate(tester);
-      },
-    );
+    testWidgets('320x568 at ${scale}x keeps settings reachable', (
+      tester,
+    ) async {
+      _viewport(tester);
+      await _open(tester, systemScale: scale);
+      for (final label in _sectionLabels) {
+        final text = find.descendant(
+          of: _section(label),
+          matching: find.text(label),
+        );
+        // A stacked section's outer center may be blank space beside its
+        // action. Reach the actual heading and check actions separately.
+        await _reach(tester, text);
+        final context = tester.element(text);
+        final widget = tester.widget<Text>(text);
+        expect(
+          (widget.textScaler ?? MediaQuery.textScalerOf(context)).scale(20),
+          20 * scale,
+        );
+        expect(tester.getSemantics(text).flagsCollection.isHeader, isTrue);
+      }
+      for (final target in [
+        _option('跟随系统'),
+        _option('浅色'),
+        _option('深色'),
+        find.byType(XushiToggle).first, // 纯黑模式
+        find.byType(PopupMenuButton<XushiColorStyle>),
+        find.byType(PopupMenuButton<XushiNavStyle>),
+        find.byType(PopupMenuButton<XushiTabAnimation>),
+        find.text('导出备份'),
+        find.text('导入备份'),
+        find.text('恢复导入前快照'),
+        find.text('数据状态'),
+        find.byType(Switch), // 通知开关
+        find.text('关于序时'),
+        find.text('1.2.1+24'),
+      ]) {
+        await _reach(tester, target);
+      }
+      // Expandable detail controls, in place inside their groups.
+      await _top(tester);
+      await _tapRow(tester, '主题色');
+      for (final target in [
+        find.text('自定义'),
+        find.text('浅色主色'),
+        find.text('深色主色'),
+        find.text('当前：跟随系统'),
+      ]) {
+        await _reach(tester, target);
+      }
+      await _top(tester);
+      expect(find.byTooltip('返回').hitTestable(), findsOneWidget);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await _animate(tester);
+    });
   }
 
-  testWidgets('dock animation choices update settings', (
-    tester,
-  ) async {
+  testWidgets('dock animation choices update settings', (tester) async {
     _viewport(tester, size: const Size(600, 900));
     final store = await _open(tester);
-    await _choosePopup<XushiNavStyle>(tester, '固定');
+    await _choosePopup<XushiNavStyle>(tester, '贴边');
     expect(store.settings.navStyle, XushiNavStyle.fixed);
     await _choosePopup<XushiTabAnimation>(tester, '淡入');
     expect(store.settings.tabAnimation, XushiTabAnimation.fade);
@@ -317,30 +314,29 @@ void main() {
     await _animate(tester);
   });
 
-  testWidgets(
-    'legacy font and scale data loads without settings rows',
-    (tester) async {
-      _viewport(tester, size: const Size(600, 900));
-      final store = await _open(
-        tester,
-        systemScale: 1.7,
-        settings: const ThemeSettings(
-          fontFamily: 'monospace',
-          textScaleEnabled: true,
-          textScale: 1.2,
-        ),
-      );
-      final prefs = await SharedPreferences.getInstance();
-      final business = _readBusiness(prefs);
-      expect(find.text('字体'), findsNothing);
-      expect(find.text('文字缩放'), findsNothing);
-      expect(store.settings.fontFamily, 'monospace');
-      expect(store.settings.textScale, 1.2);
-      expect(_readBusiness(prefs), business);
-      await tester.pumpWidget(const SizedBox.shrink());
-      await _animate(tester);
-    },
-  );
+  testWidgets('legacy font and scale data loads without settings rows', (
+    tester,
+  ) async {
+    _viewport(tester, size: const Size(600, 900));
+    final store = await _open(
+      tester,
+      systemScale: 1.7,
+      settings: const ThemeSettings(
+        fontFamily: 'monospace',
+        textScaleEnabled: true,
+        textScale: 1.2,
+      ),
+    );
+    final prefs = await SharedPreferences.getInstance();
+    final business = _readBusiness(prefs);
+    expect(find.text('字体'), findsNothing);
+    expect(find.text('文字缩放'), findsNothing);
+    expect(store.settings.fontFamily, 'monospace');
+    expect(store.settings.textScale, 1.2);
+    expect(_readBusiness(prefs), business);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await _animate(tester);
+  });
 
   testWidgets('light dark and pure black keep inherited font and text colors', (
     tester,
@@ -425,10 +421,17 @@ void main() {
     await _reach(tester, find.text('可恢复'));
 
     await _reach(tester, find.byType(Switch));
+    // Default off; turning it on reveals the test-notification row.
+    expect(find.textContaining('默认关闭'), findsOneWidget);
+    expect(tester.widget<Switch>(find.byType(Switch)).value, isFalse);
+    expect(find.text('发送测试通知'), findsNothing);
+    await tester.tap(find.byType(Switch));
+    await _animate(tester);
     expect(find.textContaining('专注结束与日程开始时提醒'), findsOneWidget);
+    expect(find.text('发送测试通知'), findsOneWidget);
     expect(find.text('开源许可'), findsNothing);
     await _tapRow(tester, '关于序时');
-    expect(find.textContaining('版本 1.2.0+23'), findsOneWidget);
+    expect(find.textContaining('版本 1.2.1+24'), findsOneWidget);
     await tester.tap(find.text('好'));
     await _animate(tester);
     await tester.pumpWidget(const SizedBox.shrink());

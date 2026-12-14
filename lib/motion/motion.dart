@@ -18,7 +18,7 @@ class MotionTokens {
   static const Duration pagePush = Duration(milliseconds: 420);
   static const Duration pagePop = Duration(milliseconds: 350);
   static const Duration dragSettle = Duration(milliseconds: 300);
-  static const Duration tabFade = Duration(milliseconds: 220);
+  static const Duration tabFade = Duration(milliseconds: 300);
   static const Duration tabSlide = Duration(milliseconds: 320);
   static const Duration pressIn = Duration(milliseconds: 120);
   static const Duration pressOut = Duration(milliseconds: 200);
@@ -31,8 +31,8 @@ class MotionTokens {
 
   /// List/section entrance: fade + small rise, staggered per item.
   static const Duration entrance = Duration(milliseconds: 420);
-  static const Duration entranceStagger = Duration(milliseconds: 45);
-  static const double entranceRise = 14;
+  static const Duration entranceStagger = Duration(milliseconds: 55);
+  static const double entranceRise = 18;
 
   /// Press feedback scale for tappable cards and controls.
   static const double pressScale = 0.97;

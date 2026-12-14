@@ -250,7 +250,30 @@ class StudyRepo extends JsonRepo<StudyTask> {
     if (task.createdAt.millisecondsSinceEpoch == 0) {
       task.createdAt = DateTime.now();
     }
+    if (task.done && task.completedAt == null) {
+      task.completedAt = DateTime.now();
+    }
     return _changeItems((next) => next.add(task));
+  }
+
+  /// Per-day study activity for the heatmap: completed tasks +
+  /// review judgements + new 记单词/日志 entries, keyed by local
+  /// calendar day. Only the latest review judgement per entry is
+  /// retained by the model, so older review days are not invented.
+  Map<DateTime, int> activityByDay() {
+    final counts = <DateTime, int>{};
+    void bump(DateTime? at) {
+      if (at == null || at.millisecondsSinceEpoch == 0) return;
+      final day = ReviewPlan.dayOf(at);
+      counts[day] = (counts[day] ?? 0) + 1;
+    }
+
+    for (final task in items) {
+      bump(task.completedAt);
+      bump(task.review?.lastReviewedAt);
+      if (task.kind != StudyKind.task) bump(task.createdAt);
+    }
+    return counts;
   }
 
   Future<void> update(StudyTask task) async {
@@ -261,6 +284,14 @@ class StudyRepo extends JsonRepo<StudyTask> {
       await _changeItems((next) {
         final index = next.indexWhere((item) => item.id == snapshot.id);
         if (index < 0) throw StateError('Cannot update a missing study task');
+        // Stamp/clear completion time on the done transition so the
+        // heatmap records the day the work actually finished.
+        final wasDone = next[index].done;
+        if (snapshot.done && !wasDone) {
+          snapshot.completedAt = DateTime.now();
+        } else if (!snapshot.done && wasDone) {
+          snapshot.completedAt = null;
+        }
         next[index] = snapshot;
       });
     } finally {

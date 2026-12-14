@@ -50,6 +50,7 @@ class SnapSheetState extends State<SnapSheet>
   int? _activePointer;
   bool _settlingToClose = false;
   double? _lastAvailable;
+  double _lastKeyboard = 0;
   double _extentAtDown = 0;
 
   @override
@@ -221,6 +222,18 @@ class SnapSheetState extends State<SnapSheet>
       }
     }
     _lastAvailable = available;
+    // Keyboard just opened: expand to the top detent so the form
+    // and its actions clear the keyboard instead of being squeezed
+    // into the lowest stop above it.
+    final keyboard = MediaQuery.viewInsetsOf(context).bottom;
+    if (keyboard > 0 && _lastKeyboard == 0 && !_settlingToClose) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _activePointer == null && !_settlingToClose) {
+          _springTo(widget.detents.last * available, 0, strong: false);
+        }
+      });
+    }
+    _lastKeyboard = keyboard;
     return AnimatedBuilder(
       animation: _extent,
       builder: (context, _) {

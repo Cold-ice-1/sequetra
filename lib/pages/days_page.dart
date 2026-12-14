@@ -26,6 +26,7 @@ class DaysPage extends StatelessWidget {
         final now = DateTime.now();
         final days = repo.sorted(now);
         return ModulePage(
+          storageId: 'days',
           children: [
             Row(
               children: [
@@ -291,7 +292,7 @@ class _Hero extends StatelessWidget {
         Text(
           '最近的一个',
           style: theme.textTheme.labelMedium?.copyWith(
-            color: kSystemBlue,
+            color: accentOf(context),
             fontWeight: FontWeight.w700,
           ),
         ),
@@ -626,7 +627,7 @@ class _DayRowState extends State<_DayRow> with AutomaticKeepAliveClientMixin {
                     _countdownLabel(day.daysUntil(now)),
                     textAlign: TextAlign.end,
                     style: theme.textTheme.bodyMedium?.copyWith(
-                      color: kSystemBlue,
+                      color: accentOf(context),
                       fontWeight: FontWeight.w600,
                       fontFeatures: const [FontFeature.tabularFigures()],
                     ),
@@ -876,7 +877,7 @@ class _DayEditorState extends State<_DayEditor> {
                   padding: const EdgeInsets.all(LayoutTokens.cardInset),
                   child: Row(
                     children: [
-                      Icon(CupertinoIcons.calendar, color: kSystemBlue),
+                      Icon(CupertinoIcons.calendar, color: accentOf(context)),
                       const SizedBox(width: LayoutTokens.relatedGap),
                       Expanded(
                         child: Column(
@@ -901,7 +902,10 @@ class _DayEditorState extends State<_DayEditor> {
                         ),
                       ),
                       const SizedBox(width: LayoutTokens.relatedGap),
-                      Icon(CupertinoIcons.chevron_right, color: scheme.onSurfaceVariant),
+                      Icon(
+                        CupertinoIcons.chevron_right,
+                        color: scheme.onSurfaceVariant,
+                      ),
                     ],
                   ),
                 ),

@@ -62,7 +62,8 @@ Future<void> _saveAboveKeyboard(WidgetTester tester) async {
   final save = find.ancestor(
     of: find.text('保存'),
     matching: find.byWidgetPredicate(
-        (w) => w is ButtonStyleButton || w is LiquidGlassButton),
+      (w) => w is ButtonStyleButton || w is LiquidGlassButton,
+    ),
   );
   await tester.scrollUntilVisible(
     save,
@@ -143,7 +144,14 @@ void main() {
         },
       );
       final edit = find.byTooltip('编辑');
-      await tester.ensureVisible(edit);
+      // Study page now leads with next-step/entries/heatmap, so the
+      // task row starts below the fold.
+      await tester.scrollUntilVisible(
+        edit,
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
       await tester.tap(edit);
       await tester.pumpAndSettle();
       final originalJson = prefs.getString('seq.study.v1');
@@ -153,7 +161,12 @@ void main() {
       await tester.pumpAndSettle();
       await _keyboard(tester, 0);
       expect(prefs.getString('seq.study.v1'), originalJson);
-      await tester.ensureVisible(edit);
+      await tester.scrollUntilVisible(
+        edit,
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
       await tester.tap(edit);
       await tester.pumpAndSettle();
       expect(

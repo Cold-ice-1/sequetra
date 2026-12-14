@@ -369,7 +369,7 @@ void main() {
       for (final item in [
         (text: day.title, color: scheme.onSurface),
         (text: fmtDate(day.date), color: scheme.onSurfaceVariant),
-        (text: '还有 17 天', color: kSystemBlue),
+        (text: '还有 17 天', color: scheme.primary),
       ]) {
         final style = _renderedStyle(tester, _rowText(day.title, item.text));
         expect(style.color, item.color);

@@ -51,18 +51,35 @@ void main() {
       expect(scheme.surfaceContainerLowest, Colors.black);
     });
 
-    test('all styles produce the single Apple blue palette', () {
-      final seen = <int>{};
-      for (final style in XushiColorStyle.values) {
-        final scheme = SchemeFactory.generate(
-          seedArgb: 0xFF4A6FA5,
-          brightness: Brightness.light,
-          style: style,
-          pureBlack: false,
-        );
-        seen.add(scheme.primary.toARGB32());
-      }
-      expect(seen, {0xFF007AFF});
+    test('seed drives accent and styles differ visibly', () {
+      Color primary(int seed, XushiColorStyle style) => SchemeFactory.generate(
+        seedArgb: seed,
+        brightness: Brightness.light,
+        style: style,
+        pureBlack: false,
+      ).primary;
+      // Different hues -> different accents.
+      expect(
+        primary(0xFFFF3B30, XushiColorStyle.tinted),
+        isNot(primary(0xFF34C759, XushiColorStyle.tinted)),
+      );
+      // Styles shape the same seed differently; monochrome is grey.
+      final seen = {
+        for (final style in XushiColorStyle.values)
+          primary(0xFFAF52DE, style).toARGB32(),
+      };
+      expect(seen.length, XushiColorStyle.values.length);
+      final mono = primary(0xFFAF52DE, XushiColorStyle.monochrome);
+      expect(mono.r, mono.g);
+      expect(mono.g, mono.b);
+      // Surfaces stay neutral whatever the seed.
+      final scheme = SchemeFactory.generate(
+        seedArgb: 0xFFFF9500,
+        brightness: Brightness.light,
+        style: XushiColorStyle.vivid,
+        pureBlack: false,
+      );
+      expect(scheme.surface, const Color(0xFFF2F2F7));
     });
   });
 

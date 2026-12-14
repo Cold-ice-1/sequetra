@@ -63,7 +63,8 @@ class _XushiTabViewState extends State<XushiTabView>
       }
     }
     if (indexChanged && widget.animation == XushiTabAnimation.fade) {
-      _fade.forward(from: 0.35);
+      // Full fade + rise (was 0.35 opacity only — read as no effect).
+      _fade.forward(from: 0);
     }
   }
 
@@ -76,17 +77,30 @@ class _XushiTabViewState extends State<XushiTabView>
 
   @override
   Widget build(BuildContext context) {
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
     return FadeTransition(
-      opacity: widget.animation == XushiTabAnimation.fade
+      opacity: widget.animation == XushiTabAnimation.fade && !reduceMotion
           ? _fade
           : const AlwaysStoppedAnimation<double>(1),
-      child: PageView(
-        controller: _controller,
-        physics: const NeverScrollableScrollPhysics(),
-        allowImplicitScrolling: true,
-        children: [
-          for (final child in widget.children) _KeepAlive(child: child),
-        ],
+      child: AnimatedBuilder(
+        animation: _fade,
+        builder: (context, child) => Transform.translate(
+          offset: Offset(
+            0,
+            widget.animation == XushiTabAnimation.fade && !reduceMotion
+                ? 14 * (1 - _fade.value)
+                : 0,
+          ),
+          child: child,
+        ),
+        child: PageView(
+          controller: _controller,
+          physics: const NeverScrollableScrollPhysics(),
+          allowImplicitScrolling: true,
+          children: [
+            for (final child in widget.children) _KeepAlive(child: child),
+          ],
+        ),
       ),
     );
   }

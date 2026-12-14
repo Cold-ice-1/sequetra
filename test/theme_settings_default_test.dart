@@ -14,17 +14,26 @@ void main() {
     },
   );
 
-  test('accent palette is a blue family with parallel names', () {
+  test('accent palette spans distinct hues with parallel names', () {
     expect(xushiPresetColorNames, hasLength(xushiPresetColors.length));
     expect(xushiPresetColors.first, xushiDefaultSeed);
-    for (final argb in xushiPresetColors) {
-      final color = Color(argb);
-      expect(
-        color.b,
-        greaterThan(color.r),
-        reason: '${xushiSeedHex(argb)} should read blue',
-      );
-      expect(color.b, greaterThanOrEqualTo(color.g));
+    expect(xushiPresetColors.toSet().length, xushiPresetColors.length);
+    // 蓝/紫/粉/红/橙/绿/青/灰 — hues must be far apart, not shades
+    // of one colour (the old all-blue palette read as no choice).
+    final hues = [
+      for (final argb in xushiPresetColors) HSLColor.fromColor(Color(argb)),
+    ];
+    for (var i = 0; i < hues.length; i++) {
+      for (var j = i + 1; j < hues.length; j++) {
+        if (hues[i].saturation < 0.1 || hues[j].saturation < 0.1) continue;
+        var diff = (hues[i].hue - hues[j].hue).abs();
+        if (diff > 180) diff = 360 - diff;
+        expect(
+          diff,
+          greaterThan(12),
+          reason: '${xushiPresetColorNames[i]} vs ${xushiPresetColorNames[j]}',
+        );
+      }
     }
     expect(XushiGlassLevel.ultra.label, '极致');
     expect(ThemeMode.system.label, '跟随系统');
