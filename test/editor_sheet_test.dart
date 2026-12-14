@@ -313,10 +313,10 @@ void main() {
     expect(content.bottom, lessThanOrEqualTo(360 - 24));
     expect(
       content.top,
-      greaterThan(360 / 2),
-      reason: 'Short forms should not expand to fill the screen.',
+      lessThan(360 / 2),
+      reason: 'All add windows open at the unified near-full height.',
     );
-    await tester.tapAt(const Offset(320, 50));
+    await tester.tapAt(const Offset(320, 8));
     await tester.pumpAndSettle();
     expect(result, isNull);
     expect(find.byType(BottomSheet), findsNothing);

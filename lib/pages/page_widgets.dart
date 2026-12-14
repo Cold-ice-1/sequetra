@@ -720,34 +720,89 @@ class EmptyState extends StatelessWidget {
 
 /// Opens a rounded editor sheet (visually consistent with the app's
 /// physical sheet) and returns its result.
+///
+/// This is the only bottom sheet in this file; every editor in the
+/// app goes through it, so the grabber / keyboard behaviour below is
+/// the single sheet language.
 Future<T?> showEditorSheet<T>(BuildContext context, Widget child) {
   return showModalBottomSheet<T>(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
-    showDragHandle: true,
+    // No Material drag handle floating above the panel: the grabber
+    // is embedded in the panel's own top edge (see [_SheetGrabber]),
+    // so bar and sheet read as one surface, iOS-style.
+    showDragHandle: false,
     backgroundColor: Colors.transparent,
     clipBehavior: Clip.antiAlias,
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
     ),
-    builder: (context) => _SheetMorph(
-      child: LiquidGlassPanel(
-        radius: 28,
-        topOnly: true,
-        prominent: true,
-        overContent: true,
-        child: Padding(
-          // Keep the scroll viewport above the keyboard, so the last field and
-          // save action remain reachable without dismissing it.
-          padding: EdgeInsets.only(
-            bottom: MediaQuery.viewInsetsOf(context).bottom,
+    // Unified add-window height: every editor sheet opens at the
+    // same near-full height as the new-study-task sheet (92% of the
+    // space above the keyboard), so short forms get the same room
+    // and the save action sits in the same place. The height is
+    // derived from viewInsets, which the system already animates;
+    // the form subtree is the identical widget instance across
+    // those frames (and repaint-isolated), so keyboard animation
+    // only relayouts the panel instead of rebuilding/repainting
+    // the whole form and its glass.
+    builder: (context) {
+      final mq = MediaQuery.of(context);
+      final available =
+          mq.size.height - mq.padding.top - mq.viewInsets.bottom;
+      return Padding(
+        padding: EdgeInsets.only(bottom: mq.viewInsets.bottom),
+        child: _SheetMorph(
+          child: SizedBox(
+            height: available * 0.92,
+            child: RepaintBoundary(
+              child: LiquidGlassPanel(
+                radius: 28,
+                topOnly: true,
+                prominent: true,
+                overContent: true,
+                child: Column(
+                  children: [
+                    const _SheetGrabber(),
+                    Expanded(child: _DragDismissScroll(child: child)),
+                  ],
+                ),
+              ),
+            ),
           ),
-          child: _DragDismissScroll(child: child),
+        ),
+      );
+    },
+  );
+}
+
+/// The grabber bar embedded in the sheet panel's top edge: a small
+/// rounded capsule centred in a full-width strip. The strip itself
+/// is outside the scroll view, so dragging it moves/dismisses the
+/// sheet through the sheet's own drag handling.
+class _SheetGrabber extends StatelessWidget {
+  const _SheetGrabber();
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return ExcludeSemantics(
+      child: SizedBox(
+        height: 22,
+        child: Center(
+          child: Container(
+            width: 38,
+            height: 5,
+            decoration: BoxDecoration(
+              color: scheme.onSurfaceVariant.withValues(alpha: 0.38),
+              borderRadius: BorderRadius.circular(999),
+            ),
+          ),
         ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 /// Scrollable editor content with pull-down-to-dismiss.

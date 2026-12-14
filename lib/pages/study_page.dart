@@ -10,7 +10,7 @@ import '../ui/global_glass.dart';
 import 'page_widgets.dart';
 
 /// Study plan: guided next step first, then due reviews, quick
-/// entries （记单词/写日志/新建任务）, goal + heatmap, today's record
+/// entries （词间小记/今日手记/添一件事）, goal + heatmap, today's record
 /// and the task groups. The page answers "进来先干什么" at the top
 /// instead of presenting a bare list.
 class StudyPage extends StatelessWidget {
@@ -18,7 +18,7 @@ class StudyPage extends StatelessWidget {
 
   final VoidCallback onNewTask;
 
-  /// Kind-preset creation （记单词/写日志直达对应表单）; falls back to
+  /// Kind-preset creation （词间小记/今日手记直达对应表单）; falls back to
   /// [onNewTask] when the host does not provide it.
   final ValueChanged<StudyKind>? onNewEntry;
 
@@ -94,6 +94,7 @@ class StudyPage extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
                     children: [
                       Expanded(
                         child: Text(
@@ -144,26 +145,51 @@ class StudyPage extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: LayoutTokens.relatedGap),
-                  Text(
-                    '已完成 $done / $total 个任务',
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: scheme.onSurfaceVariant,
-                    ),
-                  ),
-                  if (subTotal > 0) ...[
-                    const SizedBox(height: LayoutTokens.compactGap),
-                    Text(
-                      '子任务 $subDone / $subTotal',
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: scheme.onSurfaceVariant,
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.baseline,
+                    textBaseline: TextBaseline.alphabetic,
+                    children: [
+                      Expanded(
+                        child: Text(
+                          '已完成 $done / $total 个任务',
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            color: scheme.onSurfaceVariant,
+                            fontFeatures: const [
+                              FontFeature.tabularFigures(),
+                            ],
+                          ),
+                        ),
                       ),
-                    ),
-                  ],
+                      if (subTotal > 0)
+                        Text(
+                          '子任务 $subDone / $subTotal',
+                          textAlign: TextAlign.end,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: scheme.onSurfaceVariant,
+                            fontFeatures: const [
+                              FontFeature.tabularFigures(),
+                            ],
+                          ),
+                        ),
+                    ],
+                  ),
                 ],
               ),
             ),
-            const SizedBox(height: LayoutTokens.sectionGap),
-            _StudyHeatmap(activity: repo.activityByDay()),
+            // Heatmap sits directly under the goal card as its
+            // companion surface: same radius and content inset,
+            // a related gap instead of a full section break.
+            const SizedBox(height: LayoutTokens.relatedGap),
+            Container(
+              padding: const EdgeInsets.all(LayoutTokens.featuredCardInset),
+              decoration: BoxDecoration(
+                color: groupedSurfaceOf(context),
+                borderRadius: BorderRadius.circular(
+                  LayoutTokens.featuredCardRadius,
+                ),
+              ),
+              child: _StudyHeatmap(activity: repo.activityByDay()),
+            ),
             if (todayRecord.isNotEmpty) ...[
               const SizedBox(height: LayoutTokens.sectionGap),
               _TodayRecord(tasks: todayRecord),
@@ -173,8 +199,8 @@ class StudyPage extends StatelessWidget {
               EmptyState(
                 icon: CupertinoIcons.book,
                 title: '还没有任务',
-                hint: '从记一组单词开始，或者新建第一个学习任务，进度会从这里累计。',
-                actionLabel: '记单词',
+                hint: '从词间小记记一组单词开始，或者添一件事，进度会从这里累计。',
+                actionLabel: '词间小记',
                 onAction: () => _create(StudyKind.words),
               )
             else
@@ -1458,14 +1484,14 @@ class _NextStepCard extends StatelessWidget {
             CupertinoIcons.textformat_abc,
             '记一组单词',
             '写下今天要记的词，会自动按遗忘曲线安排复习。',
-            '记单词',
+            '词间小记',
             () => onCreate(StudyKind.words),
           )
         : (
             CupertinoIcons.doc_text,
-            '写一句今天的日志',
-            '任务都清完了，记下今天学到了啥。',
-            '写日志',
+            '留一句今日手记',
+            '任务都清完了，写下今天学到了啥。',
+            '今日手记',
             () => onCreate(StudyKind.journal),
           );
     return GlassCard(
@@ -1494,14 +1520,14 @@ class _NextStepCard extends StatelessWidget {
                     fontWeight: FontWeight.w600,
                   ),
                 ),
-                const SizedBox(height: 2),
+                const SizedBox(height: LayoutTokens.compactGap),
                 Text(
                   title,
                   style: theme.textTheme.titleMedium?.copyWith(
                     fontWeight: FontWeight.w600,
                   ),
                 ),
-                const SizedBox(height: 2),
+                const SizedBox(height: LayoutTokens.compactGap),
                 Text(
                   subtitle,
                   style: theme.textTheme.bodySmall?.copyWith(
@@ -1528,7 +1554,9 @@ class _NextStepCard extends StatelessWidget {
   }
 }
 
-/// Three big, obvious entries: 记单词 / 写日志 / 新建任务.
+/// Three big, obvious entries. The names keep 序时's quiet
+/// tone; each subtitle still says plainly what the entry does
+/// （记单词/写日志/新建任务）, so the function stays obvious.
 class _QuickEntries extends StatelessWidget {
   const _QuickEntries({required this.onCreate});
   final ValueChanged<StudyKind> onCreate;
@@ -1536,24 +1564,44 @@ class _QuickEntries extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final entries = <(StudyKind, IconData, String, String)>[
-      (StudyKind.words, CupertinoIcons.textformat_abc, '记单词', '遗忘曲线复习'),
-      (StudyKind.journal, CupertinoIcons.doc_text, '写日志', '今天记了啥'),
-      (StudyKind.task, CupertinoIcons.plus_circle, '新建任务', '拆成今天能做的'),
+      (
+        StudyKind.words,
+        CupertinoIcons.textformat_abc,
+        '词间小记',
+        '记单词 · 遗忘曲线复习',
+      ),
+      (
+        StudyKind.journal,
+        CupertinoIcons.doc_text,
+        '今日手记',
+        '写日志 · 今天记了啥',
+      ),
+      (
+        StudyKind.task,
+        CupertinoIcons.plus_circle,
+        '添一件事',
+        '新建任务 · 拆成今天能做的',
+      ),
     ];
-    return Row(
-      children: [
-        for (var i = 0; i < entries.length; i++) ...[
-          if (i > 0) const SizedBox(width: LayoutTokens.relatedGap),
-          Expanded(
-            child: _QuickEntryTile(
-              icon: entries[i].$2,
-              title: entries[i].$3,
-              subtitle: entries[i].$4,
-              onTap: () => onCreate(entries[i].$1),
+    // IntrinsicHeight + stretch: the three tiles share one
+    // height however their subtitles wrap.
+    return IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (var i = 0; i < entries.length; i++) ...[
+            if (i > 0) const SizedBox(width: LayoutTokens.relatedGap),
+            Expanded(
+              child: _QuickEntryTile(
+                icon: entries[i].$2,
+                title: entries[i].$3,
+                subtitle: entries[i].$4,
+                onTap: () => onCreate(entries[i].$1),
+              ),
             ),
-          ),
+          ],
         ],
-      ],
+      ),
     );
   }
 }
@@ -1583,10 +1631,10 @@ class _QuickEntryTileState extends State<_QuickEntryTile> {
     final scheme = theme.colorScheme;
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
     return Tooltip(
-      message: widget.title,
+      message: '${widget.title}，${widget.subtitle}',
       child: Semantics(
         button: true,
-        label: widget.title,
+        label: '${widget.title}，${widget.subtitle}',
         child: GestureDetector(
           onTapDown: (_) => setState(() => _pressed = true),
           onTapUp: (_) => setState(() => _pressed = false),
@@ -1597,25 +1645,43 @@ class _QuickEntryTileState extends State<_QuickEntryTile> {
             duration: MotionTokens.pressIn,
             curve: MotionTokens.fadeIn,
             child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
+              constraints: const BoxConstraints(minHeight: 120),
+              padding: const EdgeInsets.symmetric(
+                horizontal: 12,
+                vertical: LayoutTokens.relatedGap,
+              ),
               decoration: BoxDecoration(
                 color: scheme.surfaceContainerLow.withValues(alpha: 0.85),
-                borderRadius: BorderRadius.circular(16),
+                borderRadius: BorderRadius.circular(
+                  LayoutTokens.featuredCardRadius,
+                ),
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Icon(widget.icon, size: 26, color: scheme.primary),
-                  const SizedBox(height: 8),
+                  // Fixed icon slot so titles start on one line
+                  // across the three tiles.
+                  SizedBox(
+                    height: 26,
+                    child: Icon(widget.icon, size: 26, color: scheme.primary),
+                  ),
+                  const SizedBox(height: LayoutTokens.relatedGap),
                   Text(
                     widget.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: theme.textTheme.titleSmall?.copyWith(
                       fontWeight: FontWeight.w600,
                     ),
                   ),
-                  const SizedBox(height: 2),
+                  const SizedBox(height: LayoutTokens.compactGap),
+                  // Subtitles settle on the tiles' shared bottom
+                  // edge instead of floating at different heights.
+                  const Spacer(),
                   Text(
                     widget.subtitle,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
                     style: theme.textTheme.bodySmall?.copyWith(
                       color: scheme.onSurfaceVariant,
                     ),
@@ -1685,25 +1751,36 @@ class _StudyHeatmap extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Row(
+          crossAxisAlignment: CrossAxisAlignment.baseline,
+          textBaseline: TextBaseline.alphabetic,
           children: [
             Expanded(
+              flex: 2,
               child: Semantics(
                 header: true,
                 child: Text(
                   '学习热力图',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: theme.textTheme.titleSmall?.copyWith(
                     fontWeight: FontWeight.w600,
                   ),
                 ),
               ),
             ),
-            Text(
-              total == 0
-                  ? '近 12 周'
-                  : '近 12 周 $total 次 · 活跃 $activeDays 天'
-                        '${streak > 1 ? ' · 连续 $streak 天' : ''}',
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: scheme.onSurfaceVariant,
+            const SizedBox(width: LayoutTokens.relatedGap),
+            Expanded(
+              flex: 3,
+              child: Text(
+                total == 0
+                    ? '近 12 周'
+                    : '近 12 周 $total 次 · 活跃 $activeDays 天'
+                          '${streak > 1 ? ' · 连续 $streak 天' : ''}',
+                textAlign: TextAlign.end,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: scheme.onSurfaceVariant,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
               ),
             ),
           ],
@@ -1765,12 +1842,13 @@ class _StudyHeatmap extends StatelessWidget {
             );
           },
         ),
-        const SizedBox(height: LayoutTokens.compactGap),
+        const SizedBox(height: LayoutTokens.relatedGap),
         Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
           children: [
             Expanded(
               child: Text(
-                total == 0 ? '完成任务、复习或记单词后，这里会亮起来。' : '按完成任务、复习判定与新记录着色，今天有描边。',
+                total == 0 ? '完成任务、复习或记一组词后，这里会亮起来。' : '按完成任务、复习判定与新记录着色，今天有描边。',
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: scheme.onSurfaceVariant,
                 ),

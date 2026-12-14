@@ -175,8 +175,12 @@ Future<void> _tapRow(WidgetTester tester, String title) =>
     _tap(tester, find.text(title).first);
 
 /// Opens a popup settings row and chooses [label] from the menu.
-Future<void> _choosePopup<T>(WidgetTester tester, String label) async {
-  await _tap(tester, find.byType(PopupMenuButton<T>));
+Future<void> _choosePopup<T>(
+  WidgetTester tester,
+  String title,
+  String label,
+) async {
+  await _tap(tester, find.text(title).first);
   await tester.tap(find.text(label).last);
   await _animate(tester);
 }
@@ -263,16 +267,17 @@ void main() {
         _option('浅色'),
         _option('深色'),
         find.byType(XushiToggle).first, // 纯黑模式
-        find.byType(PopupMenuButton<XushiColorStyle>),
-        find.byType(PopupMenuButton<XushiNavStyle>),
-        find.byType(PopupMenuButton<XushiTabAnimation>),
+        find.text('配色风格'),
+        find.text('底栏样式'),
+        find.text('选项卡动画'),
+        find.text('顶栏样式'),
         find.text('导出备份'),
         find.text('导入备份'),
         find.text('恢复导入前快照'),
         find.text('数据状态'),
         find.byType(Switch), // 通知开关
         find.text('关于序时'),
-        find.text('1.2.1+24'),
+        find.text('1.2.2+25'),
       ]) {
         await _reach(tester, target);
       }
@@ -297,16 +302,16 @@ void main() {
   testWidgets('dock animation choices update settings', (tester) async {
     _viewport(tester, size: const Size(600, 900));
     final store = await _open(tester);
-    await _choosePopup<XushiNavStyle>(tester, '贴边');
+    await _choosePopup<XushiNavStyle>(tester, '底栏样式', '贴边');
     expect(store.settings.navStyle, XushiNavStyle.fixed);
-    await _choosePopup<XushiTabAnimation>(tester, '淡入');
+    await _choosePopup<XushiTabAnimation>(tester, '选项卡动画', '淡入');
     expect(store.settings.tabAnimation, XushiTabAnimation.fade);
     expect(store.settings.glassLevel, XushiGlassLevel.ultra);
     expect(find.textContaining('实时预览'), findsNothing);
     expect(find.text('玻璃验证'), findsNothing);
     expect(find.textContaining('折射对比'), findsNothing);
-    await _choosePopup<XushiNavStyle>(tester, '悬浮');
-    await _choosePopup<XushiTabAnimation>(tester, '滑动');
+    await _choosePopup<XushiNavStyle>(tester, '底栏样式', '悬浮');
+    await _choosePopup<XushiTabAnimation>(tester, '选项卡动画', '滑动');
     expect(store.settings.navStyle, XushiNavStyle.floating);
     expect(store.settings.tabAnimation, XushiTabAnimation.slide);
     expect(store.settings.glassLevel, XushiGlassLevel.ultra);
@@ -431,7 +436,7 @@ void main() {
     expect(find.text('发送测试通知'), findsOneWidget);
     expect(find.text('开源许可'), findsNothing);
     await _tapRow(tester, '关于序时');
-    expect(find.textContaining('版本 1.2.1+24'), findsOneWidget);
+    expect(find.textContaining('版本 1.2.2+25'), findsOneWidget);
     await tester.tap(find.text('好'));
     await _animate(tester);
     await tester.pumpWidget(const SizedBox.shrink());

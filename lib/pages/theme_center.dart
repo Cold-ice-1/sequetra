@@ -1,3 +1,5 @@
+import 'dart:ui' show ImageFilter;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/services.dart';
@@ -6,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../data/backup.dart';
 import '../data/notifications.dart';
 import '../data/services.dart';
+import '../motion/motion.dart';
 import '../theme/design_tokens.dart';
 import '../theme/scheme_factory.dart';
 import '../theme/theme_settings.dart';
@@ -284,6 +287,17 @@ class _ThemeCenterPageState extends State<ThemeCenterPage> {
               labelOf: (v) => v.label,
               selected: s.navStyle,
               onSelected: (v) => store.update(s.copyWith(navStyle: v)),
+            ),
+            _popupRow<XushiTopBarStyle>(
+              context,
+              icon: CupertinoIcons.rectangle,
+              title: '顶栏样式',
+              subtitle: '悬浮胶囊或贴边全宽',
+              value: s.topBarStyle.label,
+              values: XushiTopBarStyle.values,
+              labelOf: (v) => v.label,
+              selected: s.topBarStyle,
+              onSelected: (v) => store.update(s.copyWith(topBarStyle: v)),
             ),
             _popupRow<XushiTabAnimation>(
               context,
@@ -802,6 +816,10 @@ class _ThemeCenterPageState extends State<ThemeCenterPage> {
     );
   }
 
+  /// An iOS pull-down row: tapping opens the custom glass menu
+  /// ([_AppleMenuRoute]) anchored to this row's trailing edge —
+  /// not a Material [PopupMenuButton], whose square menu and ripple
+  /// read as Android in an otherwise iOS settings list.
   Widget _popupRow<T>(
     BuildContext context, {
     required IconData icon,
@@ -813,31 +831,262 @@ class _ThemeCenterPageState extends State<ThemeCenterPage> {
     required T selected,
     required ValueChanged<T> onSelected,
   }) {
-    return PopupMenuButton<T>(
-      onSelected: onSelected,
-      itemBuilder: (context) => [
-        for (final v in values)
-          PopupMenuItem(
-            value: v,
-            child: Row(
-              children: [
-                Expanded(child: Text(labelOf(v))),
-                if (v == selected)
-                  Icon(
-                    CupertinoIcons.checkmark,
-                    size: 18,
-                    color: accentOf(context),
-                  ),
-              ],
-            ),
-          ),
-      ],
-      child: _SettingsRow(
+    return Builder(
+      builder: (rowContext) => _SettingsRow(
         icon: icon,
         title: title,
         subtitle: subtitle,
         value: value,
         chevron: true,
+        pullDown: true,
+        onTap: () async {
+          final box = rowContext.findRenderObject() as RenderBox?;
+          if (box == null || !box.hasSize) return;
+          final anchor = box.localToGlobal(Offset.zero) & box.size;
+          final picked = await Navigator.of(rowContext).push<T>(
+            _AppleMenuRoute<T>(
+              anchor: anchor,
+              title: title,
+              values: values,
+              labelOf: labelOf,
+              selected: selected,
+            ),
+          );
+          if (picked != null && picked != selected) {
+            HapticFeedback.selectionClick();
+            onSelected(picked);
+          }
+        },
+      ),
+    );
+  }
+}
+
+/// iOS pull-down menu as a popup route: a rounded frosted-glass card
+/// that grows out of the trigger row's trailing edge (scale + fade
+/// from the anchor corner), right-aligned with the row so it never
+/// covers the row's icon/title on the left. Opens below the row, or
+/// above it when there is not enough room below. Tap outside or back
+/// dismisses without a selection.
+class _AppleMenuRoute<T> extends PopupRoute<T> {
+  _AppleMenuRoute({
+    required this.anchor,
+    required this.title,
+    required this.values,
+    required this.labelOf,
+    required this.selected,
+  });
+
+  /// Global rect of the trigger row.
+  final Rect anchor;
+  final String title;
+  final List<T> values;
+  final String Function(T) labelOf;
+  final T selected;
+
+  static const double _itemHeight = 46;
+  static const double _width = 232;
+  static const double _radius = 20;
+  static const double _gap = 6;
+  static const double _edge = 12;
+
+  double get _menuHeight =>
+      values.length * _itemHeight + (values.length - 1) * 0.5;
+
+  /// Where the menu lands and the corner it grows from. The right
+  /// edge lines up just inside the row's trailing edge; the width is
+  /// capped so the left edge stays clear of the row's icon/title
+  /// column even on a narrow phone.
+  ({Rect rect, Alignment origin}) _placement(BuildContext context) {
+    final media = MediaQuery.of(context);
+    final screen = media.size;
+    final width = _width.clamp(0.0, screen.width - _edge * 2);
+    final height = _menuHeight;
+    final right = (anchor.right - 8).clamp(_edge + width, screen.width - _edge);
+    final left = right - width;
+    final belowTop = anchor.bottom + _gap;
+    final aboveTop = anchor.top - _gap - height;
+    final fitsBelow =
+        belowTop + height <= screen.height - media.padding.bottom - _edge;
+    final fitsAbove = aboveTop >= media.padding.top + _edge;
+    final openAbove = !fitsBelow && fitsAbove;
+    final top = (openAbove ? aboveTop : belowTop).clamp(
+      media.padding.top + _edge,
+      (screen.height - media.padding.bottom - _edge - height).clamp(
+        media.padding.top + _edge,
+        double.infinity,
+      ),
+    );
+    return (
+      rect: Rect.fromLTWH(left, top, width, height),
+      // Grow out of the corner nearest the trigger's trailing edge.
+      origin: Alignment(0.92, openAbove ? 1 : -1),
+    );
+  }
+
+  @override
+  Color? get barrierColor => Colors.black.withValues(alpha: 0.12);
+
+  @override
+  bool get barrierDismissible => true;
+
+  @override
+  String? get barrierLabel => '关闭菜单';
+
+  @override
+  Duration get transitionDuration => const Duration(milliseconds: 240);
+
+  @override
+  Duration get reverseTransitionDuration => const Duration(milliseconds: 160);
+
+  @override
+  Widget buildPage(
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+  ) {
+    final placement = _placement(context);
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final dark = scheme.brightness == Brightness.dark;
+    return Stack(
+      children: [
+        Positioned.fromRect(
+          rect: placement.rect,
+          child: Semantics(
+            container: true,
+            label: title,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(_radius),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: dark ? 0.45 : 0.18),
+                    blurRadius: 28,
+                    offset: const Offset(0, 10),
+                  ),
+                ],
+              ),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(_radius),
+                child: BackdropFilter(
+                  // Frosted glass: the settings list stays faintly
+                  // visible through the menu, iOS-material style.
+                  // Small, transient surface — one blur pass while
+                  // open only.
+                  filter: ImageFilter.blur(sigmaX: 22, sigmaY: 22),
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: scheme.surfaceContainerLow.withValues(
+                        alpha: dark ? 0.78 : 0.72,
+                      ),
+                      border: Border.all(
+                        color: Colors.white.withValues(
+                          alpha: dark
+                              ? LiquidMaterialTokens.rimAlphaDark
+                              : 0.55,
+                        ),
+                        width: LiquidMaterialTokens.rimWidth,
+                      ),
+                      borderRadius: BorderRadius.circular(_radius),
+                    ),
+                    child: Material(
+                      color: Colors.transparent,
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          for (var i = 0; i < values.length; i++) ...[
+                            if (i > 0)
+                              Divider(
+                                height: 0.5,
+                                indent: 16,
+                                color: scheme.outlineVariant.withValues(
+                                  alpha: 0.7,
+                                ),
+                              ),
+                            _menuItem(context, values[i]),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _menuItem(BuildContext context, T value) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final isSelected = value == selected;
+    final label = labelOf(value);
+    return Semantics(
+      button: true,
+      selected: isSelected,
+      label: label,
+      child: InkWell(
+        onTap: () => Navigator.of(context).pop(value),
+        splashColor: Colors.transparent,
+        highlightColor: scheme.onSurface.withValues(alpha: 0.08),
+        child: SizedBox(
+          height: _itemHeight,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Row(
+              children: [
+                Expanded(
+                  child: ExcludeSemantics(
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodyLarge?.copyWith(
+                        fontWeight: isSelected
+                            ? FontWeight.w600
+                            : FontWeight.w400,
+                      ),
+                    ),
+                  ),
+                ),
+                if (isSelected)
+                  ExcludeSemantics(
+                    child: Icon(
+                      CupertinoIcons.checkmark,
+                      size: 19,
+                      color: accentOf(context),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget buildTransitions(
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) {
+    if (MediaQuery.disableAnimationsOf(context)) return child;
+    final curved = CurvedAnimation(
+      parent: animation,
+      curve: MotionTokens.fadeIn,
+      reverseCurve: MotionTokens.fadeOut,
+    );
+    return FadeTransition(
+      opacity: curved,
+      child: ScaleTransition(
+        scale: Tween<double>(begin: 0.86, end: 1).animate(curved),
+        alignment: _placement(context).origin,
+        child: child,
       ),
     );
   }
@@ -847,100 +1096,286 @@ class _ThemeCenterPageState extends State<ThemeCenterPage> {
 /// 悬浮胶囊 and 贴边全宽， tinted by the current 主题色/配色风格， so
 /// the effect is visible here instead of only after leaving
 /// settings (the real dock is covered by this page).
-class _AppearancePreview extends StatelessWidget {
+///
+/// The four preview tabs are tappable: tapping switches the local
+/// selection and plays the transition the current 选项卡动画 setting
+/// would play in the real shell — 滑动 slides the mock page (and the
+/// pill glides), 淡入 fades/rises it (and the pill cross-fades) —
+/// so the setting can be judged here instead of by leaving settings.
+/// Selection is preview-local state only; it never touches the
+/// shell's real tab.
+class _AppearancePreview extends StatefulWidget {
   const _AppearancePreview({required this.settings});
   final ThemeSettings settings;
+
+  @override
+  State<_AppearancePreview> createState() => _AppearancePreviewState();
+}
+
+class _AppearancePreviewState extends State<_AppearancePreview> {
+  static const _icons = [
+    CupertinoIcons.calendar,
+    CupertinoIcons.book,
+    CupertinoIcons.list_bullet,
+    CupertinoIcons.timer,
+  ];
+  static const _labels = ['今天', '计划', '日程', '专注'];
+
+  int _selected = 1;
+  int _direction = 1;
+
+  /// Bumped when the animation setting changes so the current tab
+  /// replays once in the new mode — picking 滑动/淡入 in the menu
+  /// above shows its effect immediately, no tap needed.
+  int _replay = 0;
+
+  @override
+  void didUpdateWidget(_AppearancePreview oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.settings.tabAnimation != widget.settings.tabAnimation) {
+      _replay++;
+    }
+  }
+
+  void _select(int index) {
+    if (index == _selected) return;
+    HapticFeedback.selectionClick();
+    setState(() {
+      _direction = index > _selected ? 1 : -1;
+      _selected = index;
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final settings = widget.settings;
     final floating = settings.navStyle == XushiNavStyle.floating;
+    final slide = settings.tabAnimation == XushiTabAnimation.slide;
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
-    const icons = [
-      CupertinoIcons.calendar,
-      CupertinoIcons.book,
-      CupertinoIcons.list_bullet,
-      CupertinoIcons.timer,
-    ];
+    final switchDuration = reduceMotion
+        ? Duration.zero
+        : (slide ? MotionTokens.tabSlide : MotionTokens.tabFade);
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            '预览 · ${settings.navStyle.label}底栏 · ${settings.tabAnimation.label}切换',
+            '预览 · ${settings.navStyle.label}底栏 · '
+            '${settings.tabAnimation.label}切换 · 点下方图标试一试',
             style: theme.textTheme.bodySmall?.copyWith(
               color: scheme.onSurfaceVariant,
             ),
           ),
           const SizedBox(height: 10),
           Container(
-            height: 76,
+            height: 124,
             decoration: BoxDecoration(
               color: scheme.surface,
               borderRadius: BorderRadius.circular(16),
             ),
-            alignment: Alignment.bottomCenter,
-            child: AnimatedContainer(
-              duration: reduceMotion
-                  ? Duration.zero
-                  : const Duration(milliseconds: 380),
-              curve: Curves.easeOutCubic,
-              margin: EdgeInsets.fromLTRB(
-                floating ? 28 : 0,
-                0,
-                floating ? 28 : 0,
-                floating ? 10 : 0,
-              ),
-              height: 48,
-              decoration: BoxDecoration(
-                color: scheme.surfaceContainerLow.withValues(alpha: 0.92),
-                borderRadius: BorderRadius.circular(floating ? 24 : 0),
-                border: floating
-                    ? null
-                    : Border(top: BorderSide(color: scheme.outlineVariant)),
-                boxShadow: floating
-                    ? [
-                        BoxShadow(
-                          color: Colors.black.withValues(alpha: 0.14),
-                          blurRadius: 14,
-                          offset: const Offset(0, 5),
-                        ),
-                      ]
-                    : null,
-              ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                children: [
-                  for (var i = 0; i < icons.length; i++)
-                    AnimatedContainer(
-                      duration: reduceMotion
-                          ? Duration.zero
-                          : const Duration(milliseconds: 300),
-                      padding: EdgeInsets.symmetric(
-                        horizontal: i == 1 ? 18 : 10,
-                        vertical: 6,
-                      ),
-                      decoration: BoxDecoration(
-                        color: i == 1
-                            ? scheme.primaryContainer
-                            : Colors.transparent,
-                        borderRadius: BorderRadius.circular(999),
-                      ),
-                      child: Icon(
-                        icons[i],
-                        size: 20,
-                        color: i == 1
-                            ? scheme.primary
-                            : scheme.onSurfaceVariant,
+            clipBehavior: Clip.antiAlias,
+            child: Column(
+              children: [
+                // Mock page: plays the real tab transition in
+                // miniature (slide sideways / fade + rise, mirroring
+                // XushiTabView's timings).
+                Expanded(
+                  child: AnimatedSwitcher(
+                    duration: switchDuration,
+                    switchInCurve: slide
+                        ? MotionTokens.pageSlide
+                        : MotionTokens.fadeIn,
+                    switchOutCurve: slide
+                        ? MotionTokens.pageSlide
+                        : MotionTokens.fadeOut,
+                    transitionBuilder: (child, animation) {
+                      final incoming =
+                          child.key == ValueKey('$_selected-$_replay');
+                      return AnimatedBuilder(
+                        animation: animation,
+                        builder: (context, child) {
+                          final t = animation.value;
+                          if (slide) {
+                            final dx = incoming
+                                ? _direction * 0.45 * (1 - t)
+                                : -_direction * 0.45 * (1 - t);
+                            return Opacity(
+                              opacity: (0.25 + 0.75 * t).clamp(0.0, 1.0),
+                              child: FractionalTranslation(
+                                translation: Offset(dx, 0),
+                                child: child,
+                              ),
+                            );
+                          }
+                          return Opacity(
+                            opacity: t.clamp(0.0, 1.0),
+                            child: Transform.translate(
+                              offset: Offset(0, incoming ? 7 * (1 - t) : 0),
+                              child: child,
+                            ),
+                          );
+                        },
+                        child: child,
+                      );
+                    },
+                    child: Center(
+                      key: ValueKey('$_selected-$_replay'),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            _icons[_selected],
+                            size: 22,
+                            color: scheme.primary,
+                          ),
+                          const SizedBox(width: 8),
+                          Text(
+                            _labels[_selected],
+                            style: theme.textTheme.titleMedium,
+                          ),
+                        ],
                       ),
                     ),
-                ],
-              ),
+                  ),
+                ),
+                AnimatedContainer(
+                  duration: reduceMotion
+                      ? Duration.zero
+                      : const Duration(milliseconds: 380),
+                  curve: Curves.easeOutCubic,
+                  margin: EdgeInsets.fromLTRB(
+                    floating ? 28 : 0,
+                    0,
+                    floating ? 28 : 0,
+                    floating ? 10 : 0,
+                  ),
+                  height: 52,
+                  decoration: BoxDecoration(
+                    color: scheme.surfaceContainerLow.withValues(alpha: 0.92),
+                    borderRadius: BorderRadius.circular(floating ? 26 : 0),
+                    border: floating
+                        ? null
+                        : Border(top: BorderSide(color: scheme.outlineVariant)),
+                    boxShadow: floating
+                        ? [
+                            BoxShadow(
+                              color: Colors.black.withValues(alpha: 0.14),
+                              blurRadius: 14,
+                              offset: const Offset(0, 5),
+                            ),
+                          ]
+                        : null,
+                  ),
+                  child: LayoutBuilder(
+                    builder: (context, constraints) {
+                      final cellWidth = constraints.maxWidth / _icons.length;
+                      final pill = Container(
+                        decoration: BoxDecoration(
+                          color: scheme.primaryContainer,
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                      );
+                      return Stack(
+                        children: [
+                          // Selection pill: glides between cells in
+                          // 滑动 mode, cross-fades in place in 淡入
+                          // mode, so the two settings feel different
+                          // here exactly as they do in the shell.
+                          if (slide)
+                            AnimatedPositioned(
+                              duration: switchDuration,
+                              curve: MotionTokens.pageSlide,
+                              left: cellWidth * _selected + 6,
+                              top: 6,
+                              width: cellWidth - 12,
+                              height: 40,
+                              child: pill,
+                            )
+                          else
+                            Positioned(
+                              left: cellWidth * _selected + 6,
+                              top: 6,
+                              width: cellWidth - 12,
+                              height: 40,
+                              child: AnimatedSwitcher(
+                                duration: switchDuration,
+                                child: KeyedSubtree(
+                                  key: ValueKey(_selected),
+                                  child: pill,
+                                ),
+                              ),
+                            ),
+                          Row(
+                            children: [
+                              for (var i = 0; i < _icons.length; i++)
+                                Expanded(child: _previewTab(context, i)),
+                            ],
+                          ),
+                        ],
+                      );
+                    },
+                  ),
+                ),
+              ],
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _previewTab(BuildContext context, int index) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final selected = index == _selected;
+    final color = selected ? scheme.primary : scheme.onSurfaceVariant;
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: '预览${_labels[index]}',
+      child: InkWell(
+        onTap: () => _select(index),
+        splashColor: Colors.transparent,
+        highlightColor: scheme.onSurface.withValues(alpha: 0.06),
+        customBorder: const StadiumBorder(),
+        child: SizedBox(
+          height: 52,
+          child: ExcludeSemantics(
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                TweenAnimationBuilder<Color?>(
+                  tween: ColorTween(end: color),
+                  duration: reduceMotion
+                      ? Duration.zero
+                      : MotionTokens.controlFade,
+                  builder: (context, value, _) =>
+                      Icon(_icons[index], size: 20, color: value),
+                ),
+                const SizedBox(height: 2),
+                AnimatedDefaultTextStyle(
+                  duration: reduceMotion
+                      ? Duration.zero
+                      : MotionTokens.controlFade,
+                  style:
+                      theme.textTheme.labelSmall?.copyWith(
+                        color: color,
+                        fontSize: 10,
+                        fontWeight: selected
+                            ? FontWeight.w600
+                            : FontWeight.w400,
+                      ) ??
+                      TextStyle(color: color, fontSize: 10),
+                  child: Text(_labels[index]),
+                ),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -1041,6 +1476,7 @@ class _SettingsRow extends StatelessWidget {
     this.value,
     this.chevron = false,
     this.expanded = false,
+    this.pullDown = false,
     this.enabled = true,
     this.trailing,
     this.onTap,
@@ -1052,6 +1488,10 @@ class _SettingsRow extends StatelessWidget {
   final String? value;
   final bool chevron;
   final bool expanded;
+
+  /// Pull-down rows point the chevron down (iOS menu affordance)
+  /// instead of right (navigation affordance).
+  final bool pullDown;
   final bool enabled;
   final Widget? trailing;
   final VoidCallback? onTap;
@@ -1115,10 +1555,10 @@ class _SettingsRow extends StatelessWidget {
             if (chevron) ...[
               const SizedBox(width: 4),
               Icon(
-                expanded
+                expanded || pullDown
                     ? CupertinoIcons.chevron_down
                     : CupertinoIcons.chevron_right,
-                size: 20,
+                size: pullDown ? 16 : 20,
                 color: scheme.onSurfaceVariant.withValues(alpha: 0.6),
               ),
             ],

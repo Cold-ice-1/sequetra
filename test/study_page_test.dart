@@ -338,13 +338,13 @@ void main() {
         textScale: 2,
         onNewTask: () => creations++,
       );
-      await _reach(tester, find.byTooltip('新建任务'));
-      await tester.tap(find.byTooltip('新建任务'));
+      await _reach(tester, find.byTooltip('添一件事，新建任务 · 拆成今天能做的'));
+      await tester.tap(find.byTooltip('添一件事，新建任务 · 拆成今天能做的'));
       expect(creations, 1);
       await _reach(tester, find.byType(LinearProgressIndicator));
       _expectProgress(tester, 0, 0, 0);
       await _reach(tester, find.text('还没有任务'));
-      final newTask = find.widgetWithText(LiquidGlassButton, '记单词');
+      final newTask = find.widgetWithText(LiquidGlassButton, '词间小记');
       await _reach(tester, newTask);
       await tester.tap(newTask);
       expect(creations, 2);

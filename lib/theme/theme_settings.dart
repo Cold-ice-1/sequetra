@@ -23,6 +23,18 @@ extension XushiNavStyleLabel on XushiNavStyle {
   };
 }
 
+/// Top navigation bar style: a floating liquid-glass capsule inset
+/// from the screen edges, or a full-width bar flush with the top
+/// edge. Independent of the Dock's [XushiNavStyle].
+enum XushiTopBarStyle { floating, edge }
+
+extension XushiTopBarStyleLabel on XushiTopBarStyle {
+  String get label => switch (this) {
+    XushiTopBarStyle.floating => '悬浮',
+    XushiTopBarStyle.edge => '贴边',
+  };
+}
+
 enum XushiTabAnimation { slide, fade }
 
 extension XushiTabAnimationLabel on XushiTabAnimation {
@@ -103,8 +115,8 @@ String xushiSeedHex(int argb) =>
     '#${(argb & 0xFFFFFF).toRadixString(16).padLeft(6, '0').toUpperCase()}';
 
 /// Immutable theme settings. Field set mirrors the reference design center:
-/// mode, pure black, accent management, color style, dock style, tab
-/// animation, liquid glass, font family and text scaling.
+/// mode, pure black, accent management, color style, dock style, top bar
+/// style, tab animation, liquid glass, font family and text scaling.
 ///
 /// Decoding is deliberately forgiving, field by field: a value saved
 /// by an older build, a missing field, an unknown enum name or a
@@ -120,6 +132,7 @@ class ThemeSettings {
     this.customColors = const [],
     this.colorStyle = XushiColorStyle.tinted,
     this.navStyle = XushiNavStyle.floating,
+    this.topBarStyle = XushiTopBarStyle.floating,
     this.tabAnimation = XushiTabAnimation.slide,
     this.glassLevel = XushiGlassLevel.ultra,
     this.fontFamily,
@@ -137,6 +150,7 @@ class ThemeSettings {
   final List<int> customColors;
   final XushiColorStyle colorStyle;
   final XushiNavStyle navStyle;
+  final XushiTopBarStyle topBarStyle;
   final XushiTabAnimation tabAnimation;
   final XushiGlassLevel glassLevel;
   final String? fontFamily;
@@ -151,6 +165,7 @@ class ThemeSettings {
     List<int>? customColors,
     XushiColorStyle? colorStyle,
     XushiNavStyle? navStyle,
+    XushiTopBarStyle? topBarStyle,
     XushiTabAnimation? tabAnimation,
     XushiGlassLevel? glassLevel,
     String? fontFamily,
@@ -165,6 +180,7 @@ class ThemeSettings {
       customColors: customColors ?? this.customColors,
       colorStyle: colorStyle ?? this.colorStyle,
       navStyle: navStyle ?? this.navStyle,
+      topBarStyle: topBarStyle ?? this.topBarStyle,
       tabAnimation: tabAnimation ?? this.tabAnimation,
       glassLevel: glassLevel ?? this.glassLevel,
       fontFamily: clearFont ? null : (fontFamily ?? this.fontFamily),
@@ -180,6 +196,7 @@ class ThemeSettings {
     'customColors': customColors,
     'colorStyle': colorStyle.name,
     'navStyle': navStyle.name,
+    'topBarStyle': topBarStyle.name,
     'tabAnimation': tabAnimation.name,
     'glassLevel': glassLevel.name,
     'fontFamily': fontFamily,
@@ -226,6 +243,13 @@ class ThemeSettings {
         json['navStyle'],
         XushiNavStyle.floating,
       ),
+      // Added in 1.2.2: documents saved by older builds have no
+      // 'topBarStyle' key and land on the floating capsule default.
+      topBarStyle: pick(
+        XushiTopBarStyle.values,
+        json['topBarStyle'],
+        XushiTopBarStyle.floating,
+      ),
       tabAnimation: pick(
         XushiTabAnimation.values,
         json['tabAnimation'],
@@ -262,6 +286,7 @@ class ThemeSettings {
       _listEquals(other.customColors, customColors) &&
       other.colorStyle == colorStyle &&
       other.navStyle == navStyle &&
+      other.topBarStyle == topBarStyle &&
       other.tabAnimation == tabAnimation &&
       other.glassLevel == glassLevel &&
       other.fontFamily == fontFamily &&
@@ -276,6 +301,7 @@ class ThemeSettings {
     Object.hashAll(customColors),
     colorStyle,
     navStyle,
+    topBarStyle,
     tabAnimation,
     glassLevel,
     fontFamily,

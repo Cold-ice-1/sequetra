@@ -447,6 +447,8 @@ class _DateDetails extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Wrap(
+          alignment: WrapAlignment.start,
+          crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             Text(
               fmtDate(next),
@@ -461,6 +463,8 @@ class _DateDetails extends StatelessWidget {
         if (notes.isNotEmpty) ...[
           const SizedBox(height: LayoutTokens.relatedGap),
           Wrap(
+            alignment: WrapAlignment.start,
+            crossAxisAlignment: WrapCrossAlignment.center,
             spacing: LayoutTokens.compactGap,
             runSpacing: LayoutTokens.compactGap,
             children: [
@@ -608,48 +612,70 @@ class _DayRowState extends State<_DayRow> with AutomaticKeepAliveClientMixin {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    day.title,
-                    style: theme.textTheme.bodyLarge?.copyWith(
-                      fontWeight: FontWeight.w500,
+            // One header line: title, countdown and the two icon
+            // buttons share a single centred axis (the buttons'
+            // 40px height sets the row height). The title takes
+            // the leftover width and ellipsises on narrow screens;
+            // the countdown keeps its intrinsic width beside the
+            // fixed-size buttons, ellipsising only at very large
+            // text sizes instead of wrapping or squeezing them.
+            ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 40),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  Expanded(
+                    child: Text(
+                      day.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodyLarge?.copyWith(
+                        fontWeight: FontWeight.w500,
+                      ),
                     ),
                   ),
-                ),
-                const SizedBox(width: LayoutTokens.relatedGap),
-                // Flexible so a long countdown wraps beside the two
-                // icon buttons at large text sizes instead of
-                // overflowing the row.
-                Flexible(
-                  child: Text(
-                    _countdownLabel(day.daysUntil(now)),
-                    textAlign: TextAlign.end,
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: accentOf(context),
-                      fontWeight: FontWeight.w600,
-                      fontFeatures: const [FontFeature.tabularFigures()],
+                  const SizedBox(width: LayoutTokens.relatedGap),
+                  // Intrinsic width, capped (scaled with text
+                  // size) so the icons stay flush right and the
+                  // title keeps a usable share on narrow screens.
+                  ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxWidth: MediaQuery.textScalerOf(
+                        context,
+                      ).scale(104).clamp(104.0, 168.0),
+                    ),
+                    child: Text(
+                      _countdownLabel(day.daysUntil(now)),
+                      maxLines: 1,
+                      softWrap: false,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.end,
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: accentOf(context),
+                        fontWeight: FontWeight.w600,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
                     ),
                   ),
-                ),
-                QuietIconButton(
-                  onPressed: !enabled
-                      ? null
-                      : () {
-                          if (_canInteract) widget.onDetails();
-                        },
-                  icon: CupertinoIcons.info_circle,
-                  tooltip: '查看详情',
-                ),
-                QuietIconButton(
-                  onPressed: !enabled ? null : () => _delete(day),
-                  icon: CupertinoIcons.trash,
-                  tooltip: '删除',
-                ),
-              ],
+                  QuietIconButton(
+                    onPressed: !enabled
+                        ? null
+                        : () {
+                            if (_canInteract) widget.onDetails();
+                          },
+                    icon: CupertinoIcons.info_circle,
+                    tooltip: '查看详情',
+                  ),
+                  QuietIconButton(
+                    onPressed: !enabled ? null : () => _delete(day),
+                    icon: CupertinoIcons.trash,
+                    tooltip: '删除',
+                  ),
+                ],
+              ),
             ),
-            const SizedBox(height: LayoutTokens.compactGap),
+            // Date + label chips start at the same left edge as
+            // the title above (the row's 4px horizontal inset).
             _DateDetails(day: day, next: next, color: scheme.onSurfaceVariant),
             if (_deleting) ...[
               const SizedBox(height: LayoutTokens.relatedGap),

@@ -499,7 +499,14 @@ class _FocusPageState extends State<FocusPage> {
           Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const SectionHeader(title: '时长设置', trailing: '分钟'),
+              // Inset to the card's columns: title over the labels,
+              // 分钟 over the steppers' right edge.
+              const Padding(
+                padding: EdgeInsets.symmetric(
+                  horizontal: LayoutTokens.relatedGap,
+                ),
+                child: SectionHeader(title: '时长设置', trailing: '分钟'),
+              ),
               Material(
                 color: groupedSurfaceOf(context),
                 borderRadius: BorderRadius.circular(
@@ -920,21 +927,33 @@ class _StepperRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    // Fixed columns shared by all three rows: label (flexible,
+    // ellipsises first), a right-aligned tabular value column,
+    // then the stepper at a fixed 46 + 1 + 46 width. The value
+    // column widens a little with the user's text size, capped
+    // so narrow screens keep room for the label.
+    final valueWidth = MediaQuery.textScalerOf(
+      context,
+    ).scale(44).clamp(44.0, 72.0);
     Widget half({
       required IconData icon,
       required String tooltip,
       required VoidCallback? onPressed,
-    }) => IconButton(
-      onPressed: onPressed,
-      tooltip: tooltip,
-      icon: Icon(icon, size: 20),
-      color: accentOf(context),
-      disabledColor: scheme.onSurfaceVariant.withValues(alpha: 0.4),
-      constraints: const BoxConstraints(minWidth: 46, minHeight: 38),
-      padding: EdgeInsets.zero,
-      style: IconButton.styleFrom(
-        shape: const RoundedRectangleBorder(),
-        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+    }) => SizedBox(
+      width: 46,
+      height: 38,
+      child: IconButton(
+        onPressed: onPressed,
+        tooltip: tooltip,
+        icon: Icon(icon, size: 20),
+        color: accentOf(context),
+        disabledColor: scheme.onSurfaceVariant.withValues(alpha: 0.4),
+        constraints: const BoxConstraints(minWidth: 46, minHeight: 38),
+        padding: EdgeInsets.zero,
+        style: IconButton.styleFrom(
+          shape: const RoundedRectangleBorder(),
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        ),
       ),
     );
     return Padding(
@@ -942,59 +961,61 @@ class _StepperRow extends StatelessWidget {
         horizontal: LayoutTokens.cardInset,
         vertical: LayoutTokens.relatedGap,
       ),
-      child: Wrap(
-        alignment: WrapAlignment.spaceBetween,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        spacing: LayoutTokens.relatedGap,
-        runSpacing: LayoutTokens.compactGap,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          Text(label, style: theme.textTheme.bodyLarge),
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              ConstrainedBox(
-                constraints: const BoxConstraints(minWidth: 40),
-                child: Text(
-                  '$value',
-                  textAlign: TextAlign.end,
-                  style: theme.textTheme.bodyLarge?.copyWith(
-                    color: scheme.onSurfaceVariant,
-                    fontFeatures: const [FontFeature.tabularFigures()],
-                  ),
-                ),
+          Expanded(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.bodyLarge,
+            ),
+          ),
+          const SizedBox(width: LayoutTokens.relatedGap),
+          SizedBox(
+            width: valueWidth,
+            child: Text(
+              '$value',
+              maxLines: 1,
+              softWrap: false,
+              textAlign: TextAlign.end,
+              style: theme.textTheme.bodyLarge?.copyWith(
+                color: scheme.onSurfaceVariant,
+                fontFeatures: const [FontFeature.tabularFigures()],
               ),
-              const SizedBox(width: LayoutTokens.relatedGap),
-              Container(
-                decoration: BoxDecoration(
-                  color: scheme.surfaceContainerHighest.withValues(alpha: 0.65),
-                  borderRadius: BorderRadius.circular(10),
+            ),
+          ),
+          const SizedBox(width: LayoutTokens.relatedGap),
+          Container(
+            decoration: BoxDecoration(
+              color: scheme.surfaceContainerHighest.withValues(alpha: 0.65),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                half(
+                  icon: CupertinoIcons.minus,
+                  tooltip: '减少$label',
+                  onPressed: onChanged == null || value <= 1
+                      ? null
+                      : () => onChanged!(value - 1),
                 ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    half(
-                      icon: CupertinoIcons.minus,
-                      tooltip: '减少$label',
-                      onPressed: onChanged == null || value <= 1
-                          ? null
-                          : () => onChanged!(value - 1),
-                    ),
-                    Container(
-                      width: 1,
-                      height: 22,
-                      color: scheme.outlineVariant.withValues(alpha: 0.7),
-                    ),
-                    half(
-                      icon: CupertinoIcons.plus,
-                      tooltip: '增加$label',
-                      onPressed: onChanged == null || value >= 180
-                          ? null
-                          : () => onChanged!(value + 1),
-                    ),
-                  ],
+                Container(
+                  width: 1,
+                  height: 22,
+                  color: scheme.outlineVariant.withValues(alpha: 0.7),
                 ),
-              ),
-            ],
+                half(
+                  icon: CupertinoIcons.plus,
+                  tooltip: '增加$label',
+                  onPressed: onChanged == null || value >= 180
+                      ? null
+                      : () => onChanged!(value + 1),
+                ),
+              ],
+            ),
           ),
         ],
       ),

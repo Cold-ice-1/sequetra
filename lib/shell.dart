@@ -53,6 +53,12 @@ class ShellPage extends StatefulWidget {
 class _ShellPageState extends State<ShellPage> with TickerProviderStateMixin {
   late final PageStackController _pages = PageStackController(this);
   int _tab = 0;
+
+  /// Whether the current page has scrolled far enough that content
+  /// is passing under the top bar. Drives the progressive scroll-edge
+  /// mask: at rest the mask is fully off, so the page's large title
+  /// is never blurred by it (see [_ScrollEdgeFade]).
+  bool _contentScrolled = false;
   bool _sheetOpen = false;
   StudyKind _sheetKind = StudyKind.task;
 
@@ -78,6 +84,40 @@ class _ShellPageState extends State<ShellPage> with TickerProviderStateMixin {
             ThemeCenterPage(store: widget.store, onBack: () => _pages.pop()),
       ),
     );
+  }
+
+  void _selectTab(int i) {
+    // Double-tapping the current tab must not rebuild the shell or
+    // restart page/backdrop work. A fresh tab starts at its own
+    // scroll position, so the scroll-edge mask resets with it.
+    if (i == _tab) return;
+    setState(() {
+      _tab = i;
+      _contentScrolled = false;
+    });
+  }
+
+  bool _onContentScroll(ScrollNotification notification) {
+    if (notification.metrics.axis != Axis.vertical) return false;
+    final pixels = notification.metrics.pixels;
+    // Hysteresis so the mask does not flicker around one threshold;
+    // flip only on crossing, never per scroll frame.
+    if (!_contentScrolled && pixels > 28) {
+      _setContentScrolled(true);
+    } else if (_contentScrolled && pixels < 12) {
+      _setContentScrolled(false);
+    }
+    return false;
+  }
+
+  void _setContentScrolled(bool value) {
+    // Scroll notifications can arrive during layout (offset
+    // restore); defer the rebuild to after the frame.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _contentScrolled != value) {
+        setState(() => _contentScrolled = value);
+      }
+    });
   }
 
   void _openSheet([StudyKind kind = StudyKind.task]) => setState(() {
@@ -119,107 +159,153 @@ class _ShellPageState extends State<ShellPage> with TickerProviderStateMixin {
   Widget build(BuildContext context) {
     final settings = widget.store.settings;
     final floating = settings.navStyle == XushiNavStyle.floating;
+    final topFloating = settings.topBarStyle == XushiTopBarStyle.floating;
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
 
+    final topInset = MediaQuery.paddingOf(context).top;
     final bottomInset = MediaQuery.paddingOf(context).bottom;
+    // The bar grows a little with text scaling so title + subtitle
+    // never clip inside the capsule; capped, beyond which the text
+    // ellipsises instead of the bar eating the page.
+    final textFactor = MediaQuery.textScalerOf(context)
+        .scale(1)
+        .clamp(1.0, 1.5);
+    // Grow by the text's own growth (~36px of title + subtitle),
+    // not the whole bar, so large fonts don't inflate the capsule.
+    final topBarHeight = _TopBar.baseHeight + (textFactor - 1) * 36;
+    final now = DateTime.now();
+    const weekdays = ['星期一', '星期二', '星期三', '星期四', '星期五', '星期六', '星期日'];
+    final topBarSubtitle =
+        '${now.month}月${now.day}日 · ${weekdays[now.weekday - 1]}';
+
     // One captured colour field behind everything, one captured
-    // content layer for the scrolling pages. Floating chrome (brand
+    // content layer for the scrolling pages. Floating chrome (top
     // bar, Dock, sheet) sits as a sibling over both and refracts the
     // combined backdrop; in-page controls refract the field. Glass
     // never samples itself.
-    final base = Stack(
-      // The pressed Dock pill grows past the panel by design.
-      clipBehavior: Clip.none,
-      children: [
-        Positioned.fill(
-          child: BackdropLayer(
-            backdrop: _backdrops.field,
-            child: LiquidBackground(level: settings.glassLevel),
-          ),
+    final content = BackdropLayer(
+      backdrop: _backdrops.content,
+      child: Padding(
+        // The floating dock overlays the content area and the
+        // content slides under it, so the glass has something to
+        // refract. Only the system bottom inset stays here; the Dock
+        // clearance moved into the pages' scrollables (ModulePage).
+        // The fixed dock reserves its own height plus the inset.
+        padding: EdgeInsets.only(
+          bottom: floating ? bottomInset : DockTokens.height + bottomInset,
         ),
-        Column(
-          children: [
-            _BrandBar(onSettings: _openThemeCenter),
-            Expanded(
-              child: BackdropLayer(
-                backdrop: _backdrops.content,
-                child: Padding(
-                  // The floating dock overlays the content area and
-                  // the content slides under it, so the glass has
-                  // something to refract. Only the system bottom
-                  // inset stays here; the Dock clearance moved into
-                  // the pages' scrollables (ModulePage). The fixed
-                  // dock reserves its own height plus the inset.
-                  padding: EdgeInsets.only(
-                    bottom: floating
-                        ? bottomInset
-                        : DockTokens.height + bottomInset,
-                  ),
-                  child: Stack(
-                    children: [
-                      XushiTabView(
-                        index: _tab,
-                        animation: settings.tabAnimation,
-                        children: [
-                          TodayPage(onGoTab: (i) => setState(() => _tab = i)),
-                          PlanPage(
-                            onNewTask: _openSheet,
-                            onNewEntry: _openSheet,
-                          ),
-                          const SchedulePage(),
-                          const FocusPage(),
-                        ],
-                      ),
-                      // Scroll-edge fades: content dissolves under
-                      // the floating chrome instead of ending in a
-                      // hard line. Static gradients, painted once,
-                      // no backdrop sample and no repaint at rest.
-                      const Positioned(
-                        top: 0,
-                        left: 0,
-                        right: 0,
-                        child: _ScrollEdgeFade(top: true),
-                      ),
-                      const Positioned(
-                        bottom: 0,
-                        left: 0,
-                        right: 0,
-                        child: _ScrollEdgeFade(top: false),
-                      ),
-                    ],
-                  ),
-                ),
+        child: NotificationListener<ScrollNotification>(
+          onNotification: _onContentScroll,
+          child: Stack(
+            children: [
+              XushiTabView(
+                index: _tab,
+                animation: settings.tabAnimation,
+                children: [
+                  TodayPage(onGoTab: _selectTab),
+                  PlanPage(onNewTask: _openSheet, onNewEntry: _openSheet),
+                  const SchedulePage(),
+                  const FocusPage(),
+                ],
               ),
+              // Scroll-edge fades: scrolling content dissolves as it
+              // reaches the chrome instead of ending in a hard line.
+              // The top mask lives inside the content area, below the
+              // top bar, and only fades in once the page has actually
+              // scrolled — it can never blur the bar's title or the
+              // page's large title at rest.
+              Positioned(
+                top: 0,
+                left: 0,
+                right: 0,
+                child: _ScrollEdgeFade(top: true, active: _contentScrolled && !_sheetOpen),
+              ),
+              const Positioned(
+                bottom: 0,
+                left: 0,
+                right: 0,
+                child: _ScrollEdgeFade(top: false),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    // One morph value drives the whole top-bar style switch: bar
+    // margins/radius/shadow and the content's reserved top space
+    // interpolate together, so the page glides with the capsule as
+    // it expands to the edge bar (or shrinks back). The system
+    // insets are added outside the tween so inset changes land
+    // instantly. Reduced motion collapses the morph to a cut.
+    final base = TweenAnimationBuilder<double>(
+      tween: Tween(end: topFloating ? 1 : 0),
+      duration: reduceMotion ? Duration.zero : MotionTokens.tabSlide,
+      curve: MotionTokens.fadeIn,
+      builder: (context, t, child) => Stack(
+        // The pressed Dock pill grows past the panel by design.
+        clipBehavior: Clip.none,
+        children: [
+          Positioned.fill(
+            child: BackdropLayer(
+              backdrop: _backdrops.field,
+              child: LiquidBackground(level: settings.glassLevel),
             ),
-          ],
-        ),
-        // Style morph animates the margins; the system inset is
-        // added outside the tween so inset changes land instantly.
-        TweenAnimationBuilder<double>(
-          tween: Tween(end: floating ? 1 : 0),
-          duration: MediaQuery.disableAnimationsOf(context)
-              ? Duration.zero
-              : MotionTokens.tabSlide,
-          curve: MotionTokens.fadeIn,
-          builder: (context, t, child) => Positioned(
-            left: DockTokens.sideMargin * t,
-            right: DockTokens.sideMargin * t,
-            bottom: bottomInset + DockTokens.bottomMargin * t,
-            child: child!,
           ),
-          child: NavigationDock(
-            items: xushiDockItems,
-            selectedIndex: _tab,
-            onSelect: (i) {
-              // Double-tapping the current tab must not rebuild the
-              // shell or restart page/backdrop work.
-              if (i != _tab) setState(() => _tab = i);
-            },
-            glassLevel: settings.glassLevel,
-            backdrop: _backdrops.combined,
-            floating: floating,
+          // Reserve exactly the bar's footprint: edge bar is flush
+          // (inset + height, no gap), floating capsule adds its top
+          // margin and a breathing gap below it. Content therefore
+          // starts clear of the bar in both styles and at every
+          // point of the morph; the glass refracts the colour field
+          // (and whatever content reaches its edges) from above.
+          Positioned.fill(
+            child: Padding(
+              padding: EdgeInsets.only(
+                top: topInset + topBarHeight + _TopBar.reserveGap * t,
+              ),
+              child: child,
+            ),
           ),
-        ),
-      ],
+          Positioned(
+            top: (topInset + _TopBar.topMargin) * t,
+            left: _TopBar.sideMargin * t,
+            right: _TopBar.sideMargin * t,
+            child: _TopBar(
+              t: t,
+              height: topBarHeight,
+              topInset: topInset,
+              title: xushiDockItems[_tab].label,
+              subtitle: topBarSubtitle,
+              glassLevel: settings.glassLevel,
+              backdrop: _backdrops.combined,
+              onSettings: _openThemeCenter,
+            ),
+          ),
+          // Dock style morph animates the margins; the system inset
+          // is added outside the tween so inset changes land
+          // instantly.
+          TweenAnimationBuilder<double>(
+            tween: Tween(end: floating ? 1 : 0),
+            duration: reduceMotion ? Duration.zero : MotionTokens.tabSlide,
+            curve: MotionTokens.fadeIn,
+            builder: (context, dockT, dockChild) => Positioned(
+              left: DockTokens.sideMargin * dockT,
+              right: DockTokens.sideMargin * dockT,
+              bottom: bottomInset + DockTokens.bottomMargin * dockT,
+              child: dockChild!,
+            ),
+            child: NavigationDock(
+              items: xushiDockItems,
+              selectedIndex: _tab,
+              onSelect: _selectTab,
+              glassLevel: settings.glassLevel,
+              backdrop: _backdrops.combined,
+              floating: floating,
+            ),
+          ),
+        ],
+      ),
+      child: content,
     );
 
     return PopScope(
@@ -267,13 +353,10 @@ class _ShellPageState extends State<ShellPage> with TickerProviderStateMixin {
                   ),
                 ),
               ),
-              Padding(
-                padding: EdgeInsets.only(
-                  bottom: MediaQuery.viewInsetsOf(context).bottom,
-                ),
+              _KeyboardInset(
                 child: SnapSheet(
                   key: _sheetKey,
-                  detents: const [0.55, 0.92],
+                  detents: const [0.92],
                   onClosed: () => setState(() => _sheetOpen = false),
                   builder: (context, scroll) => _SheetQuickAdd(
                     key: ValueKey(_sheetKind),
@@ -292,15 +375,41 @@ class _ShellPageState extends State<ShellPage> with TickerProviderStateMixin {
   }
 }
 
-/// Scroll-edge treatment. Top: progressive blur mask — content
-/// (focus dial, large titles) dissolves softly under the chrome
-/// instead of being hard-clipped by it. A gradient ShaderMask
-/// feathers a BackdropFilter blur + surface tint from opaque at
-/// the very top to clear 88px down. Bottom: plain surface fade
-/// under the floating dock.
+/// Reads viewInsets in its own subtree so keyboard animation
+/// frames rebuild only the sheet overlay, not the whole shell
+/// (pages, dock refraction, top blur) behind it.
+class _KeyboardInset extends StatelessWidget {
+  const _KeyboardInset({required this.child});
+  final Widget child;
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: EdgeInsets.only(
+        bottom: MediaQuery.viewInsetsOf(context).bottom,
+      ),
+      child: RepaintBoundary(child: child),
+    );
+  }
+}
+
+/// Scroll-edge treatment.
+///
+/// Top: progressive blur mask that dissolves scrolling content as
+/// it reaches the top bar. It is confined to the content area below
+/// the bar — the bar (and its title) is a sibling painted above it,
+/// so the mask can never blur the title — and it only fades in
+/// once the page has actually scrolled ([active], driven by the
+/// shell's scroll listener). At rest it is fully transparent, so
+/// the page's large title stays crisp instead of sitting under a
+/// permanent blur. A gradient ShaderMask feathers a BackdropFilter
+/// blur + surface tint from strongest at the very top to clear
+/// 56px down. Bottom: plain surface fade under the floating dock.
 class _ScrollEdgeFade extends StatelessWidget {
-  const _ScrollEdgeFade({required this.top});
+  const _ScrollEdgeFade({required this.top, this.active = true});
   final bool top;
+
+  /// Top mask only: whether the page has scrolled under the bar.
+  final bool active;
 
   @override
   Widget build(BuildContext context) {
@@ -323,30 +432,37 @@ class _ScrollEdgeFade extends StatelessWidget {
       );
     }
     return IgnorePointer(
-      child: SizedBox(
-        height: 88,
-        child: ShaderMask(
-          shaderCallback: (rect) => const LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [Colors.black, Colors.black, Colors.transparent],
-            stops: [0, 0.35, 1],
-          ).createShader(rect),
-          blendMode: BlendMode.dstIn,
-          child: BackdropFilter(
-            filter: ui.ImageFilter.blur(sigmaX: 9, sigmaY: 9),
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [
-                    scheme.surface.withValues(alpha: 0.72),
-                    scheme.surface.withValues(alpha: 0.18),
-                  ],
+      child: AnimatedOpacity(
+        opacity: active ? 1 : 0,
+        duration: MediaQuery.disableAnimationsOf(context)
+            ? Duration.zero
+            : MotionTokens.controlFade,
+        curve: MotionTokens.fadeIn,
+        child: SizedBox(
+          height: 56,
+          child: ShaderMask(
+            shaderCallback: (rect) => const LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [Colors.black, Colors.black, Colors.transparent],
+              stops: [0, 0.4, 1],
+            ).createShader(rect),
+            blendMode: BlendMode.dstIn,
+            child: BackdropFilter(
+              filter: ui.ImageFilter.blur(sigmaX: 8, sigmaY: 8),
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [
+                      scheme.surface.withValues(alpha: 0.55),
+                      scheme.surface.withValues(alpha: 0),
+                    ],
+                  ),
                 ),
+                child: const SizedBox.expand(),
               ),
-              child: const SizedBox.expand(),
             ),
           ),
         ),
@@ -355,33 +471,211 @@ class _ScrollEdgeFade extends StatelessWidget {
   }
 }
 
-class _BrandBar extends StatelessWidget {
-  const _BrandBar({required this.onSettings});
+/// Top navigation bar, morphing between the two [XushiTopBarStyle]s
+/// on one value [t] (1 = floating, 0 = edge):
+///
+/// * floating — a liquid-glass capsule inset from the screen edges,
+///   title + subtitle on the left, settings gear on the right,
+///   refracting the combined field/content backdrop so what is
+///   underneath shows through the glass;
+/// * edge — the same bar expanded flush to the top and sides
+///   (status inset inside the bar), square corners, no floating
+///   shadow, a hairline along the bottom instead.
+///
+/// Margins, corner radius, shadow and hairline all interpolate on
+/// [t], and the shell reserves the matching content space on the
+/// same value, so the switch reads as one morph. The title is
+/// painted above the glass and outside the scroll-edge mask, so it
+/// stays sharp in both styles. At [XushiGlassLevel.none] the bar is
+/// a clean solid surface with no backdrop work.
+class _TopBar extends StatelessWidget {
+  const _TopBar({
+    required this.t,
+    required this.height,
+    required this.topInset,
+    required this.title,
+    required this.subtitle,
+    required this.glassLevel,
+    required this.backdrop,
+    required this.onSettings,
+  });
+
+  /// Morph value: 1 floating capsule, 0 edge bar.
+  final double t;
+
+  /// Bar content height (already text-scale adjusted by the shell).
+  final double height;
+
+  /// System top inset; inside the bar when edge, above it when
+  /// floating (the shell positions the bar accordingly).
+  final double topInset;
+
+  final String title;
+  final String subtitle;
+  final XushiGlassLevel glassLevel;
+  final Backdrop backdrop;
   final VoidCallback onSettings;
+
+  static const double baseHeight = 56;
+  static const double sideMargin = 16;
+  static const double topMargin = 8;
+
+  /// Extra content space the floating style reserves beyond
+  /// inset + height: [topMargin] above the capsule plus a 10px
+  /// breathing gap below it.
+  static const double reserveGap = topMargin + 10;
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    // No capsule brand bar: each page carries its own large title
-    // (Apple style); the only chrome here is a quiet gear at top
-    // right, like iOS apps that keep settings one tap away.
-    return SafeArea(
-      bottom: false,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 2, 12, 0),
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final dark = scheme.brightness == Brightness.dark;
+    final radius = height / 2 * t;
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+
+    final row = Padding(
+      // Edge style swallows the status inset; floating sits below
+      // it, so the inset padding morphs out with t.
+      padding: EdgeInsets.only(top: topInset * (1 - t)),
+      child: SizedBox(
+        height: height,
         child: Row(
           children: [
-            const Spacer(),
+            const SizedBox(width: 20),
+            Expanded(
+              child: AnimatedSwitcher(
+                duration: reduceMotion
+                    ? Duration.zero
+                    : MotionTokens.controlFade,
+                switchInCurve: MotionTokens.fadeIn,
+                switchOutCurve: MotionTokens.fadeOut,
+                layoutBuilder: (current, previous) => Stack(
+                  alignment: Alignment.centerLeft,
+                  children: [...previous, ?current],
+                ),
+                child: Column(
+                  key: ValueKey(title),
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        fontSize: 17,
+                        fontWeight: FontWeight.w600,
+                        letterSpacing: -0.2,
+                        height: 1.15,
+                        color: scheme.onSurface,
+                      ),
+                    ),
+                    Text(
+                      subtitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        fontSize: 12.5,
+                        height: 1.2,
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
             IconButton(
               onPressed: onSettings,
               icon: const Icon(CupertinoIcons.gear, size: 22),
               color: scheme.onSurfaceVariant,
               tooltip: '设置',
-              visualDensity: VisualDensity.compact,
             ),
+            SizedBox(width: ui.lerpDouble(4, 6, t)),
           ],
         ),
       ),
+    );
+
+    final Widget surface;
+    if (glassLevel == XushiGlassLevel.none) {
+      surface = DecoratedBox(
+        decoration: BoxDecoration(
+          color: scheme.surfaceContainer,
+          borderRadius: BorderRadius.circular(radius),
+          border: Border.all(
+            color: scheme.outlineVariant.withValues(alpha: 0.65 * t),
+            width: 0.8,
+          ),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: (dark ? 0.42 : 0.16) * t),
+              blurRadius: 28,
+              offset: const Offset(0, 10),
+            ),
+            BoxShadow(
+              color: Colors.black.withValues(alpha: (dark ? 0.28 : 0.08) * t),
+              blurRadius: 6,
+              offset: const Offset(0, 2),
+            ),
+          ],
+        ),
+        child: row,
+      );
+    } else {
+      final ultra = glassLevel == XushiGlassLevel.ultra;
+      // Clearer than a sheet (content shows through from underneath)
+      // but more opaque than the Dock panel: title text sits on this
+      // glass, so legibility wins a little translucency back. Blur
+      // softens whatever passes beneath; the title itself is painted
+      // above the glass and never blurred.
+      var alpha = ultra ? 0.58 : 0.72;
+      if (MediaQuery.highContrastOf(context)) {
+        alpha = (alpha + 0.18).clamp(0.0, 0.94);
+      }
+      final containerBase = dark
+          ? const Color(0xFF1C1C1E)
+          : const Color(0xFFF9F9FB);
+      surface = DrawBackdrop(
+        backdrop: backdrop,
+        // Radius morphs capsule -> rectangle on the same t as the
+        // margins; at t=1 the radius is half the height, i.e. a true
+        // capsule. Blur + lens only, no vibrancy, no chromatic
+        // aberration — quiet, even, colour-neutral refraction, the
+        // same recipe as the Dock panel.
+        shape: () => RoundedRectangle(radius),
+        effects: (scope) => scope
+          ..blur(ultra ? 10 : 6)
+          ..lens(ultra ? 14 : 10, ultra ? 14 : 10),
+        highlight: () => Highlight.standard.copyWith(alpha: ultra ? 0.65 : 0.5),
+        // Floating capsule casts a shadow; the edge bar sits flush.
+        shadow: () => GlassShadow.standard.copyWith(alpha: 0.4 * t),
+        innerShadow: () => GlassInnerShadow(radius: 6, alpha: 0.22),
+        quality: GlassQuality.liquid,
+        onDrawSurface: (canvas, size) {
+          canvas.drawRect(
+            Offset.zero & size,
+            Paint()..color = containerBase.withValues(alpha: alpha),
+          );
+        },
+        isolateSurface: false,
+        child: row,
+      );
+    }
+
+    if (t >= 0.99) return surface;
+    // Edge bar hairline along the bottom, fading in as the capsule
+    // expands to meet the edges.
+    return DecoratedBox(
+      position: DecorationPosition.foreground,
+      decoration: BoxDecoration(
+        border: Border(
+          bottom: BorderSide(
+            color: scheme.outlineVariant.withValues(alpha: 0.8 * (1 - t)),
+            width: 0.8,
+          ),
+        ),
+      ),
+      child: surface,
     );
   }
 }

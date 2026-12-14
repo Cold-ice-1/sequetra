@@ -130,7 +130,7 @@ Rect _surface(WidgetTester tester) =>
     tester.getRect(_inSheet(find.byType(DecoratedBox)).first);
 
 Future<void> _open(WidgetTester tester) async {
-  final entry = find.byTooltip('新建任务');
+  final entry = find.byTooltip('添一件事，新建任务 · 拆成今天能做的');
   // At 2x on a small phone the entry sits below the fold and the
   // lazy list has not built it yet; scroll the visible page.
   for (var i = 0; i < 12 && entry.evaluate().isEmpty; i++) {

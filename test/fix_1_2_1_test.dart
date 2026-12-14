@@ -132,10 +132,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('今天先做这件'), findsOneWidget);
     expect(find.textContaining('完成「完成阅读练习」'), findsOneWidget);
-    expect(find.text('记单词'), findsWidgets);
-    expect(find.text('写日志'), findsOneWidget);
+    expect(find.text('词间小记'), findsWidgets);
+    expect(find.text('今日手记'), findsOneWidget);
     expect(find.text('学习热力图'), findsOneWidget);
-    await tester.tap(find.text('写日志'));
+    await tester.tap(find.text('今日手记'));
     expect(created, StudyKind.journal);
     expect(tester.takeException(), isNull);
   });
