@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 
 import '../data/models.dart';
 import '../motion/motion.dart';
@@ -16,7 +17,9 @@ class PlanPage extends StatefulWidget {
     required this.onNewTask,
     this.onNewEntry,
     this.initialSegment = 0,
+    this.onSettings,
   });
+  final VoidCallback? onSettings;
   final VoidCallback onNewTask;
   final ValueChanged<StudyKind>? onNewEntry;
   final int initialSegment;
@@ -49,14 +52,42 @@ class _PlanPageState extends State<PlanPage> {
                 LayoutTokens.pageInset + 4,
                 0,
               ),
-              child: Semantics(
-                header: true,
-                child: Text(
-                  '计划',
-                  style: theme.textTheme.headlineMedium?.copyWith(
-                    fontWeight: FontWeight.w600,
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          '${DateTime.now().month}月${DateTime.now().day}日 · '
+                          '${['星期一', '星期二', '星期三', '星期四', '星期五', '星期六', '星期日'][DateTime.now().weekday - 1]}',
+                          style: theme.textTheme.labelMedium?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant,
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Semantics(
+                          header: true,
+                          child: Text(
+                            '计划',
+                            style: theme.textTheme.headlineMedium?.copyWith(
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
-                ),
+                  if (widget.onSettings != null)
+                    GlassCircleButton(
+                      icon: CupertinoIcons.gear,
+                      tooltip: '设置',
+                      onPressed: widget.onSettings!,
+                    ),
+                ],
               ),
             ),
             Padding(

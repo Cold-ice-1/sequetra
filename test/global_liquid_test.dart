@@ -50,7 +50,7 @@ void main() {
         pureBlack: false,
       );
       final painter = LiquidFieldPainter(scheme: scheme, phase: 0);
-      expect(painter.baseColor, const Color(0xFFF2F5F9));
+      expect(painter.baseColor, const Color(0xFFEDF2FA));
       for (final pool in painter.poolColors) {
         final hsl = HSLColor.fromColor(pool);
         expect(hsl.lightness, inInclusiveRange(0.75, 0.97));
@@ -66,7 +66,7 @@ void main() {
         pureBlack: false,
       );
       final painter = LiquidFieldPainter(scheme: scheme, phase: 0);
-      expect(painter.baseColor, const Color(0xFF000000));
+      expect(painter.baseColor, const Color(0xFF05070D));
       for (final pool in painter.poolColors) {
         final hsl = HSLColor.fromColor(pool);
         expect(hsl.lightness, inInclusiveRange(0.15, 0.36));

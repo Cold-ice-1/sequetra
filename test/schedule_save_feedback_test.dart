@@ -158,7 +158,7 @@ Future<ScheduleRepo> _reload() async {
 
 void _selectedDay(WidgetTester tester, DateTime day) {
   final heading = tester.widget<PageHeading>(find.byType(PageHeading));
-  expect(heading.description,
+  expect(heading.eyebrow,
       startsWith('${day.year}年${day.month}月${day.day}日 · '));
 }
 

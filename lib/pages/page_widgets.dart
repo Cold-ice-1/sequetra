@@ -502,13 +502,62 @@ class GlassCard extends StatelessWidget {
   }
 }
 
+/// Circular glass icon button (reference layout): gear / add
+/// beside the large title. Dark uses white-alpha glass, never
+/// flat grey.
+class GlassCircleButton extends StatelessWidget {
+  const GlassCircleButton({
+    super.key,
+    required this.icon,
+    required this.tooltip,
+    required this.onPressed,
+    this.color,
+  });
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback onPressed;
+  final Color? color;
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final dark = scheme.brightness == Brightness.dark;
+    return Container(
+      width: 44,
+      height: 44,
+      decoration: BoxDecoration(
+        color: dark
+            ? Colors.white.withValues(alpha: 0.10)
+            : Colors.white.withValues(alpha: 0.65),
+        shape: BoxShape.circle,
+        border: Border.all(
+          color: Colors.white.withValues(alpha: dark ? 0.18 : 0.8),
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: dark ? 0.25 : 0.06),
+            blurRadius: 12,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: IconButton(
+        onPressed: onPressed,
+        icon: Icon(icon, size: 20),
+        color: color ?? scheme.onSurfaceVariant,
+        tooltip: tooltip,
+        padding: EdgeInsets.zero,
+      ),
+    );
+  }
+}
+
 /// Shared page furniture for the four modules.
 class PageHeading extends StatelessWidget {
   const PageHeading({
     super.key,
     this.eyebrow,
     required this.title,
-    required this.description,
+    this.description = '',
     this.action,
   });
 
@@ -541,13 +590,14 @@ class PageHeading extends StatelessWidget {
           header: true,
           child: Text(title, style: theme.textTheme.headlineMedium),
         ),
-        const SizedBox(height: 4),
-        Text(
-          description,
-          style: theme.textTheme.bodyMedium?.copyWith(
-            color: theme.colorScheme.onSurfaceVariant,
+        if (description.isNotEmpty) const SizedBox(height: 4),
+        if (description.isNotEmpty)
+          Text(
+            description,
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
           ),
-        ),
       ],
     );
     if (action == null) return heading;

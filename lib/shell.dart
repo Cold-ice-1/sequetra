@@ -18,6 +18,7 @@ import 'pages/page_widgets.dart'
 import 'pages/focus_page.dart';
 import 'pages/schedule_page.dart';
 import 'pages/theme_center.dart';
+import 'ui/brand_mark.dart';
 import 'ui/global_glass.dart';
 import 'ui/navigation_dock.dart';
 import 'ui/page_stack.dart';
@@ -171,10 +172,14 @@ class _ShellPageState extends State<ShellPage> with TickerProviderStateMixin {
           index: _tab,
           animation: settings.tabAnimation,
           children: [
-            TodayPage(onGoTab: _selectTab),
-            PlanPage(onNewTask: _openSheet, onNewEntry: _openSheet),
-            const SchedulePage(),
-            const FocusPage(),
+            TodayPage(onGoTab: _selectTab, onSettings: _openThemeCenter),
+            PlanPage(
+              onNewTask: _openSheet,
+              onNewEntry: _openSheet,
+              onSettings: _openThemeCenter,
+            ),
+            SchedulePage(onSettings: _openThemeCenter),
+            FocusPage(onSettings: _openThemeCenter),
           ],
         ),
       ),
@@ -218,7 +223,9 @@ class _ShellPageState extends State<ShellPage> with TickerProviderStateMixin {
             child: MediaQuery(
               data: MediaQuery.of(context).copyWith(
                 padding: MediaQuery.paddingOf(context).copyWith(
-                  top: topInset,
+                  // Brand row reserve: pages start below it, so
+                  // headings never collide with gear / add.
+                  top: topInset + _TopBar.brandRowHeight,
                 ),
               ),
               child: child!,
@@ -401,6 +408,7 @@ class _TopBar extends StatelessWidget {
   final XushiGlassLevel glassLevel;
   final Backdrop backdrop;
   final VoidCallback onSettings;
+  static const double brandRowHeight = 56;
 
   // Chrome geometry shared with the Dock (see ChromeGlassTokens):
   // same height, side margin and safe-area gap, so the floating
@@ -421,41 +429,42 @@ class _TopBar extends StatelessWidget {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
 
+    final dark = scheme.brightness == Brightness.dark;
+    // 1.2.9 reference layout: brand row top-left only; the gear
+    // lives beside each page's large title (schedule: gear + add
+    // side by side), shell reserves brandRowHeight so nothing
+    // overlaps.
     final row = Padding(
-      // Edge style swallows the status inset; floating sits below
-      // it, so the inset padding morphs out with t.
       padding: EdgeInsets.only(top: topInset * (1 - t)),
       child: SizedBox(
-        height: height,
+        height: brandRowHeight,
         child: Row(
           children: [
-            const Spacer(),
-            // 1.2.8: no full-width top bar / duplicate title.
-            // Only a small circular glass gear at top-right;
-            // each page's own large title is the header.
             Container(
-              width: 44,
-              height: 44,
+              width: 38,
+              height: 38,
               decoration: BoxDecoration(
-                color: scheme.surfaceContainerLow.withValues(alpha: 0.55),
-                shape: BoxShape.circle,
+                color: dark
+                    ? Colors.white.withValues(alpha: 0.10)
+                    : Colors.white.withValues(alpha: 0.75),
+                borderRadius: BorderRadius.circular(11),
                 border: Border.all(
-                  color: scheme.outlineVariant.withValues(alpha: 0.35),
+                  color: Colors.white.withValues(alpha: dark ? 0.16 : 0.8),
                 ),
               ),
-              child: IconButton(
-                onPressed: onSettings,
-                icon: const Icon(CupertinoIcons.gear, size: 20),
-                color: scheme.onSurfaceVariant,
-                tooltip: '设置',
-                padding: EdgeInsets.zero,
+              child: const Center(child: BrandMark(size: 26)),
+            ),
+            const SizedBox(width: 10),
+            Text(
+              '序时',
+              style: theme.textTheme.titleLarge?.copyWith(
+                fontWeight: FontWeight.w600,
               ),
             ),
           ],
         ),
       ),
     );
-
     // One shared chrome recipe with the Dock panel (see
     // ChromeGlassStyle): identical blur, lens, surface tint, edge
     // highlight, shadow and inner shadow in both styles. No white

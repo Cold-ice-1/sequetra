@@ -91,12 +91,12 @@ class SchemeFactory {
       surfaceDim: dark ? const Color(0xFF000000) : const Color(0xFFF2F2F7),
       surfaceBright: dark ? const Color(0xFF2C2C2E) : Colors.white,
       surfaceContainerLowest: dark ? const Color(0xFF000000) : Colors.white,
-      surfaceContainerLow: dark ? const Color(0xFF1C1C1E) : Colors.white,
+      surfaceContainerLow: dark ? const Color(0xFF141A26) : Colors.white,
       surfaceContainer: dark
-          ? const Color(0xFF1C1C1E)
+          ? const Color(0xFF141A26)
           : const Color(0xFFE5E5EA),
       surfaceContainerHigh: dark
-          ? const Color(0xFF2C2C2E)
+          ? const Color(0xFF1D2536)
           : const Color(0xFFE5E5EA),
       surfaceContainerHighest: dark
           ? const Color(0xFF3A3A3C)

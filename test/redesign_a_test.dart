@@ -30,7 +30,7 @@ void main() {
       expect(scheme.surface,
           dark ? const Color(0xFF000000) : const Color(0xFFF2F2F7));
       expect(scheme.surfaceContainerLow,
-          dark ? const Color(0xFF1C1C1E) : Colors.white);
+          dark ? const Color(0xFF141A26) : Colors.white);
       expect(_contrast(scheme.onSurface, scheme.surface),
           greaterThanOrEqualTo(4.5));
       expect(_contrast(scheme.onSurfaceVariant, scheme.surface),

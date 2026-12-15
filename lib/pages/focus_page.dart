@@ -21,7 +21,8 @@ enum _Run { idle, running, paused }
 /// lifecycle changes and rebuilds cannot drift it. Completed focus
 /// blocks are recorded per day in [FocusRepo].
 class FocusPage extends StatefulWidget {
-  const FocusPage({super.key});
+  const FocusPage({super.key, this.onSettings});
+  final VoidCallback? onSettings;
 
   @override
   State<FocusPage> createState() => _FocusPageState();
@@ -377,6 +378,13 @@ class _FocusPageState extends State<FocusPage> {
         children: [
           PageHeading(
             title: '专注',
+            action: widget.onSettings == null
+                ? null
+                : GlassCircleButton(
+                    icon: CupertinoIcons.gear,
+                    tooltip: '设置',
+                    onPressed: widget.onSettings!,
+                  ),
             description:
                 '今日已专注 ${repo.today.sessions} 次 · ${repo.today.minutes} 分钟',
           ),
@@ -462,8 +470,13 @@ class _FocusPageState extends State<FocusPage> {
                 label: const Text('重置'),
                 style: TextButton.styleFrom(
                   foregroundColor: scheme.onSurfaceVariant,
-                  backgroundColor: scheme.surfaceContainerLow.withValues(alpha: 0.72),
-                  minimumSize: const Size(DesignTokens.minTouch, DesignTokens.minTouch),
+                  backgroundColor: scheme.surfaceContainerLow.withValues(
+                    alpha: 0.72,
+                  ),
+                  minimumSize: const Size(
+                    DesignTokens.minTouch,
+                    DesignTokens.minTouch,
+                  ),
                   shape: const CircleBorder(),
                   padding: EdgeInsets.zero,
                 ),
@@ -934,9 +947,9 @@ class _StepperRow extends StatelessWidget {
     // then the stepper at a fixed 46 + 1 + 46 width. The value
     // column widens a little with the user's text size, capped
     // so narrow screens keep room for the label.
-    final valueWidth = MediaQuery.textScalerOf(
-      context,
-    ).scale(44).clamp(44.0, 72.0);
+    final valueWidth = MediaQuery.textScalerOf(context)
+        .scale(44)
+        .clamp(44.0, 72.0);
     Widget half({
       required IconData icon,
       required String tooltip,

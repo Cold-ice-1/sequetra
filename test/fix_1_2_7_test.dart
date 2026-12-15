@@ -28,7 +28,7 @@ void main() {
     expect(find.byType(ShaderMask), findsNothing);
     final now = DateTime.now();
     final heading = tester.getRect(find.text('${now.month}月${now.day}日').first);
-    expect(heading.top, lessThan(90));
+    expect(heading.top, lessThan(150));
     expect(tester.takeException(), isNull);
   });
 }

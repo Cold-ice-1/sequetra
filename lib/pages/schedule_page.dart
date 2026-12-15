@@ -13,7 +13,8 @@ import 'page_widgets.dart';
 /// solid system-blue circle) + the selected day's events on a
 /// timeline, full CRUD, all persisted.
 class SchedulePage extends StatefulWidget {
-  const SchedulePage({super.key});
+  const SchedulePage({super.key, this.onSettings});
+  final VoidCallback? onSettings;
 
   @override
   State<SchedulePage> createState() => _SchedulePageState();
@@ -84,13 +85,28 @@ class _SchedulePageState extends State<SchedulePage> {
           storageId: 'schedule',
           children: [
             PageHeading(
-              title: '日程',
-              description:
+              eyebrow:
                   '${_day.year}年${_day.month}月${_day.day}日 · '
                   '${['周一', '周二', '周三', '周四', '周五', '周六', '周日'][_day.weekday - 1]}',
-              action: LiquidAddButton(
-                onPressed: () => _edit(context, repo, null),
-                tooltip: '新建日程',
+              title: '日程',
+              action: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (widget.onSettings != null) ...[
+                    GlassCircleButton(
+                      icon: CupertinoIcons.gear,
+                      tooltip: '设置',
+                      onPressed: widget.onSettings!,
+                    ),
+                    const SizedBox(width: 10),
+                  ],
+                  GlassCircleButton(
+                    icon: CupertinoIcons.add,
+                    tooltip: '新建日程',
+                    color: Theme.of(context).colorScheme.primary,
+                    onPressed: () => _edit(context, repo, null),
+                  ),
+                ],
               ),
             ),
             const SizedBox(height: LayoutTokens.actionGap),

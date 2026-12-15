@@ -88,7 +88,7 @@ void main() {
     await tester.pumpWidget(const XushiLabApp());
     await tester.pump(const Duration(milliseconds: 100));
     // The 序时 top bar is gone in the iOS 27 shell; tabs carry it.
-    expect(find.text('序时'), findsNothing);
+    expect(find.text('序时'), findsOneWidget);
     expect(find.text('今天'), findsWidgets);
     expect(find.text('计划'), findsWidgets);
     expect(find.text('专注'), findsWidgets);

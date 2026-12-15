@@ -106,7 +106,7 @@ class LiquidGlassStyle {
     }
     final ultra = level == XushiGlassLevel.ultra;
     final base =
-        tint ?? (dark ? const Color(0xFF1C1C1E) : const Color(0xFFF9F9FB));
+        tint ?? (dark ? const Color(0xFF2A3B55) : const Color(0xFFF9F9FB));
     // Prominent surfaces (sheets/bars) float over real text: keep
     // them near-opaque so underlying content never reads through
     // (dark sheets at 0.62 showed overlapping text). In-page glass
@@ -258,7 +258,7 @@ class ChromeGlassStyle {
     // opacity for legibility but never disables the refraction.
     var alpha = ultra ? 0.14 : 0.28;
     if (highContrast) alpha = math.min(alpha + 0.20, 0.92);
-    final base = dark ? const Color(0xFF1C1C1E) : const Color(0xFFF9F9FB);
+    final base = dark ? const Color(0xFF2A3B55) : const Color(0xFFF9F9FB);
     return ChromeGlassStyle(
       level: level,
       blur: ultra ? 8 : 5,
@@ -557,7 +557,7 @@ class LiquidFieldPainter extends CustomPainter {
 
   /// Base colour under the pools.
   Color get baseColor =>
-      dark ? const Color(0xFF000000) : const Color(0xFFF2F5F9);
+      dark ? const Color(0xFF05070D) : const Color(0xFFEDF2FA);
 
   /// Pool colours: hue pinned to system blue (~210°) with low
   /// saturation — a quiet blue-grey field for the glass to refract,
@@ -574,17 +574,17 @@ class LiquidFieldPainter extends CustomPainter {
 
     if (dark) {
       return [
-        pool(0, 0.34, 0.20),
-        pool(8, 0.30, 0.18),
-        pool(-8, 0.28, 0.19),
-        pool(14, 0.27, 0.16),
+        pool(0, 0.55, 0.22),
+        pool(8, 0.48, 0.19),
+        pool(-8, 0.45, 0.20),
+        pool(14, 0.42, 0.16),
       ];
     }
     return [
-      pool(0, 0.38, 0.82),
-      pool(8, 0.30, 0.86),
-      pool(-8, 0.24, 0.88),
-      pool(14, 0.18, 0.90),
+      pool(0, 0.40, 0.80),
+      pool(8, 0.38, 0.84),
+      pool(-8, 0.34, 0.86),
+      pool(14, 0.30, 0.89),
     ];
   }
 
