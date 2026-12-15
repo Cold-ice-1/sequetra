@@ -89,7 +89,7 @@ class StudyPage extends StatelessWidget {
             // Goal surface: accent-tinted container, tick ruler under
             // the progress.
             GlassCard(
-              fallbackColor: lightBlueContainerOf(context),
+              fallbackColor: groupedSurfaceOf(context),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -1500,7 +1500,7 @@ class _NextStepCard extends StatelessWidget {
             () => onCreate(StudyKind.journal),
           );
     return GlassCard(
-      fallbackColor: lightBlueContainerOf(context),
+      fallbackColor: groupedSurfaceOf(context),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -1641,7 +1641,7 @@ class _QuickEntryTileState extends State<_QuickEntryTile> {
             child: Container(
               // One shared tile height: icon disc + title, same
               // insets on all three cards.
-              constraints: const BoxConstraints(minHeight: 96),
+              constraints: const BoxConstraints(minHeight: 76),
               padding: const EdgeInsets.all(LayoutTokens.actionGap),
               decoration: BoxDecoration(
                 color: scheme.surfaceContainerLow.withValues(alpha: 0.85),
@@ -1660,8 +1660,8 @@ class _QuickEntryTileState extends State<_QuickEntryTile> {
                   // Fixed icon disc so titles start on one line
                   // across the three tiles.
                   Container(
-                    width: 40,
-                    height: 40,
+                    width: 34,
+                    height: 34,
                     decoration: BoxDecoration(
                       color: lightBlueContainerOf(context),
                       shape: BoxShape.circle,

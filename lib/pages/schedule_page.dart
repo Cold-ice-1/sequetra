@@ -501,13 +501,13 @@ class _MonthCalendar extends StatelessWidget {
         onTap: () => onSelected(date),
         customBorder: const CircleBorder(),
         child: SizedBox(
-          height: 48,
+          height: 44,
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               Container(
-                width: 38,
-                height: 38,
+                width: 34,
+                height: 34,
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,

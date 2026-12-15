@@ -462,8 +462,10 @@ class _FocusPageState extends State<FocusPage> {
                 label: const Text('重置'),
                 style: TextButton.styleFrom(
                   foregroundColor: scheme.onSurfaceVariant,
-                  minimumSize: const Size(0, LayoutTokens.controlMinHeight),
-                  shape: const StadiumBorder(),
+                  backgroundColor: scheme.surfaceContainerLow.withValues(alpha: 0.72),
+                  minimumSize: const Size(DesignTokens.minTouch, DesignTokens.minTouch),
+                  shape: const CircleBorder(),
+                  padding: EdgeInsets.zero,
                 ),
               ),
             ],

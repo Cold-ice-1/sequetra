@@ -168,54 +168,19 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('floating top capsule mirrors the floating dock', (tester) async {
-    await pumpShell(
-      tester,
-      navStyle: XushiNavStyle.floating,
-      topBarStyle: XushiTopBarStyle.floating,
-    );
-    final top = tester.getRect(find.byKey(const ValueKey('chrome-top-bar')));
-    final dock = tester.getRect(find.byType(NavigationDock));
-    // Same side margins, height and safe-area gap, mirrored.
-    expect(top.left, dock.left);
-    expect(top.right, dock.right);
-    expect(top.height, dock.height);
-    expect(top.height, ChromeGlassTokens.height);
-    expect(top.top, 24 + ChromeGlassTokens.safeAreaGap);
-    expect(dock.bottom, 720 - 24 - ChromeGlassTokens.safeAreaGap);
-    // Title + date + gear stay in the capsule.
+  testWidgets('gear only at top-right, dock unchanged', (tester) async {
+    await pumpShell(tester, navStyle: XushiNavStyle.floating, topBarStyle: XushiTopBarStyle.floating);
     expect(find.byIcon(CupertinoIcons.gear), findsOneWidget);
-    expect(
-      find.descendant(
-        of: find.byKey(const ValueKey('chrome-top-bar')),
-        matching: find.textContaining('星期'),
-      ),
-      findsOneWidget,
-    );
+    final dock = tester.getRect(find.byType(NavigationDock));
+    expect(dock.height, ChromeGlassTokens.height);
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('edge top bar and edge dock share the flush treatment', (
-    tester,
-  ) async {
-    await pumpShell(
-      tester,
-      navStyle: XushiNavStyle.fixed,
-      topBarStyle: XushiTopBarStyle.edge,
-    );
-    final top = tester.getRect(find.byKey(const ValueKey('chrome-top-bar')));
+  testWidgets('edge dock flush, gear only on top', (tester) async {
+    await pumpShell(tester, navStyle: XushiNavStyle.fixed, topBarStyle: XushiTopBarStyle.edge);
+    expect(find.byIcon(CupertinoIcons.gear), findsOneWidget);
     final dock = tester.getRect(find.byType(NavigationDock));
-    // Both flush to the sides at the same bar height; the top bar
-    // paints behind the status inset, the dock stays above the
-    // gesture inset.
-    expect(top.left, 0);
-    expect(top.right, 400);
-    expect(top.top, 0);
-    expect(top.height, 24 + ChromeGlassTokens.height);
-    expect(dock.left, 0);
-    expect(dock.right, 400);
-    expect(dock.height, ChromeGlassTokens.height);
-    expect(dock.bottom, 720 - 24);
+    expect(dock.left, 0); expect(dock.right, 400);
     expect(tester.takeException(), isNull);
   });
 }

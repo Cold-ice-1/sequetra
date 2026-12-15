@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:ui' as ui;
 
 import 'package:fluid_glass/fluid_glass.dart';
 import 'package:flutter/material.dart';
@@ -219,7 +218,7 @@ class _ShellPageState extends State<ShellPage> with TickerProviderStateMixin {
             child: MediaQuery(
               data: MediaQuery.of(context).copyWith(
                 padding: MediaQuery.paddingOf(context).copyWith(
-                  top: topInset + topBarHeight + _TopBar.reserveGap * t,
+                  top: topInset,
                 ),
               ),
               child: child!,
@@ -416,14 +415,11 @@ class _TopBar extends StatelessWidget {
   /// fully clear of the capsule (at 10/16px its top edge sat in
   /// the capsule's shadow zone and read as clipped on device).
   /// Edge style reserves nothing extra (t = 0), unchanged.
-  static const double reserveGap = topMargin + 24;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final radius = ChromeGlassTokens.radiusFor(height, t);
-    final reduceMotion = MediaQuery.disableAnimationsOf(context);
 
     final row = Padding(
       // Edge style swallows the status inset; floating sits below
@@ -433,56 +429,28 @@ class _TopBar extends StatelessWidget {
         height: height,
         child: Row(
           children: [
-            const SizedBox(width: 20),
-            Expanded(
-              child: AnimatedSwitcher(
-                duration: reduceMotion
-                    ? Duration.zero
-                    : MotionTokens.controlFade,
-                switchInCurve: MotionTokens.fadeIn,
-                switchOutCurve: MotionTokens.fadeOut,
-                layoutBuilder: (current, previous) => Stack(
-                  alignment: Alignment.centerLeft,
-                  children: [...previous, ?current],
-                ),
-                child: Column(
-                  key: ValueKey(title),
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        fontSize: 17,
-                        fontWeight: FontWeight.w600,
-                        letterSpacing: -0.2,
-                        height: 1.15,
-                        color: scheme.onSurface,
-                      ),
-                    ),
-                    Text(
-                      subtitle,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        fontSize: 12.5,
-                        height: 1.2,
-                        color: scheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
+            const Spacer(),
+            // 1.2.8: no full-width top bar / duplicate title.
+            // Only a small circular glass gear at top-right;
+            // each page's own large title is the header.
+            Container(
+              width: 44,
+              height: 44,
+              decoration: BoxDecoration(
+                color: scheme.surfaceContainerLow.withValues(alpha: 0.55),
+                shape: BoxShape.circle,
+                border: Border.all(
+                  color: scheme.outlineVariant.withValues(alpha: 0.35),
                 ),
               ),
+              child: IconButton(
+                onPressed: onSettings,
+                icon: const Icon(CupertinoIcons.gear, size: 20),
+                color: scheme.onSurfaceVariant,
+                tooltip: '设置',
+                padding: EdgeInsets.zero,
+              ),
             ),
-            IconButton(
-              onPressed: onSettings,
-              icon: const Icon(CupertinoIcons.gear, size: 22),
-              color: scheme.onSurfaceVariant,
-              tooltip: '设置',
-            ),
-            SizedBox(width: ui.lerpDouble(4, 6, t)),
           ],
         ),
       ),
@@ -497,82 +465,8 @@ class _TopBar extends StatelessWidget {
     // floats directly over the content, exactly like the Dock.
     // The title is painted above the glass and never blurred;
     // blur softens whatever passes beneath it.
-    final chrome = ChromeGlassStyle.resolve(
-      level: glassLevel,
-      scheme: scheme,
-      highContrast: MediaQuery.highContrastOf(context),
-    );
-    final Widget surface;
-    if (!chrome.isGlass) {
-      surface = DecoratedBox(
-        decoration: BoxDecoration(
-          color: chrome.surfaceColor,
-          borderRadius: BorderRadius.circular(radius),
-          border: Border.all(
-            color: scheme.outlineVariant.withValues(
-              alpha: ChromeGlassTokens.solidBorderAlpha * t,
-            ),
-            width: ChromeGlassTokens.hairlineWidth,
-          ),
-          boxShadow: ChromeGlassTokens.solidShadows(
-            scheme.brightness,
-            scale: t,
-          ),
-        ),
-        child: row,
-      );
-    } else {
-      surface = DrawBackdrop(
-        backdrop: backdrop,
-        // Radius morphs capsule -> rectangle on the same t as the
-        // margins; at t=1 the radius is half the height, i.e. a
-        // true capsule. Blur + lens only, no vibrancy, no
-        // chromatic aberration — quiet, even, colour-neutral
-        // refraction, the Dock panel's exact recipe.
-        shape: () => RoundedRectangle(radius),
-        effects: (scope) => scope
-          ..blur(chrome.blur)
-          ..lens(chrome.lensHeight, chrome.lensAmount),
-        highlight: () =>
-            Highlight.standard.copyWith(alpha: chrome.highlightAlpha),
-        // Floating capsule casts the light chrome shadow; the
-        // edge bar sits flush and casts none.
-        shadow: () =>
-            GlassShadow.standard.copyWith(alpha: chrome.shadowAlpha * t),
-        innerShadow: () => GlassInnerShadow(
-          radius: chrome.innerShadowRadius,
-          alpha: chrome.innerShadowAlpha,
-        ),
-        quality: GlassQuality.liquid,
-        onDrawSurface: (canvas, size) {
-          canvas.drawRect(
-            Offset.zero & size,
-            Paint()..color = chrome.surfaceColor,
-          );
-        },
-        isolateSurface: false,
-        child: row,
-      );
-    }
-
-    if (t >= 0.99) return surface;
-    // Edge bar hairline along the bottom (inner edge), fading in
-    // as the capsule expands to meet the edges — mirror of the
-    // Dock's top hairline, same width and alpha.
-    return DecoratedBox(
-      position: DecorationPosition.foreground,
-      decoration: BoxDecoration(
-        border: Border(
-          bottom: BorderSide(
-            color: scheme.outlineVariant.withValues(
-              alpha: ChromeGlassTokens.hairlineAlpha * (1 - t),
-            ),
-            width: ChromeGlassTokens.hairlineWidth,
-          ),
-        ),
-      ),
-      child: surface,
-    );
+    // Transparent: only the gear circle paints (1.2.8).
+    return row;
   }
 }
 

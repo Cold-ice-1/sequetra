@@ -144,7 +144,7 @@ class SchemeFactory {
     final text = base.textTheme;
     // Inset-grouped cells: flat fill, no border, modest radius.
     final cardShape = RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(12),
+      borderRadius: BorderRadius.circular(DesignTokens.cardRadius),
     );
     // iOS 27 controls: every button is a capsule.
     const buttonShape = StadiumBorder();
@@ -167,7 +167,7 @@ class SchemeFactory {
               height: 1.08,
             ),
             headlineMedium: text.headlineMedium?.copyWith(
-              fontSize: 34,
+              fontSize: DesignTokens.pageTitleSize,
               fontWeight: FontWeight.w700,
               letterSpacing: -0.6,
               height: 1.12,
@@ -178,13 +178,14 @@ class SchemeFactory {
               height: 1.2,
             ),
             titleLarge: text.titleLarge?.copyWith(
+              fontSize: DesignTokens.sectionTitleSize,
               fontWeight: FontWeight.w600,
               letterSpacing: -0.2,
             ),
             titleMedium: text.titleMedium?.copyWith(
               fontWeight: FontWeight.w600,
             ),
-            bodyLarge: text.bodyLarge?.copyWith(fontSize: 17, height: 1.35),
+            bodyLarge: text.bodyLarge?.copyWith(fontSize: 16, height: 1.35),
             bodyMedium: text.bodyMedium?.copyWith(fontSize: 15, height: 1.35),
             bodySmall: text.bodySmall?.copyWith(fontSize: 13, height: 1.35),
             labelMedium: text.labelMedium?.copyWith(

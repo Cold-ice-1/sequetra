@@ -18,19 +18,19 @@ abstract final class LayoutTokens {
   static const compactGap = 6.0;
   static const relatedGap = 12.0;
   static const actionGap = 16.0;
-  static const sectionGap = 28.0;
-  static const controlMinHeight = 52.0;
+  static const sectionGap = 24.0;
+  static const controlMinHeight = 48.0;
   static const headingInlineMinWidth = 320.0;
   static const headingInlineMaxTextSize = 40.0;
 
   static const emptyStateMaxWidth = 360.0;
-  static const emptyStateVerticalInset = 36.0;
-  static const emptyStateIconSize = 40.0;
+  static const emptyStateVerticalInset = 20.0;
+  static const emptyStateIconSize = 32.0;
 
-  static const cardRadius = 12.0;
+  static const cardRadius = 20.0;
   static const cardInset = 16.0;
-  static const featuredCardRadius = 16.0;
-  static const featuredCardInset = 20.0;
+  static const featuredCardRadius = 24.0;
+  static const featuredCardInset = 16.0;
   static const wideMetricMinWidth = 480.0;
 
   /// Wide-screen breakpoint: content stays a readable column but
@@ -39,7 +39,7 @@ abstract final class LayoutTokens {
   static const wideContentMaxWidth = 760.0;
 
   static const timerDiameter = 300.0;
-  static const timerStrokeWidth = 26.0;
+  static const timerStrokeWidth = 8.0;
 }
 
 /// Shared glass values for the liquid-glass Dock, the lab page,
@@ -250,9 +250,9 @@ abstract final class ApplePalette {
 /// with a white sliding thumb, round check, pill stepper.
 abstract final class AppleControlTokens {
   static const capsuleRadius = 999.0;
-  static const buttonHeight = 50.0;
+  static const buttonHeight = 48.0;
   static const buttonPaddingH = 20.0;
-  static const segmentedHeight = 36.0;
+  static const segmentedHeight = 38.0;
   static const segmentedRadius = 10.0;
   static const segmentedThumbRadius = 8.0; // concentric: 10 - 2 inset
   static const segmentedInset = 2.0;
@@ -260,4 +260,22 @@ abstract final class AppleControlTokens {
   static const stepperHeight = 36.0;
   static const stepperWidth = 104.0;
   static const sliderDuration = Duration(milliseconds: 280);
+}
+
+/// 1.2.8 global Design Token baseline (user-approved spec):
+/// one scale for every page instead of per-page values.
+abstract final class DesignTokens {
+  static const pageTitleSize = 33.0; // 32-34
+  static const sectionTitleSize = 19.0; // 18-20
+  static const bodySize = 15.5; // 15-16
+  static const captionSize = 13.0; // 12-14
+  static const pageMargin = 16.0;
+  static const moduleGap = 20.0; // 16-24
+  static const cardInset = 16.0;
+  static const cardRadius = 22.0; // 20-24
+  static const buttonHeight = 46.0; // 44-48
+  static const primaryButtonHeight = 50.0; // 48-52
+  static const minTouch = 48.0;
+  static const dockHeight = 62.0; // 60-64
+  static const segmentedHeight = 38.0; // 36-40
 }

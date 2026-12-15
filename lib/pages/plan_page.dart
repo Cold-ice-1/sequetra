@@ -140,7 +140,7 @@ class _SegmentedSlider extends StatelessWidget {
     final thumb = dark ? const Color(0xFF636366) : Colors.white;
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
     return Container(
-      height: 44,
+      height: DesignTokens.segmentedHeight,
       padding: const EdgeInsets.all(3),
       decoration: BoxDecoration(
         color: track,

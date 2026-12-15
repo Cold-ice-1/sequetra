@@ -144,7 +144,7 @@ class TodayPage extends StatelessWidget {
                 backgroundColor: accentOf(context),
                 foregroundColor: Colors.white,
                 elevation: 0,
-                minimumSize: const Size.fromHeight(56),
+                minimumSize: const Size.fromHeight(DesignTokens.primaryButtonHeight),
                 textStyle: theme.textTheme.titleMedium?.copyWith(
                   fontWeight: FontWeight.w600,
                 ),
