@@ -54,11 +54,6 @@ class _ShellPageState extends State<ShellPage> with TickerProviderStateMixin {
   late final PageStackController _pages = PageStackController(this);
   int _tab = 0;
 
-  /// Whether the current page has scrolled far enough that content
-  /// is passing under the top bar. Drives the progressive scroll-edge
-  /// mask: at rest the mask is fully off, so the page's large title
-  /// is never blurred by it (see [_ScrollEdgeFade]).
-  bool _contentScrolled = false;
   bool _sheetOpen = false;
   StudyKind _sheetKind = StudyKind.task;
 
@@ -88,36 +83,9 @@ class _ShellPageState extends State<ShellPage> with TickerProviderStateMixin {
 
   void _selectTab(int i) {
     // Double-tapping the current tab must not rebuild the shell or
-    // restart page/backdrop work. A fresh tab starts at its own
-    // scroll position, so the scroll-edge mask resets with it.
+    // restart page/backdrop work.
     if (i == _tab) return;
-    setState(() {
-      _tab = i;
-      _contentScrolled = false;
-    });
-  }
-
-  bool _onContentScroll(ScrollNotification notification) {
-    if (notification.metrics.axis != Axis.vertical) return false;
-    final pixels = notification.metrics.pixels;
-    // Hysteresis so the mask does not flicker around one threshold;
-    // flip only on crossing, never per scroll frame.
-    if (!_contentScrolled && pixels > 28) {
-      _setContentScrolled(true);
-    } else if (_contentScrolled && pixels < 12) {
-      _setContentScrolled(false);
-    }
-    return false;
-  }
-
-  void _setContentScrolled(bool value) {
-    // Scroll notifications can arrive during layout (offset
-    // restore); defer the rebuild to after the frame.
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && _contentScrolled != value) {
-        setState(() => _contentScrolled = value);
-      }
-    });
+    setState(() => _tab = i);
   }
 
   void _openSheet([StudyKind kind = StudyKind.task]) => setState(() {
@@ -194,43 +162,21 @@ class _ShellPageState extends State<ShellPage> with TickerProviderStateMixin {
         padding: EdgeInsets.only(
           bottom: floating ? bottomInset : DockTokens.height + bottomInset,
         ),
-        child: NotificationListener<ScrollNotification>(
-          onNotification: _onContentScroll,
-          child: Stack(
-            children: [
-              XushiTabView(
-                index: _tab,
-                animation: settings.tabAnimation,
-                children: [
-                  TodayPage(onGoTab: _selectTab),
-                  PlanPage(onNewTask: _openSheet, onNewEntry: _openSheet),
-                  const SchedulePage(),
-                  const FocusPage(),
-                ],
-              ),
-              // Scroll-edge fades: scrolling content dissolves as it
-              // reaches the chrome instead of ending in a hard line.
-              // The top mask lives inside the content area, below the
-              // top bar, and only fades in once the page has actually
-              // scrolled — it can never blur the bar's title or the
-              // page's large title at rest.
-              Positioned(
-                top: 0,
-                left: 0,
-                right: 0,
-                child: _ScrollEdgeFade(
-                  top: true,
-                  active: _contentScrolled && !_sheetOpen,
-                ),
-              ),
-              const Positioned(
-                bottom: 0,
-                left: 0,
-                right: 0,
-                child: _ScrollEdgeFade(top: false),
-              ),
-            ],
-          ),
+        // No scroll-edge fade / white backing plate above or below
+        // the content (1.2.6): the floating top bar and Dock are
+        // clear glass floating directly over the content, exactly
+        // alike, with nothing tinting or blurring the strip under
+        // them. Content scrolls under the glass and shows through
+        // its refraction; at rest the large title is fully clear.
+        child: XushiTabView(
+          index: _tab,
+          animation: settings.tabAnimation,
+          children: [
+            TodayPage(onGoTab: _selectTab),
+            PlanPage(onNewTask: _openSheet, onNewEntry: _openSheet),
+            const SchedulePage(),
+            const FocusPage(),
+          ],
         ),
       ),
     );
@@ -388,7 +334,7 @@ class _ShellPageState extends State<ShellPage> with TickerProviderStateMixin {
 
 /// Reads viewInsets in its own subtree so keyboard animation
 /// frames rebuild only the sheet overlay, not the whole shell
-/// (pages, dock refraction, top blur) behind it.
+/// (pages, dock/top-bar refraction) behind it.
 class _KeyboardInset extends StatelessWidget {
   const _KeyboardInset({required this.child});
   final Widget child;
@@ -397,85 +343,6 @@ class _KeyboardInset extends StatelessWidget {
     return Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
       child: RepaintBoundary(child: child),
-    );
-  }
-}
-
-/// Scroll-edge treatment.
-///
-/// Top: progressive blur mask that dissolves scrolling content as
-/// it reaches the top bar. It is confined to the content area below
-/// the bar — the bar (and its title) is a sibling painted above it,
-/// so the mask can never blur the title — and it only fades in
-/// once the page has actually scrolled ([active], driven by the
-/// shell's scroll listener). At rest it is fully transparent, so
-/// the page's large title stays crisp instead of sitting under a
-/// permanent blur. A gradient ShaderMask feathers a BackdropFilter
-/// blur + surface tint from strongest at the very top to clear
-/// 56px down. Bottom: plain surface fade under the floating dock.
-class _ScrollEdgeFade extends StatelessWidget {
-  const _ScrollEdgeFade({required this.top, this.active = true});
-  final bool top;
-
-  /// Top mask only: whether the page has scrolled under the bar.
-  final bool active;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    if (!top) {
-      final edge = scheme.surface.withValues(alpha: 0.38);
-      return IgnorePointer(
-        child: SizedBox(
-          height: 72,
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.bottomCenter,
-                end: Alignment.topCenter,
-                colors: [edge, edge.withValues(alpha: 0)],
-              ),
-            ),
-          ),
-        ),
-      );
-    }
-    return IgnorePointer(
-      child: AnimatedOpacity(
-        opacity: active ? 1 : 0,
-        duration: MediaQuery.disableAnimationsOf(context)
-            ? Duration.zero
-            : MotionTokens.controlFade,
-        curve: MotionTokens.fadeIn,
-        child: SizedBox(
-          height: 56,
-          child: ShaderMask(
-            shaderCallback: (rect) => const LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: [Colors.black, Colors.black, Colors.transparent],
-              stops: [0, 0.4, 1],
-            ).createShader(rect),
-            blendMode: BlendMode.dstIn,
-            child: BackdropFilter(
-              filter: ui.ImageFilter.blur(sigmaX: 8, sigmaY: 8),
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [
-                      scheme.surface.withValues(alpha: 0.55),
-                      scheme.surface.withValues(alpha: 0),
-                    ],
-                  ),
-                ),
-                child: const SizedBox.expand(),
-              ),
-            ),
-          ),
-        ),
-      ),
     );
   }
 }
@@ -495,7 +362,7 @@ class _ScrollEdgeFade extends StatelessWidget {
 /// [t], and the shell reserves the matching content space on the
 /// same value, so the switch reads as one morph. The title is
 /// painted above the glass and outside the scroll-edge mask, so it
-/// stays sharp in both styles. At [XushiGlassLevel.none] the bar is
+/// stays sharp in both styles; no scroll-edge mask sits under it. At [XushiGlassLevel.none] the bar is
 /// a clean solid surface with no backdrop work.
 class _TopBar extends StatelessWidget {
   const _TopBar({

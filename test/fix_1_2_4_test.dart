@@ -6,13 +6,16 @@ import 'package:xushi/main.dart';
 import 'package:xushi/theme/theme_settings.dart';
 import 'package:xushi/ui/global_glass.dart';
 
-/// 1.2.5 supersedes 1.2.4: the floating top bar has no white
-/// backing plate. It is the Dock's exact clear-glass recipe
-/// floating directly over the content — no solidified surface,
-/// no outline rim, no painted shadow layer, no gear circle —
-/// and the page's large title starts fully clear below it.
-/// Edge style is unchanged. (File name kept from 1.2.4 so the
-/// push set needs no deletion.)
+/// 1.2.6: the white backing plate under the top bar was the
+/// scroll-edge mask (gradient BackdropFilter + surface tint in
+/// the shell), not the capsule — earlier rounds changed the
+/// capsule and the plate stayed. The mask is deleted outright,
+/// top and bottom: no BackdropFilter, no gradient tint strip
+/// under either bar, at rest or scrolled. The floating top bar
+/// keeps the Dock's exact clear-glass recipe (1.2.5) floating
+/// directly over the content, the large title starts fully
+/// clear below it, and edge style is unchanged. (File name kept
+/// from 1.2.4 so the push set needs no deletion.)
 void main() {
   test('chrome recipe is the shared clear Dock recipe', () {
     for (final scheme in [
@@ -94,12 +97,32 @@ void main() {
     await pumpShell(tester, topBarStyle: XushiTopBarStyle.floating);
     final top = tester.getRect(find.byKey(const ValueKey('chrome-top-bar')));
     final now = DateTime.now();
-    final heading = tester.getRect(
-      find.text('${now.month}月${now.day}日').first,
-    );
+    final heading = tester.getRect(find.text('${now.month}月${now.day}日').first);
     // 24px breathing gap reserved below the capsule, plus the
     // page's own top inset — the title is never under the bar.
     expect(heading.top - top.bottom, greaterThanOrEqualTo(24));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('no scroll-edge mask plate, at rest or scrolled', (tester) async {
+    await pumpShell(tester, topBarStyle: XushiTopBarStyle.floating);
+    // The deleted white plate was a BackdropFilter + gradient
+    // tint; nothing in the shell may bring one back.
+    expect(find.byType(BackdropFilter), findsNothing);
+    expect(find.byType(ShaderMask), findsNothing);
+    // Scroll the page so content passes under the bar: still no
+    // mask fades in over it.
+    await tester.drag(find.byType(ListView).first, const Offset(0, -300));
+    await tester.pumpAndSettle();
+    expect(find.byType(BackdropFilter), findsNothing);
+    expect(find.byType(ShaderMask), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('edge style has no mask plate either', (tester) async {
+    await pumpShell(tester, topBarStyle: XushiTopBarStyle.edge);
+    expect(find.byType(BackdropFilter), findsNothing);
+    expect(find.byType(ShaderMask), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
@@ -113,8 +136,7 @@ void main() {
       (d) =>
           d.border is Border &&
           (d.border! as Border).bottom.color.a > 0.5 &&
-          (d.border! as Border).bottom.width ==
-              ChromeGlassTokens.hairlineWidth,
+          (d.border! as Border).bottom.width == ChromeGlassTokens.hairlineWidth,
     );
     expect(hairlines, isNotEmpty);
     expect(tester.takeException(), isNull);
