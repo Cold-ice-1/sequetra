@@ -13,14 +13,22 @@ import 'page_widgets.dart';
 /// solid system-blue circle) + the selected day's events on a
 /// timeline, full CRUD, all persisted.
 class SchedulePage extends StatefulWidget {
-  const SchedulePage({super.key, this.onSettings});
-  final VoidCallback? onSettings;
+  const SchedulePage({super.key});
 
   @override
-  State<SchedulePage> createState() => _SchedulePageState();
+  State<SchedulePage> createState() => SchedulePageState();
 }
 
-class _SchedulePageState extends State<SchedulePage> {
+/// Public so the shell's fixed header can drive the schedule
+/// tab's add button (gear + add sit fixed beside the brand row,
+/// 1.3.0) while the editor stays owned by this page's state
+/// (selected day, save feedback).
+class SchedulePageState extends State<SchedulePage> {
+  /// Opens the new-event editor for the currently selected day.
+  void openNewEvent() {
+    _edit(context, Services.of(context).schedule, null);
+  }
+
   late DateTime _day = DateTime.now();
   late DateTime _month = DateTime(_day.year, _day.month);
   // Cards leave the tree when the selected date changes. Keep in-flight
@@ -89,25 +97,6 @@ class _SchedulePageState extends State<SchedulePage> {
                   '${_day.year}年${_day.month}月${_day.day}日 · '
                   '${['周一', '周二', '周三', '周四', '周五', '周六', '周日'][_day.weekday - 1]}',
               title: '日程',
-              action: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (widget.onSettings != null) ...[
-                    GlassCircleButton(
-                      icon: CupertinoIcons.gear,
-                      tooltip: '设置',
-                      onPressed: widget.onSettings!,
-                    ),
-                    const SizedBox(width: 10),
-                  ],
-                  GlassCircleButton(
-                    icon: CupertinoIcons.add,
-                    tooltip: '新建日程',
-                    color: Theme.of(context).colorScheme.primary,
-                    onPressed: () => _edit(context, repo, null),
-                  ),
-                ],
-              ),
             ),
             const SizedBox(height: LayoutTokens.actionGap),
             _MonthCalendar(

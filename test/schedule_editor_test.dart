@@ -98,16 +98,10 @@ Future<void> _tap(WidgetTester tester, Finder target) async {
 }
 
 Future<void> _openNew(WidgetTester tester) async {
-  // The "new" button lives in the page heading: if the list is still
-  // scrolled from opening an existing event, the heading can sit
-  // above the cache extent and leave the tree, so ensureVisible finds
-  // nothing. Reset the page scroll offset first (the 0.3.4
-  // Dock-clearance padding changed the list's scroll geometry;
-  // see CI #109).
-  final page = find.byType(Scrollable).first;
-  tester.state<ScrollableState>(page).position.jumpTo(0);
+  // The add button lives in the shell's fixed header (1.3.0);
+  // standalone page tests drive the same entry the header calls.
+  tester.state<SchedulePageState>(find.byType(SchedulePage)).openNewEvent();
   await tester.pumpAndSettle();
-  await _tap(tester, find.byTooltip('新建日程'));
   expect(_inSheet(find.text('新建日程')), findsOneWidget);
 }
 

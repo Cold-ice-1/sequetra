@@ -312,9 +312,9 @@ class ModulePage extends StatelessWidget {
         key: storageId == null ? null : PageStorageKey(storageId),
         padding: EdgeInsets.fromLTRB(
           inset,
-          // Shell top-bar reserve (inset + bar + gap) inside the
-          // scrollable: title clear at rest, content slides
-          // under the glass when scrolled.
+          // The shell's fixed header is layout space above this
+          // viewport (top padding zeroed there); standalone pages
+          // still honour the system inset.
           MediaQuery.paddingOf(context).top + LayoutTokens.pageTopInset,
           inset,
           // Extra section gap on top of the Dock clearance: the last

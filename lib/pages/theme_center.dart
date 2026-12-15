@@ -288,17 +288,6 @@ class _ThemeCenterPageState extends State<ThemeCenterPage> {
               selected: s.navStyle,
               onSelected: (v) => store.update(s.copyWith(navStyle: v)),
             ),
-            _popupRow<XushiTopBarStyle>(
-              context,
-              icon: CupertinoIcons.rectangle,
-              title: '顶栏样式',
-              subtitle: '悬浮胶囊或贴边全宽',
-              value: s.topBarStyle.label,
-              values: XushiTopBarStyle.values,
-              labelOf: (v) => v.label,
-              selected: s.topBarStyle,
-              onSelected: (v) => store.update(s.copyWith(topBarStyle: v)),
-            ),
             _popupRow<XushiTabAnimation>(
               context,
               icon: CupertinoIcons.sparkles,

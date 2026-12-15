@@ -11,8 +11,7 @@ import 'study_page.dart' show ReviewSection;
 /// 今日任务纯列表（圆勾选、发丝线、无卡片），唯一主动作是
 /// 胶囊蓝「开始专注」。内容层实色，刻度线是唯一母题。
 class TodayPage extends StatelessWidget {
-  const TodayPage({super.key, required this.onGoTab, this.onSettings});
-  final VoidCallback? onSettings;
+  const TodayPage({super.key, required this.onGoTab});
 
   /// 1=计划 2=日程 3=专注
   final ValueChanged<int> onGoTab;
@@ -62,34 +61,19 @@ class TodayPage extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(height: 2),
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Expanded(
-                          child: FittedBox(
-                            fit: BoxFit.scaleDown,
-                            alignment: Alignment.centerLeft,
-                            child: Text(
-                              '${now.month}月${now.day}日',
-                              style: theme.textTheme.displayLarge?.copyWith(
-                                fontSize: 56,
-                                fontWeight: FontWeight.w600,
-                                letterSpacing: -0.5,
-                                height: 1.05,
-                                fontFeatures: const [
-                                  FontFeature.tabularFigures(),
-                                ],
-                              ),
-                            ),
-                          ),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        '${now.month}月${now.day}日',
+                        style: theme.textTheme.displayLarge?.copyWith(
+                          fontSize: 56,
+                          fontWeight: FontWeight.w600,
+                          letterSpacing: -0.5,
+                          height: 1.05,
+                          fontFeatures: const [FontFeature.tabularFigures()],
                         ),
-                        if (onSettings != null)
-                          GlassCircleButton(
-                            icon: CupertinoIcons.gear,
-                            tooltip: '设置',
-                            onPressed: onSettings!,
-                          ),
-                      ],
+                      ),
                     ),
                   ],
                 ),

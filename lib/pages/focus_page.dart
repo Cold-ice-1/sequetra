@@ -21,8 +21,7 @@ enum _Run { idle, running, paused }
 /// lifecycle changes and rebuilds cannot drift it. Completed focus
 /// blocks are recorded per day in [FocusRepo].
 class FocusPage extends StatefulWidget {
-  const FocusPage({super.key, this.onSettings});
-  final VoidCallback? onSettings;
+  const FocusPage({super.key});
 
   @override
   State<FocusPage> createState() => _FocusPageState();
@@ -378,13 +377,6 @@ class _FocusPageState extends State<FocusPage> {
         children: [
           PageHeading(
             title: '专注',
-            action: widget.onSettings == null
-                ? null
-                : GlassCircleButton(
-                    icon: CupertinoIcons.gear,
-                    tooltip: '设置',
-                    onPressed: widget.onSettings!,
-                  ),
             description:
                 '今日已专注 ${repo.today.sessions} 次 · ${repo.today.minutes} 分钟',
           ),

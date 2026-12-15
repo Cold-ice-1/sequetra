@@ -14,7 +14,12 @@ import 'theme/theme_store.dart';
 import 'pages/plan_page.dart';
 import 'pages/today_page.dart';
 import 'pages/page_widgets.dart'
-    show fmtDate, kTitleMaxLength, lengthCounter, validateTitle;
+    show
+        GlassCircleButton,
+        fmtDate,
+        kTitleMaxLength,
+        lengthCounter,
+        validateTitle;
 import 'pages/focus_page.dart';
 import 'pages/schedule_page.dart';
 import 'pages/theme_center.dart';
@@ -63,6 +68,9 @@ class _ShellPageState extends State<ShellPage> with TickerProviderStateMixin {
       widget.backdrops ?? LiquidBackdropBundle();
   late final bool _ownsBackdrops = widget.backdrops == null;
   final GlobalKey<SnapSheetState> _sheetKey = GlobalKey();
+
+  /// Drives the schedule tab's add button from the fixed header.
+  final GlobalKey<SchedulePageState> _scheduleKey = GlobalKey();
 
   @override
   void dispose() {
@@ -127,30 +135,16 @@ class _ShellPageState extends State<ShellPage> with TickerProviderStateMixin {
   Widget build(BuildContext context) {
     final settings = widget.store.settings;
     final floating = settings.navStyle == XushiNavStyle.floating;
-    final topFloating = settings.topBarStyle == XushiTopBarStyle.floating;
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
 
     final topInset = MediaQuery.paddingOf(context).top;
     final bottomInset = MediaQuery.paddingOf(context).bottom;
-    // The bar grows a little with text scaling so title + subtitle
-    // never clip inside the capsule; capped, beyond which the text
-    // ellipsises instead of the bar eating the page.
-    final textFactor = MediaQuery.textScalerOf(context)
-        .scale(1)
-        .clamp(1.0, 1.5);
-    // Grow by the text's own growth (~36px of title + subtitle),
-    // not the whole bar, so large fonts don't inflate the capsule.
-    final topBarHeight = _TopBar.baseHeight + (textFactor - 1) * 36;
-    final now = DateTime.now();
-    const weekdays = ['星期一', '星期二', '星期三', '星期四', '星期五', '星期六', '星期日'];
-    final topBarSubtitle =
-        '${now.month}月${now.day}日 · ${weekdays[now.weekday - 1]}';
 
     // One captured colour field behind everything, one captured
-    // content layer for the scrolling pages. Floating chrome (top
-    // bar, Dock, sheet) sits as a sibling over both and refracts the
-    // combined backdrop; in-page controls refract the field. Glass
-    // never samples itself.
+    // content layer for the scrolling pages. The Dock sits as a
+    // sibling over both and refracts the combined backdrop;
+    // in-page controls refract the field. Glass never samples
+    // itself.
     final content = BackdropLayer(
       backdrop: _backdrops.content,
       child: Padding(
@@ -162,123 +156,94 @@ class _ShellPageState extends State<ShellPage> with TickerProviderStateMixin {
         padding: EdgeInsets.only(
           bottom: floating ? bottomInset : DockTokens.height + bottomInset,
         ),
-        // No scroll-edge fade / white backing plate above or below
-        // the content (1.2.6): the floating top bar and Dock are
-        // clear glass floating directly over the content, exactly
-        // alike, with nothing tinting or blurring the strip under
-        // them. Content scrolls under the glass and shows through
-        // its refraction; at rest the large title is fully clear.
         child: XushiTabView(
           index: _tab,
           animation: settings.tabAnimation,
           children: [
-            TodayPage(onGoTab: _selectTab, onSettings: _openThemeCenter),
-            PlanPage(
-              onNewTask: _openSheet,
-              onNewEntry: _openSheet,
-              onSettings: _openThemeCenter,
-            ),
-            SchedulePage(onSettings: _openThemeCenter),
-            FocusPage(onSettings: _openThemeCenter),
+            TodayPage(onGoTab: _selectTab),
+            PlanPage(onNewTask: _openSheet, onNewEntry: _openSheet),
+            SchedulePage(key: _scheduleKey),
+            const FocusPage(),
           ],
         ),
       ),
     );
 
-    // One morph value drives the whole top-bar style switch: bar
-    // margins/radius/shadow and the content's reserved top space
-    // interpolate together, so the page glides with the capsule as
-    // it expands to the edge bar (or shrinks back). The system
-    // insets are added outside the tween so inset changes land
-    // instantly. Reduced motion collapses the morph to a cut.
-    final base = TweenAnimationBuilder<double>(
-      tween: Tween(end: topFloating ? 1 : 0),
-      duration: reduceMotion ? Duration.zero : MotionTokens.tabSlide,
-      curve: MotionTokens.fadeIn,
-      builder: (context, t, child) => Stack(
-        // The pressed Dock pill grows past the panel by design.
-        clipBehavior: Clip.none,
-        children: [
-          Positioned.fill(
-            child: BackdropLayer(
-              backdrop: _backdrops.field,
-              child: LiquidBackground(level: settings.glassLevel),
-            ),
+    // Fixed header (1.3.0): brand row + settings gear (schedule:
+    // add beside the gear) are pinned in the shell and never
+    // scroll. The content viewport starts below the header, so
+    // scrolled content is clipped at the header's bottom edge
+    // instead of sliding through the brand row (the 1.2.9 timer
+    // ring crossing 「序时」). No white plate or mask: the colour
+    // field runs full-height behind the header, only the brand
+    // mark and the circular glass buttons paint.
+    final base = Stack(
+      // The pressed Dock pill grows past the panel by design.
+      clipBehavior: Clip.none,
+      children: [
+        Positioned.fill(
+          child: BackdropLayer(
+            backdrop: _backdrops.field,
+            child: LiquidBackground(level: settings.glassLevel),
           ),
-          // Reserve exactly the bar's footprint: edge bar is flush
-          // (inset + height, no gap), floating capsule adds its top
-          // margin and a breathing gap below it. Content therefore
-          // starts clear of the bar in both styles and at every
-          // point of the morph; the glass refracts the colour field
-          // (and whatever content reaches its edges) from above.
-          // Full-height viewport: the reserve travels as
-          // MediaQuery top padding and each page applies it
-          // inside its scrollable (ModulePage / PlanPage), so
-          // at rest the large title sits fully below the bar
-          // (>= bar height + margins) while scrolled content
-          // slides under the clear glass instead of being
-          // clipped at an invisible reserve line under it
-          // (the 1.2.6 half-clipped title).
-          Positioned.fill(
-            child: MediaQuery(
-              data: MediaQuery.of(context).copyWith(
-                padding: MediaQuery.paddingOf(context).copyWith(
-                  // Brand row reserve: pages start below it, so
-                  // headings never collide with gear / add.
-                  top: topInset + _TopBar.brandRowHeight,
-                ),
-              ),
-              child: child!,
-            ),
+        ),
+        Positioned(
+          top: topInset + _FixedHeader.height,
+          left: 0,
+          right: 0,
+          bottom: 0,
+          child: MediaQuery(
+            // The header reserve is real layout space now, not a
+            // scrollable inset: zero the top padding so pages
+            // don't reserve it a second time.
+            data: MediaQuery.of(
+              context,
+            ).copyWith(padding: MediaQuery.paddingOf(context).copyWith(top: 0)),
+            child: content,
           ),
-          Positioned(
-            top: (topInset + _TopBar.topMargin) * t,
-            left: _TopBar.sideMargin * t,
-            right: _TopBar.sideMargin * t,
-            child: _TopBar(
-              key: const ValueKey('chrome-top-bar'),
-              t: t,
-              height: topBarHeight,
-              topInset: topInset,
-              title: xushiDockItems[_tab].label,
-              subtitle: topBarSubtitle,
+        ),
+        Positioned(
+          top: topInset,
+          left: _FixedHeader.sideMargin,
+          right: _FixedHeader.sideMargin,
+          height: _FixedHeader.height,
+          child: _FixedHeader(
+            key: const ValueKey('chrome-fixed-header'),
+            showAdd: _tab == 2,
+            onSettings: _openThemeCenter,
+            onAdd: () => _scheduleKey.currentState?.openNewEvent(),
+          ),
+        ),
+        // Dock style morph animates the margins on the same
+        // chrome geometry as the top bar (side margin and
+        // safe-area gap from ChromeGlassTokens); the system inset
+        // is added outside the tween so inset changes land
+        // instantly. The morph value also drives the Dock's
+        // corner radius, shadow and hairline, exactly like the
+        // top bar's t, so both bars expand/shrink as one pair.
+        // Building the Dock inside the builder rebuilds it per
+        // morph frame (300ms, only on a style switch) — the same
+        // subtree work its pill travel already does per frame.
+        TweenAnimationBuilder<double>(
+          tween: Tween(end: floating ? 1 : 0),
+          duration: reduceMotion ? Duration.zero : MotionTokens.tabSlide,
+          curve: MotionTokens.fadeIn,
+          builder: (context, dockT, _) => Positioned(
+            left: ChromeGlassTokens.sideMargin * dockT,
+            right: ChromeGlassTokens.sideMargin * dockT,
+            bottom: bottomInset + ChromeGlassTokens.safeAreaGap * dockT,
+            child: NavigationDock(
+              items: xushiDockItems,
+              selectedIndex: _tab,
+              onSelect: _selectTab,
               glassLevel: settings.glassLevel,
               backdrop: _backdrops.combined,
-              onSettings: _openThemeCenter,
+              floating: floating,
+              floatingT: dockT,
             ),
           ),
-          // Dock style morph animates the margins on the same
-          // chrome geometry as the top bar (side margin and
-          // safe-area gap from ChromeGlassTokens); the system inset
-          // is added outside the tween so inset changes land
-          // instantly. The morph value also drives the Dock's
-          // corner radius, shadow and hairline, exactly like the
-          // top bar's t, so both bars expand/shrink as one pair.
-          // Building the Dock inside the builder rebuilds it per
-          // morph frame (300ms, only on a style switch) — the same
-          // subtree work its pill travel already does per frame.
-          TweenAnimationBuilder<double>(
-            tween: Tween(end: floating ? 1 : 0),
-            duration: reduceMotion ? Duration.zero : MotionTokens.tabSlide,
-            curve: MotionTokens.fadeIn,
-            builder: (context, dockT, _) => Positioned(
-              left: ChromeGlassTokens.sideMargin * dockT,
-              right: ChromeGlassTokens.sideMargin * dockT,
-              bottom: bottomInset + ChromeGlassTokens.safeAreaGap * dockT,
-              child: NavigationDock(
-                items: xushiDockItems,
-                selectedIndex: _tab,
-                onSelect: _selectTab,
-                glassLevel: settings.glassLevel,
-                backdrop: _backdrops.combined,
-                floating: floating,
-                floatingT: dockT,
-              ),
-            ),
-          ),
-        ],
-      ),
-      child: content,
+        ),
+      ],
     );
 
     return PopScope(
@@ -363,119 +328,78 @@ class _KeyboardInset extends StatelessWidget {
   }
 }
 
-/// Top navigation bar, morphing between the two [XushiTopBarStyle]s
-/// on one value [t] (1 = floating, 0 = edge):
-///
-/// * floating — a liquid-glass capsule inset from the screen edges,
-///   title + subtitle on the left, settings gear on the right,
-///   refracting the combined field/content backdrop so what is
-///   underneath shows through the glass;
-/// * edge — the same bar expanded flush to the top and sides
-///   (status inset inside the bar), square corners, no floating
-///   shadow, a hairline along the bottom instead.
-///
-/// Margins, corner radius, shadow and hairline all interpolate on
-/// [t], and the shell reserves the matching content space on the
-/// same value, so the switch reads as one morph. The title is
-/// painted above the glass and outside the scroll-edge mask, so it
-/// stays sharp in both styles; no scroll-edge mask sits under it. At [XushiGlassLevel.none] the bar is
-/// a clean solid surface with no backdrop work.
-class _TopBar extends StatelessWidget {
-  const _TopBar({
+/// Fixed shell header (1.3.0): brand mark + 「序时」 pinned
+/// top-left, circular glass settings gear pinned top-right at
+/// the same position on every tab; on the schedule tab the add
+/// button sits beside the gear. Symmetric 16px side margins
+/// (the 1.2.9 brand row multiplied its margin by the top-bar
+/// morph value and sat flush against the edge in edge style).
+/// Nothing here scrolls and no backing plate paints: the
+/// content viewport below is clipped at this row's bottom edge.
+class _FixedHeader extends StatelessWidget {
+  const _FixedHeader({
     super.key,
-    required this.t,
-    required this.height,
-    required this.topInset,
-    required this.title,
-    required this.subtitle,
-    required this.glassLevel,
-    required this.backdrop,
+    required this.showAdd,
     required this.onSettings,
+    required this.onAdd,
   });
 
-  /// Morph value: 1 floating capsule, 0 edge bar.
-  final double t;
-
-  /// Bar content height (already text-scale adjusted by the shell).
-  final double height;
-
-  /// System top inset; inside the bar when edge, above it when
-  /// floating (the shell positions the bar accordingly).
-  final double topInset;
-
-  final String title;
-  final String subtitle;
-  final XushiGlassLevel glassLevel;
-  final Backdrop backdrop;
+  /// Schedule tab only: add button beside the gear.
+  final bool showAdd;
   final VoidCallback onSettings;
-  static const double brandRowHeight = 56;
+  final VoidCallback onAdd;
 
-  // Chrome geometry shared with the Dock (see ChromeGlassTokens):
-  // same height, side margin and safe-area gap, so the floating
-  // capsules are mirror images and the edge bars match.
-  static const double baseHeight = ChromeGlassTokens.height;
-  static const double sideMargin = ChromeGlassTokens.sideMargin;
-  static const double topMargin = ChromeGlassTokens.safeAreaGap;
-
-  /// Extra content space the floating style reserves beyond
-  /// inset + height: [topMargin] above the capsule plus a 24px
-  /// breathing gap below it, so the page's large title starts
-  /// fully clear of the capsule (at 10/16px its top edge sat in
-  /// the capsule's shadow zone and read as clipped on device).
-  /// Edge style reserves nothing extra (t = 0), unchanged.
+  static const double height = 56;
+  static const double sideMargin = 16;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-
     final dark = scheme.brightness == Brightness.dark;
-    // 1.2.9 reference layout: brand row top-left only; the gear
-    // lives beside each page's large title (schedule: gear + add
-    // side by side), shell reserves brandRowHeight so nothing
-    // overlaps.
-    final row = Padding(
-      padding: EdgeInsets.only(top: topInset * (1 - t)),
-      child: SizedBox(
-        height: brandRowHeight,
-        child: Row(
-          children: [
-            Container(
-              width: 38,
-              height: 38,
-              decoration: BoxDecoration(
-                color: dark
-                    ? Colors.white.withValues(alpha: 0.10)
-                    : Colors.white.withValues(alpha: 0.75),
-                borderRadius: BorderRadius.circular(11),
-                border: Border.all(
-                  color: Colors.white.withValues(alpha: dark ? 0.16 : 0.8),
-                ),
-              ),
-              child: const Center(child: BrandMark(size: 26)),
+    return Row(
+      children: [
+        Container(
+          key: const ValueKey('fixed-brand-mark'),
+          width: 38,
+          height: 38,
+          decoration: BoxDecoration(
+            color: dark
+                ? Colors.white.withValues(alpha: 0.10)
+                : Colors.white.withValues(alpha: 0.75),
+            borderRadius: BorderRadius.circular(11),
+            border: Border.all(
+              color: Colors.white.withValues(alpha: dark ? 0.16 : 0.8),
             ),
-            const SizedBox(width: 10),
-            Text(
-              '序时',
-              style: theme.textTheme.titleLarge?.copyWith(
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ],
+          ),
+          child: const Center(child: BrandMark(size: 26)),
         ),
-      ),
+        const SizedBox(width: 10),
+        Text(
+          '序时',
+          style: theme.textTheme.titleLarge?.copyWith(
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        const Spacer(),
+        if (showAdd) ...[
+          GlassCircleButton(
+            key: const ValueKey('fixed-schedule-add'),
+            icon: CupertinoIcons.add,
+            tooltip: '新建日程',
+            color: scheme.primary,
+            onPressed: onAdd,
+          ),
+          const SizedBox(width: 10),
+        ],
+        GlassCircleButton(
+          key: const ValueKey('fixed-settings'),
+          icon: CupertinoIcons.gear,
+          tooltip: '设置',
+          onPressed: onSettings,
+        ),
+      ],
     );
-    // One shared chrome recipe with the Dock panel (see
-    // ChromeGlassStyle): identical blur, lens, surface tint, edge
-    // highlight, shadow and inner shadow in both styles. No white
-    // backing plate, outline rim, painted shadow layer or gear
-    // circle on top of it (1.2.4 added those and the bar read as
-    // a solid white slab; 1.2.5 removed them) — the clear glass
-    // floats directly over the content, exactly like the Dock.
-    // The title is painted above the glass and never blurred;
-    // blur softens whatever passes beneath it.
-    // Transparent: only the gear circle paints (1.2.8).
-    return row;
   }
 }
 

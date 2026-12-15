@@ -270,7 +270,6 @@ void main() {
         find.text('配色风格'),
         find.text('底栏样式'),
         find.text('选项卡动画'),
-        find.text('顶栏样式'),
         find.text('导出备份'),
         find.text('导入备份'),
         find.text('恢复导入前快照'),

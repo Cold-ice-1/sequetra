@@ -107,7 +107,9 @@ void main() {
     (tester) async {
       _phone(tester);
       final prefs = await _showPage(tester, const SchedulePage());
-      await tester.tap(find.byTooltip('新建日程'));
+      // Add lives in the shell's fixed header (1.3.0); standalone
+      // page tests drive the same entry the header calls.
+      tester.state<SchedulePageState>(find.byType(SchedulePage)).openNewEvent();
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField).first, '复习课程');
       await tester.enterText(find.byType(TextField).last, '带上笔记');
