@@ -202,6 +202,65 @@ abstract final class ChromeGlassTokens {
       ),
     ];
   }
+
+  // --- Floating top-bar separation (1.2.4) -----------------------
+  // The Dock reads as an independent glass block because its
+  // glyphs and selection pill fill the capsule. The top bar is
+  // mostly empty glass over a near-white field, so at the shared
+  // 0.40 surface alpha it dissolved into the background — a
+  // transparent film, not a floating bar. The floating top bar
+  // therefore keeps the Dock's blur/lens/highlight recipe but
+  // separates harder: a more solid surface, a defined outline
+  // and an explicit painted shadow. Every value interpolates on
+  // the morph value, so the edge bar is byte-identical to 1.2.3.
+
+  /// Floating top-bar surface alpha by level (edge keeps the
+  /// shared 0.40 / 0.60). Still translucent — content refracts
+  /// through — but solid enough to read as one glass block.
+  static const double topFloatingAlphaUltra = 0.74;
+  static const double topFloatingAlphaStandard = 0.84;
+
+  /// Floating top-bar glass shadow strength (shared is 0.30).
+  static const double topFloatingShadowAlpha = 0.48;
+
+  /// Floating top-bar outline: a full 1px rim, dark on light
+  /// surfaces / bright on dark, so the capsule boundary is
+  /// unambiguous against the field. Fades out to the edge
+  /// hairline on the morph.
+  static const double topOutlineWidth = 1.0;
+  static const double topOutlineAlphaLight = 0.14;
+  static const double topOutlineAlphaDark = 0.22;
+
+  static Color topOutlineColor(Brightness brightness) =>
+      brightness == Brightness.dark ? Colors.white : Colors.black;
+
+  static double topOutlineAlpha(Brightness brightness) =>
+      brightness == Brightness.dark
+      ? topOutlineAlphaDark
+      : topOutlineAlphaLight;
+
+  /// Painted shadows under the floating top capsule, stronger
+  /// and lower than [solidShadows] so the bar visibly floats
+  /// above the page. [scale] is the morph value.
+  static List<BoxShadow> topFloatingShadows(
+    Brightness brightness, {
+    double scale = 1,
+  }) {
+    final dark = brightness == Brightness.dark;
+    final s = scale.clamp(0.0, 1.0);
+    return [
+      BoxShadow(
+        color: Colors.black.withValues(alpha: (dark ? 0.45 : 0.16) * s),
+        blurRadius: 28,
+        offset: const Offset(0, 10),
+      ),
+      BoxShadow(
+        color: Colors.black.withValues(alpha: (dark ? 0.30 : 0.08) * s),
+        blurRadius: 8,
+        offset: const Offset(0, 3),
+      ),
+    ];
+  }
 }
 
 /// Resolved glass recipe for one shell bar at one level. The top
@@ -289,6 +348,50 @@ class ChromeGlassStyle {
   final Color surfaceColor;
 
   bool get isGlass => level != XushiGlassLevel.none;
+
+  /// This recipe adjusted for the floating top bar at morph
+  /// value [t] (1 floating capsule, 0 edge bar). Blur, lens and
+  /// inner shadow stay exactly the Dock's; the surface solidifies
+  /// toward a brighter base (white / #2C2C2E) at
+  /// [ChromeGlassTokens.topFloatingAlphaUltra] /
+  /// [ChromeGlassTokens.topFloatingAlphaStandard], the edge
+  /// highlight strengthens, and the glass shadow deepens — the
+  /// separation cues the mostly-empty top capsule needs to read
+  /// as an independent block. At t = 0 this returns the shared
+  /// recipe unchanged, so the edge bar does not move.
+  ChromeGlassStyle topBarFloating(double t, Brightness brightness) {
+    if (!isGlass) return this;
+    final m = t.clamp(0.0, 1.0);
+    if (m == 0) return this;
+    final dark = brightness == Brightness.dark;
+    final ultra = level == XushiGlassLevel.ultra;
+    final targetAlpha = ultra
+        ? ChromeGlassTokens.topFloatingAlphaUltra
+        : ChromeGlassTokens.topFloatingAlphaStandard;
+    final targetBase = dark ? const Color(0xFF2C2C2E) : const Color(0xFFFFFFFF);
+    final base = Color.lerp(surfaceColor.withValues(alpha: 1), targetBase, m)!;
+    // High contrast may already exceed the floating target; never
+    // make the bar clearer than the resolved recipe.
+    final alpha = math.max(
+      surfaceColor.a,
+      ui.lerpDouble(surfaceColor.a, targetAlpha, m)!,
+    );
+    return ChromeGlassStyle(
+      level: level,
+      blur: blur,
+      lensHeight: lensHeight,
+      lensAmount: lensAmount,
+      highlightAlpha: ui.lerpDouble(highlightAlpha, ultra ? 0.95 : 0.80, m)!,
+      shadowAlpha: ui.lerpDouble(
+        shadowAlpha,
+        ChromeGlassTokens.topFloatingShadowAlpha,
+        m,
+      )!,
+      innerShadowRadius: innerShadowRadius,
+      innerShadowAlpha: innerShadowAlpha,
+      surfaceColor: base.withValues(alpha: alpha),
+    );
+  }
 }
 
 /// One true liquid-glass surface sampling the shared backdrop.
