@@ -55,7 +55,7 @@ void main() {
     // Themed container (primary-container hue, not Kyant neutral
     // white); Standard more opaque.
     // 1.2.3 iOS 27 tuning: clearer than 1.2.2's 0.42.
-    expect(ultra.containerColor.a, closeTo(0.40, 0.01));
+    expect(ultra.containerColor.a, closeTo(0.14, 0.01));
     expect(ultra.containerColor, isNot(const Color(0xFFFAFAFA)));
     // Neutral system material: no colour cast.
     final hueDistance = (ultra.containerColor.b - ultra.containerColor.r).abs();

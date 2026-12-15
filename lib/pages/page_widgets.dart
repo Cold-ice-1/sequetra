@@ -312,7 +312,10 @@ class ModulePage extends StatelessWidget {
         key: storageId == null ? null : PageStorageKey(storageId),
         padding: EdgeInsets.fromLTRB(
           inset,
-          LayoutTokens.pageTopInset,
+          // Shell top-bar reserve (inset + bar + gap) inside the
+          // scrollable: title clear at rest, content slides
+          // under the glass when scrolled.
+          MediaQuery.paddingOf(context).top + LayoutTokens.pageTopInset,
           inset,
           // Extra section gap on top of the Dock clearance: the last
           // item (e.g. focus settings) must scroll fully clear of the

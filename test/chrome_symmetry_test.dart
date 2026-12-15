@@ -54,8 +54,8 @@ void main() {
       scheme: light,
     );
     // Clearer than 1.2.2 (dock 0.42/0.68, top bar 0.58/0.72).
-    expect(ultra.surfaceColor.a, closeTo(0.40, 0.01));
-    expect(standard.surfaceColor.a, closeTo(0.60, 0.01));
+    expect(ultra.surfaceColor.a, closeTo(0.14, 0.01));
+    expect(standard.surfaceColor.a, closeTo(0.28, 0.01));
     // Edge highlight carries the liquid read (was 0.65/0.50).
     expect(ultra.highlightAlpha, 0.80);
     expect(standard.highlightAlpha, 0.62);

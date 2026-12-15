@@ -256,7 +256,7 @@ class ChromeGlassStyle {
     // Clear system material: near-neutral base, low alpha, so real
     // content shows through the refraction. High contrast raises
     // opacity for legibility but never disables the refraction.
-    var alpha = ultra ? 0.40 : 0.60;
+    var alpha = ultra ? 0.14 : 0.28;
     if (highContrast) alpha = math.min(alpha + 0.20, 0.92);
     final base = dark ? const Color(0xFF1C1C1E) : const Color(0xFFF9F9FB);
     return ChromeGlassStyle(
@@ -557,7 +557,7 @@ class LiquidFieldPainter extends CustomPainter {
 
   /// Base colour under the pools.
   Color get baseColor =>
-      dark ? const Color(0xFF000000) : const Color(0xFFF2F2F7);
+      dark ? const Color(0xFF000000) : const Color(0xFFF2F5F9);
 
   /// Pool colours: hue pinned to system blue (~210°) with low
   /// saturation — a quiet blue-grey field for the glass to refract,
@@ -581,10 +581,10 @@ class LiquidFieldPainter extends CustomPainter {
       ];
     }
     return [
-      pool(0, 0.22, 0.93),
-      pool(8, 0.16, 0.94),
-      pool(-8, 0.13, 0.95),
-      pool(14, 0.11, 0.96),
+      pool(0, 0.38, 0.82),
+      pool(8, 0.30, 0.86),
+      pool(-8, 0.24, 0.88),
+      pool(14, 0.18, 0.90),
     ];
   }
 
@@ -621,7 +621,7 @@ class LiquidFieldPainter extends CustomPainter {
     ];
     final alphas = dark
         ? const [0.38, 0.30, 0.27, 0.20]
-        : const [0.30, 0.24, 0.20, 0.15];
+        : const [0.48, 0.40, 0.34, 0.28];
     for (var i = 0; i < pools.length; i++) {
       final paint = Paint()
         ..shader = ui.Gradient.radial(centres[i], radii[i], [

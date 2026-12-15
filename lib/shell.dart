@@ -207,12 +207,22 @@ class _ShellPageState extends State<ShellPage> with TickerProviderStateMixin {
           // starts clear of the bar in both styles and at every
           // point of the morph; the glass refracts the colour field
           // (and whatever content reaches its edges) from above.
+          // Full-height viewport: the reserve travels as
+          // MediaQuery top padding and each page applies it
+          // inside its scrollable (ModulePage / PlanPage), so
+          // at rest the large title sits fully below the bar
+          // (>= bar height + margins) while scrolled content
+          // slides under the clear glass instead of being
+          // clipped at an invisible reserve line under it
+          // (the 1.2.6 half-clipped title).
           Positioned.fill(
-            child: Padding(
-              padding: EdgeInsets.only(
-                top: topInset + topBarHeight + _TopBar.reserveGap * t,
+            child: MediaQuery(
+              data: MediaQuery.of(context).copyWith(
+                padding: MediaQuery.paddingOf(context).copyWith(
+                  top: topInset + topBarHeight + _TopBar.reserveGap * t,
+                ),
               ),
-              child: child,
+              child: child!,
             ),
           ),
           Positioned(

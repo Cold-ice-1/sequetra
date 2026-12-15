@@ -26,14 +26,14 @@ void main() {
         level: XushiGlassLevel.ultra,
         scheme: scheme,
       );
-      expect(ultra.surfaceColor.a, closeTo(0.40, 0.01));
+      expect(ultra.surfaceColor.a, closeTo(0.14, 0.01));
       expect(ultra.highlightAlpha, 0.80);
       expect(ultra.shadowAlpha, 0.30);
       final standard = ChromeGlassStyle.resolve(
         level: XushiGlassLevel.standard,
         scheme: scheme,
       );
-      expect(standard.surfaceColor.a, closeTo(0.60, 0.01));
+      expect(standard.surfaceColor.a, closeTo(0.28, 0.01));
       expect(standard.highlightAlpha, 0.62);
       expect(standard.shadowAlpha, 0.30);
     }

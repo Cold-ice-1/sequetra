@@ -31,77 +31,87 @@ class _PlanPageState extends State<PlanPage> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(
-            LayoutTokens.pageInset + 4,
-            LayoutTokens.pageTopInset,
-            LayoutTokens.pageInset + 4,
-            0,
-          ),
-          child: Semantics(
-            header: true,
-            child: Text(
-              '计划',
-              style: theme.textTheme.headlineMedium?.copyWith(
-                fontWeight: FontWeight.w600,
+    // Consume the shell top-bar reserve for the fixed header,
+    // then zero it below so inner ModulePages don't re-apply.
+    final reserve = MediaQuery.paddingOf(context).top;
+    return MediaQuery(
+      data: MediaQuery.of(context)
+          .copyWith(padding: MediaQuery.paddingOf(context).copyWith(top: 0)),
+      child: Padding(
+        padding: EdgeInsets.only(top: reserve),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                LayoutTokens.pageInset + 4,
+                LayoutTokens.pageTopInset,
+                LayoutTokens.pageInset + 4,
+                0,
               ),
-            ),
-          ),
-        ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(
-            LayoutTokens.pageInset + 4,
-            LayoutTokens.relatedGap,
-            LayoutTokens.pageInset + 4,
-            LayoutTokens.compactGap,
-          ),
-          child: _SegmentedSlider(
-            labels: const ['学习', '重要日'],
-            selected: _segment,
-            onChanged: (i) => setState(() => _segment = i),
-          ),
-        ),
-        Expanded(
-          // Both segments stay mounted (scroll/state preserved) but
-          // cross-fade with a small directional slide instead of the
-          // old hard IndexedStack cut.
-          child: Stack(
-            children: [
-              for (var i = 0; i < 2; i++)
-                Positioned.fill(
-                  child: IgnorePointer(
-                    ignoring: _segment != i,
-                    child: AnimatedOpacity(
-                      opacity: _segment == i ? 1 : 0,
-                      duration: MediaQuery.disableAnimationsOf(context)
-                          ? Duration.zero
-                          : MotionTokens.tabFade,
-                      curve: MotionTokens.fadeIn,
-                      child: AnimatedSlide(
-                        offset: _segment == i
-                            ? Offset.zero
-                            : Offset(i < _segment ? -0.04 : 0.04, 0),
-                        duration: MediaQuery.disableAnimationsOf(context)
-                            ? Duration.zero
-                            : MotionTokens.tabSlide,
-                        curve: MotionTokens.fadeIn,
-                        child: i == 0
-                            ? StudyPage(
-                                onNewTask: widget.onNewTask,
-                                onNewEntry: widget.onNewEntry,
-                              )
-                            : const DaysPage(),
-                      ),
-                    ),
+              child: Semantics(
+                header: true,
+                child: Text(
+                  '计划',
+                  style: theme.textTheme.headlineMedium?.copyWith(
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
-            ],
-          ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                LayoutTokens.pageInset + 4,
+                LayoutTokens.relatedGap,
+                LayoutTokens.pageInset + 4,
+                LayoutTokens.compactGap,
+              ),
+              child: _SegmentedSlider(
+                labels: const ['学习', '重要日'],
+                selected: _segment,
+                onChanged: (i) => setState(() => _segment = i),
+              ),
+            ),
+            Expanded(
+              // Both segments stay mounted (scroll/state preserved) but
+              // cross-fade with a small directional slide instead of the
+              // old hard IndexedStack cut.
+              child: Stack(
+                children: [
+                  for (var i = 0; i < 2; i++)
+                    Positioned.fill(
+                      child: IgnorePointer(
+                        ignoring: _segment != i,
+                        child: AnimatedOpacity(
+                          opacity: _segment == i ? 1 : 0,
+                          duration: MediaQuery.disableAnimationsOf(context)
+                              ? Duration.zero
+                              : MotionTokens.tabFade,
+                          curve: MotionTokens.fadeIn,
+                          child: AnimatedSlide(
+                            offset: _segment == i
+                                ? Offset.zero
+                                : Offset(i < _segment ? -0.04 : 0.04, 0),
+                            duration: MediaQuery.disableAnimationsOf(context)
+                                ? Duration.zero
+                                : MotionTokens.tabSlide,
+                            curve: MotionTokens.fadeIn,
+                            child: i == 0
+                                ? StudyPage(
+                                    onNewTask: widget.onNewTask,
+                                    onNewEntry: widget.onNewEntry,
+                                  )
+                                : const DaysPage(),
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ],
         ),
-      ],
+      ),
     );
   }
 }
