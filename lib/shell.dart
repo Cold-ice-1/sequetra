@@ -534,11 +534,12 @@ class _TopBar extends StatelessWidget {
   static const double topMargin = ChromeGlassTokens.safeAreaGap;
 
   /// Extra content space the floating style reserves beyond
-  /// inset + height: [topMargin] above the capsule plus a 16px
+  /// inset + height: [topMargin] above the capsule plus a 24px
   /// breathing gap below it, so the page's large title starts
-  /// fully clear of the capsule and its shadow (at 10px the
-  /// title's top edge sat in the shadow and read as clipped).
-  static const double reserveGap = topMargin + 16;
+  /// fully clear of the capsule (at 10/16px its top edge sat in
+  /// the capsule's shadow zone and read as clipped on device).
+  /// Edge style reserves nothing extra (t = 0), unchanged.
+  static const double reserveGap = topMargin + 24;
 
   @override
   Widget build(BuildContext context) {
@@ -598,32 +599,11 @@ class _TopBar extends StatelessWidget {
                 ),
               ),
             ),
-            // Toolbar-button treatment: the gear sits in its own
-            // tinted circle inside the floating capsule (iOS 27
-            // toolbar buttons are glass circles), which anchors
-            // the right end of the mostly-empty bar. The tint
-            // morphs out with t so the edge bar is unchanged.
-            DecoratedBox(
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color:
-                    (scheme.brightness == Brightness.dark
-                            ? Colors.white
-                            : Colors.black)
-                        .withValues(
-                          alpha:
-                              (scheme.brightness == Brightness.dark
-                                  ? 0.10
-                                  : 0.05) *
-                              t,
-                        ),
-              ),
-              child: IconButton(
-                onPressed: onSettings,
-                icon: const Icon(CupertinoIcons.gear, size: 22),
-                color: scheme.onSurfaceVariant,
-                tooltip: '设置',
-              ),
+            IconButton(
+              onPressed: onSettings,
+              icon: const Icon(CupertinoIcons.gear, size: 22),
+              color: scheme.onSurfaceVariant,
+              tooltip: '设置',
             ),
             SizedBox(width: ui.lerpDouble(4, 6, t)),
           ],
@@ -632,28 +612,35 @@ class _TopBar extends StatelessWidget {
     );
 
     // One shared chrome recipe with the Dock panel (see
-    // ChromeGlassStyle): identical blur, lens and inner shadow.
-    // The floating capsule then separates harder than the Dock
-    // (more solid surface, stronger rim and shadow — see
-    // ChromeGlassStyle.topBarFloating) because its mostly-empty
-    // glass dissolved into the light field at the shared alpha.
-    // At t = 0 the recipe is the shared one, so the edge bar is
-    // unchanged. The title is painted above the glass and never
-    // blurred; blur softens whatever passes beneath it.
+    // ChromeGlassStyle): identical blur, lens, surface tint, edge
+    // highlight, shadow and inner shadow in both styles. No white
+    // backing plate, outline rim, painted shadow layer or gear
+    // circle on top of it (1.2.4 added those and the bar read as
+    // a solid white slab; 1.2.5 removed them) — the clear glass
+    // floats directly over the content, exactly like the Dock.
+    // The title is painted above the glass and never blurred;
+    // blur softens whatever passes beneath it.
     final chrome = ChromeGlassStyle.resolve(
       level: glassLevel,
       scheme: scheme,
       highContrast: MediaQuery.highContrastOf(context),
-    ).topBarFloating(t, scheme.brightness);
+    );
     final Widget surface;
     if (!chrome.isGlass) {
-      // Solid level: fill only — the shared shadow layer and
-      // outline overlay below give the floating capsule its
-      // separation at every level, glass or not.
       surface = DecoratedBox(
         decoration: BoxDecoration(
           color: chrome.surfaceColor,
           borderRadius: BorderRadius.circular(radius),
+          border: Border.all(
+            color: scheme.outlineVariant.withValues(
+              alpha: ChromeGlassTokens.solidBorderAlpha * t,
+            ),
+            width: ChromeGlassTokens.hairlineWidth,
+          ),
+          boxShadow: ChromeGlassTokens.solidShadows(
+            scheme.brightness,
+            scale: t,
+          ),
         ),
         child: row,
       );
@@ -691,70 +678,23 @@ class _TopBar extends StatelessWidget {
       );
     }
 
-    // Separation stack, all interpolated on t:
-    // * shadow layer — explicit painted shadows under the
-    //   capsule so it visibly floats above the page (the glass
-    //   shadow alone was too faint to lift the empty bar);
-    // * outline overlay — a full defined rim around the floating
-    //   capsule, morphing into the edge bar's bottom hairline
-    //   (mirror of the Dock's top hairline) as t -> 0. At t = 0
-    //   the sides vanish and only that hairline remains, exactly
-    //   the 1.2.3 edge treatment.
-    final outlineColor = ChromeGlassTokens.topOutlineColor(scheme.brightness);
-    final outlineAlpha = ChromeGlassTokens.topOutlineAlpha(scheme.brightness);
-    final side = BorderSide(
-      color: outlineColor.withValues(alpha: outlineAlpha * t),
-      width: ChromeGlassTokens.topOutlineWidth,
-    );
-    return Stack(
-      clipBehavior: Clip.none,
-      children: [
-        Positioned.fill(
-          child: IgnorePointer(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                // Transparent fill: only the shadows paint, and
-                // only outside the capsule silhouette.
-                color: Colors.transparent,
-                borderRadius: BorderRadius.circular(radius),
-                boxShadow: ChromeGlassTokens.topFloatingShadows(
-                  scheme.brightness,
-                  scale: t,
-                ),
-              ),
+    if (t >= 0.99) return surface;
+    // Edge bar hairline along the bottom (inner edge), fading in
+    // as the capsule expands to meet the edges — mirror of the
+    // Dock's top hairline, same width and alpha.
+    return DecoratedBox(
+      position: DecorationPosition.foreground,
+      decoration: BoxDecoration(
+        border: Border(
+          bottom: BorderSide(
+            color: scheme.outlineVariant.withValues(
+              alpha: ChromeGlassTokens.hairlineAlpha * (1 - t),
             ),
+            width: ChromeGlassTokens.hairlineWidth,
           ),
         ),
-        surface,
-        Positioned.fill(
-          child: IgnorePointer(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(radius),
-                border: Border(
-                  top: side,
-                  left: side,
-                  right: side,
-                  bottom: BorderSide(
-                    color: Color.lerp(
-                      scheme.outlineVariant.withValues(
-                        alpha: ChromeGlassTokens.hairlineAlpha,
-                      ),
-                      outlineColor.withValues(alpha: outlineAlpha),
-                      t,
-                    )!,
-                    width: ui.lerpDouble(
-                      ChromeGlassTokens.hairlineWidth,
-                      ChromeGlassTokens.topOutlineWidth,
-                      t,
-                    )!,
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-      ],
+      ),
+      child: surface,
     );
   }
 }
