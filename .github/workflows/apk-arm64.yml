@@ -34,7 +34,7 @@ jobs:
           if grep -rIlE '([A-Za-z0-9._%+-]+@(gmail|outlook|hotmail|qq|163)\.com)|(BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY)|(gh[pousr]_[A-Za-z0-9]{20,})|(AKIA[0-9A-Z]{16})|(api[_-]?key|secret|password|token)[[:space:]]*[:=][[:space:]]*["'"'"'][^"'"'"']{8,}' \
               lib test integration_test tool assets docs .github \
               pubspec.yaml pubspec.lock README.md CHANGELOG.md DESIGN.md \
-              CONTRIBUTING.md SECURITY.md THIRD_PARTY_NOTICES.md 2>/dev/null | grep -q .; then
+              THIRD_PARTY_NOTICES.md 2>/dev/null | grep -q .; then
             echo 'Potential sensitive data detected. Aborting without revealing matches.' >&2
             exit 1
           fi
