@@ -16,7 +16,7 @@ Glass 液态玻璃导航层，标志性母题是「刻度」。
 ## 界面预览
 
 <p align="center">
-  <img src="docs/screenshots/screenshot-today.jpg" width="200" alt="今天页面"><img src="docs/screenshots/screenshot-plan.jpg" width="200" alt="计划页面"><img src="docs/screenshots/screenshot-schedule.jpg" width="200" alt="日程页面"><img src="docs/screenshots/screenshot-focus.jpg" width="200" alt="专注页面">
+  <img src="docs/screenshots/screenshot-today.jpg" width="23%" alt="今天页面"><img src="docs/screenshots/screenshot-plan.jpg" width="23%" alt="计划页面"><img src="docs/screenshots/screenshot-schedule.jpg" width="23%" alt="日程页面"><img src="docs/screenshots/screenshot-focus.jpg" width="23%" alt="专注页面">
 </p>
 
 <p align="center"><sub>今天 · 计划 · 日程 · 专注（v1.3.0 真机截图）</sub></p>
