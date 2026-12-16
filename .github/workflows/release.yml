@@ -122,7 +122,6 @@ jobs:
           sed -i 's/android:label="xushi"/android:label="Sequetra"/' android/app/src/main/AndroidManifest.xml
           # Permissions used by reminders/calendar (same as CI builds).
           # No INTERNET permission: Sequetra is fully offline.
-          sed -i 's|<application|<uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>\n    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM"/>\n    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>\n    <uses-permission android:name="android.permission.READ_CALENDAR"/>\n    <application|' android/app/src/main/AndroidManifest.xml
           grep -q 'android:label="Sequetra"' android/app/src/main/AndroidManifest.xml
           grep -q 'POST_NOTIFICATIONS' android/app/src/main/AndroidManifest.xml
           dart run tool/generate_icons.dart
@@ -204,7 +203,17 @@ jobs:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: flutter build apk --release
+        run: flutter build apk --release --target-platform android-arm64
+
+      - name: Release APK size gate (15 MB)
+        run: |
+          SIZE=$(stat -c%s build/app/outputs/flutter-apk/app-release.apk)
+          LIMIT=$((15 * 1024 * 1024))
+          echo "app-release.apk: $SIZE bytes (limit: $LIMIT bytes)"
+          if [ "$SIZE" -gt "$LIMIT" ]; then
+            echo "::error::Release APK exceeds 15 MB: $SIZE bytes > $LIMIT bytes"
+            exit 1
+          fi
 
       - name: Verify release dex (JNI signature gate)
         run: |
@@ -259,7 +268,6 @@ jobs:
             echo
             echo "- Official release build, signed with the official release key; the signer certificate SHA-256 is verified in CI before drafting (see docs/RELEASE.md)."
             echo "- Verify the download with the attached \`Sequetra-$VERSION.apk.sha256\` file."
-            echo "- Rebuilt entirely in Flutter; data model and features are being migrated in stages."
             echo "- applicationId remains com.coldice.xushi."
             if [ -n "$NOTES" ]; then
               echo
