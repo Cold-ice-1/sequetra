@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:xushi/pages/page_widgets.dart';
 import 'package:xushi/theme/design_tokens.dart';
@@ -100,7 +101,7 @@ void main() {
               action: IconButton(
                 tooltip: '添加',
                 onPressed: () {},
-                icon: const Icon(Icons.add),
+                icon: const Icon(CupertinoIcons.plus),
               ),
             ),
           ],
@@ -177,7 +178,10 @@ void main() {
         ),
       );
       final content = tester.getRect(find.byKey(const Key('first-item')));
-      expect(content.width, lessThanOrEqualTo(LayoutTokens.wideContentMaxWidth));
+      expect(
+        content.width,
+        lessThanOrEqualTo(LayoutTokens.wideContentMaxWidth),
+      );
       expect(content.center.dx, closeTo(550, 0.01));
       expect(tester.getRect(find.byType(ListView)).width, 1100);
       await tester.dragFrom(const Offset(12, 500), const Offset(0, -450));

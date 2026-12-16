@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 
 import '../data/models.dart';
 import '../data/repos.dart';
@@ -15,10 +16,19 @@ class SchedulePage extends StatefulWidget {
   const SchedulePage({super.key});
 
   @override
-  State<SchedulePage> createState() => _SchedulePageState();
+  State<SchedulePage> createState() => SchedulePageState();
 }
 
-class _SchedulePageState extends State<SchedulePage> {
+/// Public so the shell's fixed header can drive the schedule
+/// tab's add button (gear + add sit fixed beside the brand row,
+/// 1.3.0) while the editor stays owned by this page's state
+/// (selected day, save feedback).
+class SchedulePageState extends State<SchedulePage> {
+  /// Opens the new-event editor for the currently selected day.
+  void openNewEvent() {
+    _edit(context, Services.of(context).schedule, null);
+  }
+
   late DateTime _day = DateTime.now();
   late DateTime _month = DateTime(_day.year, _day.month);
   // Cards leave the tree when the selected date changes. Keep in-flight
@@ -80,16 +90,13 @@ class _SchedulePageState extends State<SchedulePage> {
         // editor result or a change of the selected day.
         final events = repo.forDay(_day);
         return ModulePage(
+          storageId: 'schedule',
           children: [
             PageHeading(
-              title: '日程',
-              description:
+              eyebrow:
                   '${_day.year}年${_day.month}月${_day.day}日 · '
                   '${['周一', '周二', '周三', '周四', '周五', '周六', '周日'][_day.weekday - 1]}',
-              action: LiquidAddButton(
-                onPressed: () => _edit(context, repo, null),
-                tooltip: '新建日程',
-              ),
+              title: '日程',
             ),
             const SizedBox(height: LayoutTokens.actionGap),
             _MonthCalendar(
@@ -113,7 +120,7 @@ class _SchedulePageState extends State<SchedulePage> {
             ),
             if (events.isEmpty)
               EmptyState(
-                icon: Icons.event_note_outlined,
+                icon: CupertinoIcons.list_bullet,
                 title: '这一天没有日程',
                 hint: '给这一天添加课程、会议或安排。',
                 actionLabel: '新建日程',
@@ -408,7 +415,7 @@ class _MonthCalendar extends StatelessWidget {
                       DateTime(today.year, today.month, today.day),
                     ),
                     style: TextButton.styleFrom(
-                      foregroundColor: kSystemBlue,
+                      foregroundColor: accentOf(context),
                       minimumSize: const Size(0, 44),
                       padding: const EdgeInsets.symmetric(
                         horizontal: LayoutTokens.compactGap,
@@ -419,15 +426,15 @@ class _MonthCalendar extends StatelessWidget {
                 IconButton(
                   onPressed: () =>
                       onMonthChanged(DateTime(month.year, month.month - 1)),
-                  icon: const Icon(Icons.chevron_left, size: 22),
-                  color: kSystemBlue,
+                  icon: const Icon(CupertinoIcons.chevron_left, size: 22),
+                  color: accentOf(context),
                   tooltip: '上个月',
                 ),
                 IconButton(
                   onPressed: () =>
                       onMonthChanged(DateTime(month.year, month.month + 1)),
-                  icon: const Icon(Icons.chevron_right, size: 22),
-                  color: kSystemBlue,
+                  icon: const Icon(CupertinoIcons.chevron_right, size: 22),
+                  color: accentOf(context),
                   tooltip: '下个月',
                 ),
               ],
@@ -483,7 +490,7 @@ class _MonthCalendar extends StatelessWidget {
     final numberColor = selected
         ? Colors.white
         : isToday
-        ? kSystemBlue
+        ? accentOf(context)
         : inMonth
         ? scheme.onSurface
         : scheme.onSurfaceVariant.withValues(alpha: 0.55);
@@ -499,17 +506,17 @@ class _MonthCalendar extends StatelessWidget {
         onTap: () => onSelected(date),
         customBorder: const CircleBorder(),
         child: SizedBox(
-          height: 48,
+          height: 44,
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               Container(
-                width: 38,
-                height: 38,
+                width: 34,
+                height: 34,
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  color: selected ? kSystemBlue : Colors.transparent,
+                  color: selected ? accentOf(context) : Colors.transparent,
                 ),
                 child: Text(
                   '${date.day}',
@@ -530,8 +537,8 @@ class _MonthCalendar extends StatelessWidget {
                   shape: BoxShape.circle,
                   color: hasEvents
                       ? (selected
-                            ? kSystemBlue.withValues(alpha: 0.55)
-                            : kSystemBlue)
+                            ? accentOf(context).withValues(alpha: 0.55)
+                            : accentOf(context))
                       : Colors.transparent,
                 ),
               ),
@@ -647,7 +654,7 @@ class _EventCardState extends State<_EventCard> {
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
                   color: groupedSurfaceOf(context),
-                  border: Border.all(color: kSystemBlue, width: 2),
+                  border: Border.all(color: accentOf(context), width: 2),
                 ),
               ),
               Expanded(
@@ -702,14 +709,17 @@ class _EventCardState extends State<_EventCard> {
                             final actions = [
                               IconButton(
                                 onPressed: widget.onDetails,
-                                icon: const Icon(Icons.info_outline, size: 20),
+                                icon: const Icon(
+                                  CupertinoIcons.info_circle,
+                                  size: 20,
+                                ),
                                 color: scheme.onSurfaceVariant,
                                 tooltip: '查看详情',
                               ),
                               IconButton(
                                 onPressed: widget.onDelete,
                                 icon: const Icon(
-                                  Icons.delete_outline,
+                                  CupertinoIcons.trash,
                                   size: 20,
                                 ),
                                 color: scheme.onSurfaceVariant,
@@ -781,7 +791,7 @@ class _EventCardState extends State<_EventCard> {
                           TextButton(
                             onPressed: widget.onDelete,
                             style: TextButton.styleFrom(
-                              foregroundColor: kSystemBlue,
+                              foregroundColor: accentOf(context),
                             ),
                             child: const Text('重试删除'),
                           ),
@@ -984,7 +994,7 @@ class _EventEditorState extends State<_EventEditor> {
                   padding: const EdgeInsets.all(LayoutTokens.cardInset),
                   child: Row(
                     children: [
-                      Icon(icon, color: kSystemBlue, size: 22),
+                      Icon(icon, color: accentOf(context), size: 22),
                       const SizedBox(width: LayoutTokens.relatedGap),
                       Expanded(
                         child: Column(
@@ -999,7 +1009,7 @@ class _EventEditorState extends State<_EventEditor> {
                       if (onClear == null) ...[
                         const SizedBox(width: LayoutTokens.relatedGap),
                         Icon(
-                          Icons.chevron_right,
+                          CupertinoIcons.chevron_right,
                           color: scheme.onSurfaceVariant,
                         ),
                       ],
@@ -1015,7 +1025,7 @@ class _EventEditorState extends State<_EventEditor> {
             padding: const EdgeInsets.only(right: LayoutTokens.compactGap),
             child: IconButton(
               onPressed: _saving ? null : onClear,
-              icon: const Icon(Icons.clear),
+              icon: const Icon(CupertinoIcons.xmark),
               tooltip: '清除$label',
             ),
           ),
@@ -1102,7 +1112,7 @@ class _EventEditorState extends State<_EventEditor> {
           _pickerRow(
             label: '日期',
             value: fmtDate(_date),
-            icon: Icons.event_outlined,
+            icon: CupertinoIcons.calendar,
             onTap: _pickDate,
           ),
           Divider(
@@ -1114,7 +1124,7 @@ class _EventEditorState extends State<_EventEditor> {
           _pickerRow(
             label: '开始时间',
             value: fmt(_start),
-            icon: Icons.schedule_outlined,
+            icon: CupertinoIcons.clock,
             onTap: () => _pickTime(true),
           ),
           Divider(
@@ -1126,7 +1136,7 @@ class _EventEditorState extends State<_EventEditor> {
           _pickerRow(
             label: '结束时间',
             value: _end == null ? '未设置' : fmt(_end!),
-            icon: Icons.schedule_outlined,
+            icon: CupertinoIcons.clock,
             onTap: () => _pickTime(false),
             onClear: _end == null ? null : () => setState(() => _end = null),
           ),

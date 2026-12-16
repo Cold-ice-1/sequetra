@@ -14,17 +14,79 @@ void main() {
     },
   );
 
-  test('accent palette is a blue family with parallel names', () {
+  test('fresh installs default to #007AFF, 鲜明 style, 跟随系统 mode', () {
+    const fresh = ThemeSettings();
+    // Explicit #007AFF, not null: null is the 跟随系统 pick and
+    // seedFor would let wallpaper dynamic colour win over the blue.
+    expect(fresh.seedColor, 0xFF007AFF);
+    expect(fresh.seedColor, xushiDefaultSeed);
+    expect(fresh.colorStyle, XushiColorStyle.vivid);
+    expect(fresh.themeMode, ThemeMode.system);
+  });
+
+  test('stored choices are never overwritten by the fresh defaults', () {
+    // An existing user who picked 跟随系统 accent, 着色 style and a
+    // fixed appearance keeps all three after the default change.
+    final decoded = ThemeSettings.fromJson({
+      'themeMode': 'light',
+      'seedColor': null, // explicit 跟随系统
+      'colorStyle': 'tinted',
+    });
+    expect(decoded.seedColor, isNull);
+    expect(decoded.colorStyle, XushiColorStyle.tinted);
+    expect(decoded.themeMode, ThemeMode.light);
+
+    // Round-tripping a stored document is likewise lossless here.
+    final stored = ThemeSettings.tryDecode(
+      const ThemeSettings(
+        themeMode: ThemeMode.dark,
+        seedColor: null,
+        colorStyle: XushiColorStyle.soft,
+      ).encode(),
+    )!;
+    expect(stored.seedColor, isNull);
+    expect(stored.colorStyle, XushiColorStyle.soft);
+    expect(stored.themeMode, ThemeMode.dark);
+  });
+
+  test('old documents missing keys get defaults per-field only', () {
+    // No seed/style/mode keys at all: the fresh defaults fill in.
+    final empty = ThemeSettings.fromJson(<String, dynamic>{});
+    expect(empty.seedColor, xushiDefaultSeed);
+    expect(empty.colorStyle, XushiColorStyle.vivid);
+    expect(empty.themeMode, ThemeMode.system);
+
+    // A missing key must not disturb the choices that are stored.
+    final partial = ThemeSettings.fromJson({
+      'themeMode': 'dark',
+      'seedColor': 0xFF34C759,
+      // no 'colorStyle' key (pre-style document)
+    });
+    expect(partial.themeMode, ThemeMode.dark);
+    expect(partial.seedColor, 0xFF34C759);
+    expect(partial.colorStyle, XushiColorStyle.vivid);
+  });
+
+  test('accent palette spans distinct hues with parallel names', () {
     expect(xushiPresetColorNames, hasLength(xushiPresetColors.length));
     expect(xushiPresetColors.first, xushiDefaultSeed);
-    for (final argb in xushiPresetColors) {
-      final color = Color(argb);
-      expect(
-        color.b,
-        greaterThan(color.r),
-        reason: '${xushiSeedHex(argb)} should read blue',
-      );
-      expect(color.b, greaterThanOrEqualTo(color.g));
+    expect(xushiPresetColors.toSet().length, xushiPresetColors.length);
+    // 蓝/紫/粉/红/橙/绿/青/灰 — hues must be far apart, not shades
+    // of one colour (the old all-blue palette read as no choice).
+    final hues = [
+      for (final argb in xushiPresetColors) HSLColor.fromColor(Color(argb)),
+    ];
+    for (var i = 0; i < hues.length; i++) {
+      for (var j = i + 1; j < hues.length; j++) {
+        if (hues[i].saturation < 0.1 || hues[j].saturation < 0.1) continue;
+        var diff = (hues[i].hue - hues[j].hue).abs();
+        if (diff > 180) diff = 360 - diff;
+        expect(
+          diff,
+          greaterThan(12),
+          reason: '${xushiPresetColorNames[i]} vs ${xushiPresetColorNames[j]}',
+        );
+      }
     }
     expect(XushiGlassLevel.ultra.label, '极致');
     expect(ThemeMode.system.label, '跟随系统');
@@ -64,6 +126,7 @@ void main() {
       'themeMode': 'neon', // unknown enum name
       'pureBlack': 'yes', // wrong type
       'seedColor': 'blue', // wrong type
+      'colorStyle': 'neon', // unknown enum name
       'customColors': ['red', 0xFF007AFF],
       'glassLevel': 42,
       'fontFamily': 7,
@@ -71,7 +134,11 @@ void main() {
     });
     expect(decoded.themeMode, ThemeMode.system);
     expect(decoded.pureBlack, isFalse);
-    expect(decoded.seedColor, isNull);
+    // A corrupt (non-null) seed falls back to the default #007AFF,
+    // like every other corrupt field; only an explicit stored null
+    // means 跟随系统.
+    expect(decoded.seedColor, xushiDefaultSeed);
+    expect(decoded.colorStyle, XushiColorStyle.vivid);
     expect(decoded.customColors, [0xFF007AFF]);
     expect(decoded.glassLevel, XushiGlassLevel.ultra);
     expect(decoded.fontFamily, isNull);

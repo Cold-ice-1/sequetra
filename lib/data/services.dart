@@ -1,9 +1,11 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'backup.dart';
+import 'notifications.dart';
 import 'repos.dart';
 
 /// One module that failed to load at startup and was degraded instead
@@ -83,12 +85,15 @@ class Services {
     );
     final focus = await _loadFocus(prefs, issues);
 
+    var settlementRecovered = true;
     try {
       await focus.recoverPendingSettlement();
     } on FocusSettlementRecoveryAmbiguous {
+      settlementRecovered = false;
       // Keep the checkpoint intact. Other modules can still load; the focus
       // page reports the unresolved settlement when it attempts restoration.
     } catch (_) {
+      settlementRecovered = false;
       // A settlement that cannot be recovered must not brick startup
       // either. The journal/history stay exactly as stored so nothing
       // is silently discarded; the focus page surfaces the failure
@@ -100,6 +105,26 @@ class Services {
           quarantinedKeys: [],
         ),
       );
+    }
+
+    // Tab pages build lazily now, so settle a session that expired
+    // while the app was away here instead of waiting for the focus
+    // page to exist. Skipped when journal recovery was unresolved —
+    // the focus page then retries with the checkpoint intact.
+    if (settlementRecovered) {
+      try {
+        final completedPhase = await focus.settleExpiredSession();
+        if (completedPhase != null) {
+          unawaited(
+            NotificationService.instance.showFocusFinished(
+              wasFocus: completedPhase == 0,
+              minutes: focus.focusMinutes,
+            ),
+          );
+        }
+      } catch (_) {
+        // Session retained; the focus page retries on restore.
+      }
     }
 
     await _seed(
@@ -117,6 +142,18 @@ class Services {
       AppDataKeys.studySeeded,
       () => study.seedIfFirstRun(),
       issues,
+    );
+
+    // Schedule reminders follow the repo: rebuild on every change
+    // (add/edit/delete/undo/import reload all notify). Fail-soft —
+    // notifications must never block startup.
+    schedule.addListener(() {
+      unawaited(
+        NotificationService.instance.syncScheduleReminders(schedule.items),
+      );
+    });
+    unawaited(
+      NotificationService.instance.syncScheduleReminders(schedule.items),
     );
 
     return Services._(days, study, schedule, focus, issues);

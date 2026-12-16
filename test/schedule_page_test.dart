@@ -421,15 +421,15 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('both empty-day actions create for the selected date', (
+  testWidgets('header add and empty-day action create for the selected date', (
     tester,
   ) async {
     _phone(tester, size: const Size(320, 568));
     final prefs = await _showSchedule(tester, [], textScale: 2);
     final selected = _day(2);
     await _selectDay(tester, selected);
-    await _reach(tester, find.byTooltip('新建日程'), delta: -180);
-    await tester.tap(find.byTooltip('新建日程'));
+    // Header add (1.3.0) drives this same entry from the shell.
+    tester.state<SchedulePageState>(find.byType(SchedulePage)).openNewEvent();
     await tester.pumpAndSettle();
     expect(find.byType(BottomSheet), findsOneWidget);
     expect(find.text(fmtDate(selected)), findsOneWidget);

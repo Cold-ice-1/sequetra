@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 
 import '../data/models.dart';
 import '../data/services.dart';
 import '../theme/design_tokens.dart';
 import 'page_widgets.dart';
+import 'study_page.dart' show ReviewSection;
 
 /// 「今天」聚合首屏（定稿图）：大日期领衔，倒计时 + 细刻度尺，
 /// 今日任务纯列表（圆勾选、发丝线、无卡片），唯一主动作是
@@ -29,19 +31,31 @@ class TodayPage extends StatelessWidget {
       builder: (context, _) {
         final now = DateTime.now();
         final days = services.days.sorted(now);
-        final upcoming = days.where((d) => d.daysUntil(now) >= 0).toList();
-        final next = upcoming.isEmpty ? null : upcoming.first;
+        // sorted() is ascending by days-until, so the next upcoming
+        // day is the first non-negative entry — no second pass
+        // recomputing lunar conversions.
+        final next = days.where((d) => d.daysUntil(now) >= 0).firstOrNull;
         final events = services.schedule.forDay(now);
-        final tasks = services.study.items.where((t) => !t.done).toList()
-          ..sort((a, b) {
-            if (a.overdue != b.overdue) return a.overdue ? -1 : 1;
-            return (a.due ?? DateTime(2100)).compareTo(b.due ?? DateTime(2100));
-          });
+        final dueReviews = services.study.dueReviews(now);
+        // Precompute overdue once per task instead of per sort
+        // comparison (the getter reads the clock each time).
+        final open =
+            [
+              for (final t in services.study.items)
+                if (!t.done) (t.overdue, t),
+            ]..sort((a, b) {
+              if (a.$1 != b.$1) return a.$1 ? -1 : 1;
+              return (a.$2.due ?? DateTime(2100)).compareTo(
+                b.$2.due ?? DateTime(2100),
+              );
+            });
+        final tasks = [for (final entry in open) entry.$2];
         final todayFocus = services.focus.today;
         const weekdays = ['星期一', '星期二', '星期三', '星期四', '星期五', '星期六', '星期日'];
         final shownEvents = events.take(3).toList();
         final shownTasks = tasks.take(3).toList();
         return ModulePage(
+          storageId: 'today',
           children: [
             // 大日期：页面主角，星期右对齐落在日期下方。
             Semantics(
@@ -51,6 +65,13 @@ class TodayPage extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
+                    Text(
+                      weekdays[now.weekday - 1],
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
                     FittedBox(
                       fit: BoxFit.scaleDown,
                       alignment: Alignment.centerLeft,
@@ -65,13 +86,6 @@ class TodayPage extends StatelessWidget {
                         ),
                       ),
                     ),
-                    Text(
-                      weekdays[now.weekday - 1],
-                      textAlign: TextAlign.end,
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        color: scheme.onSurfaceVariant,
-                      ),
-                    ),
                   ],
                 ),
               ),
@@ -83,6 +97,10 @@ class TodayPage extends StatelessWidget {
                 days: next.daysUntil(now),
                 onTap: () => onGoTab(1),
               ),
+              const SizedBox(height: LayoutTokens.sectionGap),
+            ],
+            if (dueReviews.isNotEmpty) ...[
+              ReviewSection(tasks: dueReviews),
               const SizedBox(height: LayoutTokens.sectionGap),
             ],
             SectionHeader(
@@ -118,9 +136,20 @@ class TodayPage extends StatelessWidget {
                       ? null
                       : '${shownTasks[i].due!.month}月${shownTasks[i].due!.day}日',
                   overdue: shownTasks[i].overdue,
-                  onToggle: () {
-                    shownTasks[i].done = true;
-                    services.study.update(shownTasks[i]);
+                  onToggle: () async {
+                    // Draft + awaited write with feedback: mutating
+                    // the live task first showed it done even when
+                    // persistence failed, with an unhandled error.
+                    final messenger = ScaffoldMessenger.maybeOf(context);
+                    final draft = StudyTask.fromJson(shownTasks[i].toJson())
+                      ..done = true;
+                    try {
+                      await services.study.update(draft);
+                    } catch (_) {
+                      messenger?.showSnackBar(
+                        const SnackBar(content: Text('保存失败，请重试。')),
+                      );
+                    }
                   },
                   onTap: () => onGoTab(1),
                 ),
@@ -129,15 +158,17 @@ class TodayPage extends StatelessWidget {
             const SizedBox(height: LayoutTokens.sectionGap),
             FilledButton.icon(
               onPressed: () => onGoTab(3),
-              icon: const Icon(Icons.play_arrow_rounded, size: 22),
+              icon: const Icon(CupertinoIcons.play_fill, size: 22),
               label: Text('开始专注 ${services.focus.focusMinutes}:00'),
               style: FilledButton.styleFrom(
                 // Explicit system blue capsule: the theme primary is
                 // muted and read as grey-blue in screenshots.
-                backgroundColor: kSystemBlue,
+                backgroundColor: accentOf(context),
                 foregroundColor: Colors.white,
                 elevation: 0,
-                minimumSize: const Size.fromHeight(56),
+                minimumSize: const Size.fromHeight(
+                  DesignTokens.primaryButtonHeight,
+                ),
                 textStyle: theme.textTheme.titleMedium?.copyWith(
                   fontWeight: FontWeight.w600,
                 ),
@@ -273,15 +304,15 @@ class _EventRow extends StatelessWidget {
         constraints: const BoxConstraints(minHeight: 56),
         child: Row(
           children: [
-            const SizedBox(
+            SizedBox(
               width: 48,
               child: Center(
                 child: DecoratedBox(
                   decoration: BoxDecoration(
-                    color: kSystemBlue,
+                    color: accentOf(context),
                     shape: BoxShape.circle,
                   ),
-                  child: SizedBox(width: 8, height: 8),
+                  child: const SizedBox(width: 8, height: 8),
                 ),
               ),
             ),
@@ -328,7 +359,7 @@ class _TaskRow extends StatelessWidget {
         children: [
           IconButton(
             onPressed: onToggle,
-            icon: const Icon(Icons.circle_outlined, size: 26),
+            icon: const Icon(CupertinoIcons.circle, size: 26),
             tooltip: '完成任务',
             color: scheme.onSurfaceVariant,
             constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
@@ -431,7 +462,11 @@ class _EmptyLine extends StatelessWidget {
                 ],
               ),
             ),
-            Icon(Icons.chevron_right, size: 20, color: scheme.onSurfaceVariant),
+            Icon(
+              CupertinoIcons.chevron_right,
+              size: 20,
+              color: scheme.onSurfaceVariant,
+            ),
           ],
         ),
       ),

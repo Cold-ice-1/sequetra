@@ -73,6 +73,8 @@ jobs:
           cp tool/proguard-rules.pro android/app/proguard-rules.pro
           sed -i 's|signingConfig = signingConfigs.getByName("debug")|signingConfig = signingConfigs.getByName("debug")\n            isMinifyEnabled = true\n            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")|' android/app/build.gradle.kts
           grep -q 'proguard-rules.pro' android/app/build.gradle.kts
+          grep -q 'abiFilters += "arm64-v8a"' android/app/build.gradle.kts
+          grep -q 'useLegacyPackaging = true' android/app/build.gradle.kts
       - name: Install dependencies
         run: flutter pub get
       - name: Analyze
@@ -80,9 +82,18 @@ jobs:
       - name: Unit tests
         run: flutter test
       - name: Build debug APK
-        run: flutter build apk --debug
+        run: flutter build apk --debug --target-platform android-arm64
       - name: Build release APK (R8 integrity)
-        run: flutter build apk --release
+        run: flutter build apk --release --target-platform android-arm64
+      - name: Release APK size gate (20 MB)
+        run: |
+          SIZE=$(stat -c%s build/app/outputs/flutter-apk/app-release.apk)
+          LIMIT=$((20 * 1024 * 1024))
+          echo "app-release.apk: $SIZE bytes (limit: $LIMIT bytes)"
+          if [ "$SIZE" -gt "$LIMIT" ]; then
+            echo "::error::Release APK exceeds 20 MB: $SIZE bytes > $LIMIT bytes"
+            exit 1
+          fi
       - name: Verify release dex (JNI signature gate)
         run: |
           DEXDUMP=$(ls "$ANDROID_HOME"/build-tools/*/dexdump | sort -V | tail -1)

@@ -62,7 +62,8 @@ Future<void> _saveAboveKeyboard(WidgetTester tester) async {
   final save = find.ancestor(
     of: find.text('保存'),
     matching: find.byWidgetPredicate(
-        (w) => w is ButtonStyleButton || w is LiquidGlassButton),
+      (w) => w is ButtonStyleButton || w is LiquidGlassButton,
+    ),
   );
   await tester.scrollUntilVisible(
     save,
@@ -106,7 +107,9 @@ void main() {
     (tester) async {
       _phone(tester);
       final prefs = await _showPage(tester, const SchedulePage());
-      await tester.tap(find.byTooltip('新建日程'));
+      // Add lives in the shell's fixed header (1.3.0); standalone
+      // page tests drive the same entry the header calls.
+      tester.state<SchedulePageState>(find.byType(SchedulePage)).openNewEvent();
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField).first, '复习课程');
       await tester.enterText(find.byType(TextField).last, '带上笔记');
@@ -143,7 +146,14 @@ void main() {
         },
       );
       final edit = find.byTooltip('编辑');
-      await tester.ensureVisible(edit);
+      // Study page now leads with next-step/entries/heatmap, so the
+      // task row starts below the fold.
+      await tester.scrollUntilVisible(
+        edit,
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
       await tester.tap(edit);
       await tester.pumpAndSettle();
       final originalJson = prefs.getString('seq.study.v1');
@@ -153,7 +163,12 @@ void main() {
       await tester.pumpAndSettle();
       await _keyboard(tester, 0);
       expect(prefs.getString('seq.study.v1'), originalJson);
-      await tester.ensureVisible(edit);
+      await tester.scrollUntilVisible(
+        edit,
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
       await tester.tap(edit);
       await tester.pumpAndSettle();
       expect(
@@ -300,10 +315,10 @@ void main() {
     expect(content.bottom, lessThanOrEqualTo(360 - 24));
     expect(
       content.top,
-      greaterThan(360 / 2),
-      reason: 'Short forms should not expand to fill the screen.',
+      lessThan(360 / 2),
+      reason: 'All add windows open at the unified near-full height.',
     );
-    await tester.tapAt(const Offset(320, 50));
+    await tester.tapAt(const Offset(320, 8));
     await tester.pumpAndSettle();
     expect(result, isNull);
     expect(find.byType(BottomSheet), findsNothing);

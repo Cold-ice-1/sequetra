@@ -11,6 +11,8 @@ import 'package:xushi/pages/page_widgets.dart';
 import 'package:xushi/pages/schedule_page.dart';
 import 'package:xushi/pages/study_page.dart';
 import 'package:xushi/pages/today_page.dart';
+import 'package:xushi/theme/scheme_factory.dart';
+import 'package:xushi/theme/theme_settings.dart';
 
 Future<Services> _mount(WidgetTester tester, Widget page) async {
   tester.view.devicePixelRatio = 1;
@@ -55,6 +57,15 @@ Future<Services> _mount(WidgetTester tester, Widget page) async {
   });
   await tester.pumpWidget(
     MaterialApp(
+      theme: SchemeFactory.themeData(
+        SchemeFactory.generate(
+          seedArgb: xushiDefaultSeed,
+          brightness: Brightness.light,
+          style: XushiColorStyle.tinted,
+          pureBlack: false,
+        ),
+        null,
+      ),
       home: Scaffold(
         body: ServicesScope(services: services, child: page),
       ),

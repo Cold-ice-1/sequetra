@@ -16,16 +16,17 @@ const _studyKey = 'flutter.seq.study.v1';
 const _error = '删除失败，请重试。';
 
 StudyTask _original() => StudyTask(
-        id: 'edited',
-        title: '原学习任务',
-        done: true,
-        due: DateTime(2030, 6, 12),
-        repeatLabel: '每周',
-        subtasks: [
-          SubTask(title: '完成第一步', done: true),
-          SubTask(title: '待办第二步'),
-          SubTask(title: '完成第三步', done: true)
-        ]);
+  id: 'edited',
+  title: '原学习任务',
+  done: true,
+  due: DateTime(2030, 6, 12),
+  repeatLabel: '每周',
+  subtasks: [
+    SubTask(title: '完成第一步', done: true),
+    SubTask(title: '待办第二步'),
+    SubTask(title: '完成第三步', done: true),
+  ],
+);
 StudyTask _other() => StudyTask(id: 'kept', title: '保留任务');
 
 class _Disk {
@@ -65,10 +66,12 @@ class _Disk {
   }
 }
 
-Future<(_Disk, Services)> _mount(WidgetTester tester,
-    {Size size = const Size(600, 1200),
-    double scale = 1,
-    int extraTasks = 0}) async {
+Future<(_Disk, Services)> _mount(
+  WidgetTester tester, {
+  Size size = const Size(600, 1200),
+  double scale = 1,
+  int extraTasks = 0,
+}) async {
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = size;
   tester.view.viewPadding = const FakeViewPadding(top: 24, bottom: 24);
@@ -84,8 +87,10 @@ Future<(_Disk, Services)> _mount(WidgetTester tester,
         StudyTask(id: 'extra-$i', title: '滚动测试任务 $i').toJson(),
     ]);
   }
-  tester.binding.defaultBinaryMessenger
-      .setMockMethodCallHandler(_channel, disk.handle);
+  tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+    _channel,
+    disk.handle,
+  );
   final services = await Services.load();
   addTearDown(() async {
     await tester.pumpWidget(const SizedBox.shrink());
@@ -93,44 +98,63 @@ Future<(_Disk, Services)> _mount(WidgetTester tester,
     services.study.dispose();
     services.schedule.dispose();
     services.focus.dispose();
-    tester.binding.defaultBinaryMessenger
-        .setMockMethodCallHandler(_channel, null);
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      _channel,
+      null,
+    );
     SharedPreferences.resetStatic();
   });
-  await tester.pumpWidget(MaterialApp(
-    builder: (context, child) => MediaQuery(
-      data:
-          MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(scale)),
-      child: child!,
-    ),
-    home: Scaffold(
+  await tester.pumpWidget(
+    MaterialApp(
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(context)
+            .copyWith(textScaler: TextScaler.linear(scale)),
+        child: child!,
+      ),
+      home: Scaffold(
         body: ServicesScope(
-            services: services, child: StudyPage(onNewTask: () {}))),
-  ));
+          services: services,
+          child: StudyPage(onNewTask: () {}),
+        ),
+      ),
+    ),
+  );
   await tester.pumpAndSettle();
   return (disk, services);
 }
 
 Finder _sheet(Finder matching) =>
     find.descendant(of: find.byType(BottomSheet), matching: matching);
-Finder _field(String label) => _sheet(find.byWidgetPredicate(
-    (widget) => widget is TextField && widget.decoration?.labelText == label));
-Finder _button(String label) => _sheet(find.byWidgetPredicate((widget) =>
-    (widget is ButtonStyleButton || widget is LiquidGlassButton) &&
-    (widget as dynamic).child is Text &&
-    ((widget as dynamic).child as Text).data == label));
+Finder _field(String label) => _sheet(
+  find.byWidgetPredicate(
+    (widget) => widget is TextField && widget.decoration?.labelText == label,
+  ),
+);
+Finder _button(String label) => _sheet(
+  find.byWidgetPredicate(
+    (widget) =>
+        (widget is ButtonStyleButton || widget is LiquidGlassButton) &&
+        (widget as dynamic).child is Text &&
+        ((widget as dynamic).child as Text).data == label,
+  ),
+);
 Future<void> _reach(WidgetTester tester, Finder target) async {
   final scroll = find.byType(BottomSheet).evaluate().isNotEmpty
       ? _sheet(find.byType(Scrollable)).first
       : find.byType(Scrollable).first;
   for (var i = 0; i < 40; i++) {
     if (target.evaluate().isNotEmpty &&
-        target.hitTestable().evaluate().isNotEmpty) return;
+        target.hitTestable().evaluate().isNotEmpty)
+      return;
     final viewport = tester.getRect(scroll);
-    final above = target.evaluate().isNotEmpty &&
+    final above =
+        target.evaluate().isNotEmpty &&
         tester.getRect(target).center.dy < viewport.top;
-    await tester.timedDragFrom(Offset(viewport.left + 8, viewport.center.dy),
-        Offset(0, above ? 150 : -150), const Duration(milliseconds: 350));
+    await tester.timedDragFrom(
+      Offset(viewport.left + 8, viewport.center.dy),
+      Offset(0, above ? 150 : -150),
+      const Duration(milliseconds: 350),
+    );
     await tester.pumpAndSettle();
   }
   fail('Task form control not reachable: $target');
@@ -161,94 +185,105 @@ Finder _delete([String id = 'edited']) => _card(id, find.byTooltip('删除'));
 void main() {
   for (final throwing in [false, true]) {
     testWidgets(
-        'delete ${throwing ? 'exception' : 'false'} retains data and retries',
-        (tester) async {
-      final (disk, services) = await _mount(tester);
-      final before = Map<String, Object>.of(disk.data);
-      final original = services.study.items.first;
-      final sub = original.subtasks.first;
-      disk.reject = true;
-      disk.throwing = throwing;
-      await _tap(tester, _delete());
-      expect(services.study.items.first, same(original));
-      expect(original.subtasks.first, same(sub));
-      expect(original.toJson(), _original().toJson());
-      expect(disk.data, before);
-      expect(find.text(_error), findsOneWidget);
-      expect(_retry, findsOneWidget);
-      expect(disk.taskWrites, 1);
-      expect(tester.takeException(), isNull);
-      disk.reject = false;
-      await _tap(tester, _retry);
-      expect(find.byKey(const ValueKey('edited')), findsNothing);
-      expect(find.text(_error), findsNothing);
-      expect((await _reload()).items.map((item) => item.toJson()),
-          [_other().toJson()]);
-      expect(disk.taskWrites, 2);
-      await _tap(tester, _delete('kept'));
-      expect(find.text('还没有任务'), findsOneWidget);
-      expect((await _reload()).items, isEmpty);
-      expect(disk.data[_studyKey], '[]');
-      expect(disk.taskWrites, 3);
-      expect(disk.writes.every((key) => key == _studyKey), isTrue);
-      expect(tester.takeException(), isNull);
-    });
+      'delete ${throwing ? 'exception' : 'false'} retains data and retries',
+      (tester) async {
+        final (disk, services) = await _mount(tester);
+        final before = Map<String, Object>.of(disk.data);
+        final original = services.study.items.first;
+        final sub = original.subtasks.first;
+        disk.reject = true;
+        disk.throwing = throwing;
+        await _tap(tester, _delete());
+        expect(services.study.items.first, same(original));
+        expect(original.subtasks.first, same(sub));
+        expect(original.toJson(), _original().toJson());
+        expect(disk.data, before);
+        expect(find.text(_error), findsOneWidget);
+        expect(_retry, findsOneWidget);
+        expect(disk.taskWrites, 1);
+        expect(tester.takeException(), isNull);
+        disk.reject = false;
+        await _tap(tester, _retry);
+        expect(find.byKey(const ValueKey('edited')), findsNothing);
+        expect(find.text(_error), findsNothing);
+        expect((await _reload()).items.map((item) => item.toJson()), [
+          _other().toJson(),
+        ]);
+        expect(disk.taskWrites, 2);
+        await _tap(tester, _delete('kept'));
+        expect(find.text('还没有任务'), findsOneWidget);
+        expect((await _reload()).items, isEmpty);
+        expect(disk.data[_studyKey], '[]');
+        expect(disk.taskWrites, 3);
+        expect(disk.writes.every((key) => key == _studyKey), isTrue);
+        expect(tester.takeException(), isNull);
+      },
+    );
   }
 
   testWidgets(
-      'pending deletion locks its card and preserves another queued task',
-      (tester) async {
-    for (final failing in [false, true]) {
-      final (disk, services) = await _mount(tester);
-      final before = Map<String, Object>.of(disk.data);
-      final release = Completer<void>();
-      disk.release = release;
-      await _reach(tester, _delete());
-      final point = tester.getCenter(_delete());
-      await tester.tapAt(point);
-      await tester.tapAt(point);
-      await tester.pumpAndSettle();
-      expect(disk.taskWrites, 1);
-      expect(disk.data, before);
-      expect(services.study.items.first.toJson(), _original().toJson());
-      expect(find.text('正在删除任务…'), findsOneWidget);
-      for (final tile in tester.widgetList<CheckboxListTile>(
-          _card('edited', find.byType(CheckboxListTile)))) {
-        expect(tile.onChanged, isNull);
+    'pending deletion locks its card and preserves another queued task',
+    (tester) async {
+      for (final failing in [false, true]) {
+        final (disk, services) = await _mount(tester);
+        final before = Map<String, Object>.of(disk.data);
+        final release = Completer<void>();
+        disk.release = release;
+        await _reach(tester, _delete());
+        final point = tester.getCenter(_delete());
+        await tester.tapAt(point);
+        await tester.tapAt(point);
+        await tester.pumpAndSettle();
+        expect(disk.taskWrites, 1);
+        expect(disk.data, before);
+        expect(services.study.items.first.toJson(), _original().toJson());
+        expect(find.text('正在删除任务…'), findsOneWidget);
+        for (final tile in tester.widgetList<CheckboxListTile>(
+          _card('edited', find.byType(CheckboxListTile)),
+        )) {
+          expect(tile.onChanged, isNull);
+        }
+        for (final button in tester.widgetList<IconButton>(
+          _card('edited', find.byType(IconButton)),
+        )) {
+          expect(button.onPressed, isNull);
+        }
+        await _tap(tester, _toggle('原学习任务'));
+        await _tap(tester, _toggle('待办第二步'));
+        await _tap(tester, _card('edited', find.byTooltip('编辑')));
+        expect(find.byType(BottomSheet), findsNothing);
+        expect(disk.taskWrites, 1);
+        await _tap(tester, _toggle('保留任务', id: 'kept'));
+        expect(services.study.isUpdating('kept'), isTrue);
+        expect(disk.taskWrites, 1);
+        if (failing) {
+          release.completeError(PlatformException(code: 'write_failed'));
+        } else {
+          release.complete();
+        }
+        await tester.pumpAndSettle();
+        final kept = _other()..done = true;
+        final reloaded = (await _reload()).items;
+        expect(reloaded.last.completedAt, isNotNull);
+        kept.completedAt = reloaded.last.completedAt;
+        expect(reloaded.map((item) => item.toJson()), [
+          if (failing) _original().toJson(),
+          kept.toJson(),
+        ]);
+        if (failing) {
+          expect(_retry, findsOneWidget);
+          expect(find.text(_error), findsOneWidget);
+        }
+        expect(disk.taskWrites, 2);
+        expect(find.text('正在删除任务…'), findsNothing);
+        expect(tester.takeException(), isNull);
       }
-      for (final button in tester
-          .widgetList<IconButton>(_card('edited', find.byType(IconButton)))) {
-        expect(button.onPressed, isNull);
-      }
-      await _tap(tester, _toggle('原学习任务'));
-      await _tap(tester, _toggle('待办第二步'));
-      await _tap(tester, _card('edited', find.byTooltip('编辑')));
-      expect(find.byType(BottomSheet), findsNothing);
-      expect(disk.taskWrites, 1);
-      await _tap(tester, _toggle('保留任务', id: 'kept'));
-      expect(services.study.isUpdating('kept'), isTrue);
-      expect(disk.taskWrites, 1);
-      if (failing) {
-        release.completeError(PlatformException(code: 'write_failed'));
-      } else {
-        release.complete();
-      }
-      await tester.pumpAndSettle();
-      final kept = _other()..done = true;
-      expect((await _reload()).items.map((item) => item.toJson()),
-          [if (failing) _original().toJson(), kept.toJson()]);
-      if (failing) {
-        expect(_retry, findsOneWidget);
-        expect(find.text(_error), findsOneWidget);
-      }
-      expect(disk.taskWrites, 2);
-      expect(find.text('正在删除任务…'), findsNothing);
-      expect(tester.takeException(), isNull);
-    }
-  });
+    },
+  );
 
-  testWidgets('editor and completion writes block deletion until settled',
-      (tester) async {
+  testWidgets('editor and completion writes block deletion until settled', (
+    tester,
+  ) async {
     for (final editor in [false, true]) {
       for (final failing in [false, true]) {
         final (disk, services) = await _mount(tester);
@@ -266,13 +301,18 @@ void main() {
         }
         expect(services.study.isUpdating('edited'), isTrue);
         expect(
-            tester
-                .widget<IconButton>(_card(
-                    'edited',
-                    find.byWidgetPredicate((widget) =>
-                        widget is IconButton && widget.tooltip == '删除')))
-                .onPressed,
-            isNull);
+          tester
+              .widget<IconButton>(
+                _card(
+                  'edited',
+                  find.byWidgetPredicate(
+                    (widget) => widget is IconButton && widget.tooltip == '删除',
+                  ),
+                ),
+              )
+              .onPressed,
+          isNull,
+        );
         await _tap(tester, _delete());
         expect(disk.taskWrites, 1);
         expect(disk.data, before);
@@ -284,16 +324,18 @@ void main() {
         await tester.pumpAndSettle();
         expect(services.study.isUpdating('edited'), isFalse);
         await _tap(tester, _delete());
-        expect((await _reload()).items.map((item) => item.toJson()),
-            [_other().toJson()]);
+        expect((await _reload()).items.map((item) => item.toJson()), [
+          _other().toJson(),
+        ]);
         expect(disk.taskWrites, 2);
         expect(tester.takeException(), isNull);
       }
     }
   });
 
-  testWidgets('new completion replaces failed deletion and its retry intent',
-      (tester) async {
+  testWidgets('new completion replaces failed deletion and its retry intent', (
+    tester,
+  ) async {
     final (disk, services) = await _mount(tester);
     disk.reject = true;
     await _tap(tester, _delete());
@@ -305,7 +347,9 @@ void main() {
     expect(services.study.items.first.toJson(), _original().toJson());
     disk.reject = false;
     await _tap(
-        tester, _card('edited', find.widgetWithText(TextButton, '重试保存')));
+      tester,
+      _card('edited', find.widgetWithText(TextButton, '重试保存')),
+    );
     final expected = _original();
     expected.subtasks[1].done = true;
     expect((await _reload()).items.first.toJson(), expected.toJson());
@@ -320,14 +364,16 @@ void main() {
     expect(_retry, findsOneWidget);
     disk.reject = false;
     await _tap(tester, _retry);
-    expect((await _reload()).items.map((item) => item.toJson()),
-        [_other().toJson()]);
+    expect((await _reload()).items.map((item) => item.toJson()), [
+      _other().toJson(),
+    ]);
     expect(disk.taskWrites, 6);
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('successful edit invalidates failed deletion retry',
-      (tester) async {
+  testWidgets('successful edit invalidates failed deletion retry', (
+    tester,
+  ) async {
     final (disk, _) = await _mount(tester);
     disk.reject = true;
     await _tap(tester, _delete());
@@ -347,76 +393,89 @@ void main() {
   });
 
   testWidgets(
-      'stale delete retry cannot delete an updated or same-id replacement',
-      (tester) async {
-    final (disk, services) = await _mount(tester);
-    disk.reject = true;
-    await _tap(tester, _delete());
-    await _reach(tester, _retry);
-    final point = tester.getCenter(_retry);
-    disk.reject = false;
-    final edited = _original()..title = '外部编辑后的任务';
-    await services.study.update(edited);
-    // The old retry is mounted until the next frame; touch it before rebuilding.
-    await tester.tapAt(point);
-    await tester.pumpAndSettle();
-    expect(_retry, findsNothing);
-    expect(disk.taskWrites, 2);
-    expect((await _reload()).items.first.toJson(), edited.toJson());
-    disk.reject = true;
-    await _tap(tester, _delete());
-    await _reach(tester, _retry);
-    final replacementPoint = tester.getCenter(_retry);
-    disk.reject = false;
-    await services.study.remove('edited');
-    final replacement = StudyTask(
-        id: 'edited', title: '同编号的新任务', subtasks: [SubTask(title: '新步骤')]);
-    await services.study.add(replacement);
-    await tester.tapAt(replacementPoint);
-    await tester.pumpAndSettle();
-    expect(_retry, findsNothing);
-    expect(disk.taskWrites, 5);
-    expect((await _reload()).items.last.toJson(), replacement.toJson());
-    expect(tester.takeException(), isNull);
-  });
+    'stale delete retry cannot delete an updated or same-id replacement',
+    (tester) async {
+      final (disk, services) = await _mount(tester);
+      disk.reject = true;
+      await _tap(tester, _delete());
+      await _reach(tester, _retry);
+      final point = tester.getCenter(_retry);
+      disk.reject = false;
+      final edited = _original()..title = '外部编辑后的任务';
+      await services.study.update(edited);
+      // The old retry is mounted until the next frame; touch it before rebuilding.
+      await tester.tapAt(point);
+      await tester.pumpAndSettle();
+      expect(_retry, findsNothing);
+      expect(disk.taskWrites, 2);
+      expect((await _reload()).items.first.toJson(), edited.toJson());
+      disk.reject = true;
+      await _tap(tester, _delete());
+      await _reach(tester, _retry);
+      final replacementPoint = tester.getCenter(_retry);
+      disk.reject = false;
+      await services.study.remove('edited');
+      final replacement = StudyTask(
+        id: 'edited',
+        title: '同编号的新任务',
+        subtasks: [SubTask(title: '新步骤')],
+      );
+      await services.study.add(replacement);
+      await tester.tapAt(replacementPoint);
+      await tester.pumpAndSettle();
+      expect(_retry, findsNothing);
+      expect(disk.taskWrites, 5);
+      expect((await _reload()).items.last.toJson(), replacement.toJson());
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets(
-      'disposed card lets pending deletion finish without UI exceptions',
-      (tester) async {
-    for (final failing in [false, true]) {
-      final (disk, services) = await _mount(tester);
-      final before = Map<String, Object>.of(disk.data);
-      final release = Completer<void>();
-      disk.release = release;
-      await _tap(tester, _delete());
-      expect(disk.taskWrites, 1);
-      await tester.pumpWidget(const SizedBox.shrink());
-      if (failing) {
-        release.completeError(PlatformException(code: 'write_failed'));
-      } else {
-        release.complete();
+    'disposed card lets pending deletion finish without UI exceptions',
+    (tester) async {
+      for (final failing in [false, true]) {
+        final (disk, services) = await _mount(tester);
+        final before = Map<String, Object>.of(disk.data);
+        final release = Completer<void>();
+        disk.release = release;
+        await _tap(tester, _delete());
+        expect(disk.taskWrites, 1);
+        await tester.pumpWidget(const SizedBox.shrink());
+        if (failing) {
+          release.completeError(PlatformException(code: 'write_failed'));
+        } else {
+          release.complete();
+        }
+        await tester.pumpAndSettle();
+        final expected = [if (failing) _original().toJson(), _other().toJson()];
+        expect(services.study.items.map((item) => item.toJson()), expected);
+        expect((await _reload()).items.map((item) => item.toJson()), expected);
+        if (failing) expect(disk.data, before);
+        expect(disk.taskWrites, 1);
+        expect(tester.takeException(), isNull);
       }
-      await tester.pumpAndSettle();
-      final expected = [if (failing) _original().toJson(), _other().toJson()];
-      expect(services.study.items.map((item) => item.toJson()), expected);
-      expect((await _reload()).items.map((item) => item.toJson()), expected);
-      if (failing) expect(disk.data, before);
-      expect(disk.taskWrites, 1);
-      expect(tester.takeException(), isNull);
-    }
-  });
+    },
+  );
 
-  testWidgets('pending and failed deletion survives scrolling offscreen',
-      (tester) async {
-    final (disk, services) =
-        await _mount(tester, size: const Size(400, 600), extraTasks: 18);
+  testWidgets('pending and failed deletion survives scrolling offscreen', (
+    tester,
+  ) async {
+    final (disk, services) = await _mount(
+      tester,
+      size: const Size(400, 600),
+      extraTasks: 18,
+    );
     final before = Map<String, Object>.of(disk.data);
     final release = Completer<void>();
     disk.release = release;
     await _tap(tester, _delete());
     final last = _toggle('滚动测试任务 17', id: 'extra-17');
-    await tester.scrollUntilVisible(last, 300,
-        scrollable: find.byType(Scrollable).first, maxScrolls: 40);
+    await tester.scrollUntilVisible(
+      last,
+      300,
+      scrollable: find.byType(Scrollable).first,
+      maxScrolls: 40,
+    );
     await tester.pumpAndSettle();
     expect(last.hitTestable(), findsOneWidget);
     expect(_delete().hitTestable(), findsNothing);
@@ -430,8 +489,12 @@ void main() {
       await tester.pumpAndSettle();
     }
     await _reach(tester, _retry);
-    await tester.scrollUntilVisible(last, 300,
-        scrollable: find.byType(Scrollable).first, maxScrolls: 40);
+    await tester.scrollUntilVisible(
+      last,
+      300,
+      scrollable: find.byType(Scrollable).first,
+      maxScrolls: 40,
+    );
     await tester.pumpAndSettle();
     for (var i = 0; i < 40 && _retry.hitTestable().evaluate().isEmpty; i++) {
       await tester.dragFrom(const Offset(8, 300), const Offset(0, 300));
@@ -444,10 +507,14 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('narrow double-text deletion error and retry are reachable',
-      (tester) async {
-    final (disk, services) =
-        await _mount(tester, size: const Size(320, 568), scale: 2);
+  testWidgets('narrow double-text deletion error and retry are reachable', (
+    tester,
+  ) async {
+    final (disk, services) = await _mount(
+      tester,
+      size: const Size(320, 568),
+      scale: 2,
+    );
     final before = Map<String, Object>.of(disk.data);
     disk.reject = true;
     await _tap(tester, _delete());
@@ -464,8 +531,9 @@ void main() {
     disk.reject = false;
     await _tap(tester, _retry);
     expect(find.text(_error), findsNothing);
-    expect((await _reload()).items.map((item) => item.toJson()),
-        [_other().toJson()]);
+    expect((await _reload()).items.map((item) => item.toJson()), [
+      _other().toJson(),
+    ]);
     expect(disk.taskWrites, 2);
     expect(tester.takeException(), isNull);
   });

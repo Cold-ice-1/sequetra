@@ -157,9 +157,11 @@ class DaysRepo extends JsonRepo<ImportantDay> {
   ImportantDay decode(Map<String, dynamic> j) => ImportantDay.fromJson(j);
 
   List<ImportantDay> sorted(DateTime now) {
-    final list = [...items];
-    list.sort((a, b) => a.daysUntil(now).compareTo(b.daysUntil(now)));
-    return list;
+    // Precompute: daysUntil runs lunar conversion, and a sort
+    // comparator would recompute it O(n log n) times per build.
+    final keyed = [for (final day in items) (day.daysUntil(now), day)]
+      ..sort((a, b) => a.$1.compareTo(b.$1));
+    return [for (final entry in keyed) entry.$2];
   }
 
   Future<void> add(ImportantDay day) => _changeItems((next) => next.add(day));
@@ -229,7 +231,52 @@ class StudyRepo extends JsonRepo<StudyTask> {
 
   int get doneCount => items.where((e) => e.done).length;
 
-  Future<void> add(StudyTask task) => _changeItems((next) => next.add(task));
+  /// Entries whose forgetting-curve review is due today or earlier,
+  /// most overdue first. Computed on open — no background work.
+  List<StudyTask> dueReviews([DateTime? today]) {
+    final day = ReviewPlan.dayOf(today ?? DateTime.now());
+    final due =
+        items.where((t) => !t.done && (t.review?.isDue(day) ?? false)).toList()
+          ..sort((a, b) => a.review!.nextDue.compareTo(b.review!.nextDue));
+    return due;
+  }
+
+  /// 今天记了啥: entries created today, newest first.
+  List<StudyTask> createdToday([DateTime? today]) {
+    final day = ReviewPlan.dayOf(today ?? DateTime.now());
+    return items.where((t) => ReviewPlan.dayOf(t.createdAt) == day).toList()
+      ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+  }
+
+  Future<void> add(StudyTask task) {
+    if (task.createdAt.millisecondsSinceEpoch == 0) {
+      task.createdAt = DateTime.now();
+    }
+    if (task.done && task.completedAt == null) {
+      task.completedAt = DateTime.now();
+    }
+    return _changeItems((next) => next.add(task));
+  }
+
+  /// Per-day study activity for the heatmap: completed tasks +
+  /// review judgements + new 记单词/日志 entries, keyed by local
+  /// calendar day. Only the latest review judgement per entry is
+  /// retained by the model, so older review days are not invented.
+  Map<DateTime, int> activityByDay() {
+    final counts = <DateTime, int>{};
+    void bump(DateTime? at) {
+      if (at == null || at.millisecondsSinceEpoch == 0) return;
+      final day = ReviewPlan.dayOf(at);
+      counts[day] = (counts[day] ?? 0) + 1;
+    }
+
+    for (final task in items) {
+      bump(task.completedAt);
+      bump(task.review?.lastReviewedAt);
+      if (task.kind != StudyKind.task) bump(task.createdAt);
+    }
+    return counts;
+  }
 
   Future<void> update(StudyTask task) async {
     final snapshot = StudyTask.fromJson(task.toJson());
@@ -239,6 +286,14 @@ class StudyRepo extends JsonRepo<StudyTask> {
       await _changeItems((next) {
         final index = next.indexWhere((item) => item.id == snapshot.id);
         if (index < 0) throw StateError('Cannot update a missing study task');
+        // Stamp/clear completion time on the done transition so the
+        // heatmap records the day the work actually finished.
+        final wasDone = next[index].done;
+        if (snapshot.done && !wasDone) {
+          snapshot.completedAt = DateTime.now();
+        } else if (!snapshot.done && wasDone) {
+          snapshot.completedAt = null;
+        }
         next[index] = snapshot;
       });
     } finally {
@@ -367,6 +422,17 @@ class FocusRepo extends ChangeNotifier {
       _historySubscribed = false;
     }
     super.dispose();
+  }
+
+  /// Next phase/cycle after [settleExpiredSession] settled a session at
+  /// startup, consumed once by the focus page on first restore so it
+  /// opens on the break (or focus) the expired phase advanced to.
+  ({int phase, int cycle})? _settledAdvance;
+
+  ({int phase, int cycle})? takeSettledAdvance() {
+    final advance = _settledAdvance;
+    _settledAdvance = null;
+    return advance;
   }
 
   int focusMinutes = 25;
@@ -553,10 +619,13 @@ class FocusRepo extends ChangeNotifier {
         historyState.failedRaw = null;
       }
       historyState.loadFailed = false;
-      focusMinutes = focus;
-      shortBreakMinutes = short;
-      longBreakMinutes = long;
-      cyclesBeforeLong = cycles;
+      // Clamp to the stepper range: a corrupt/imported 0 or
+      // negative would leave a phase that can never start, and a
+      // huge value breaks the dial layout.
+      focusMinutes = focus.clamp(1, 180);
+      shortBreakMinutes = short.clamp(1, 180);
+      longBreakMinutes = long.clamp(1, 180);
+      cyclesBeforeLong = cycles.clamp(1, 99);
       _loaded = true;
       _loadFailed = false;
     } catch (error) {
@@ -778,6 +847,35 @@ class FocusRepo extends ChangeNotifier {
         'Cannot recover focus settlement (${error.runtimeType}); data retained',
       );
     }
+  }
+
+  /// Settles a running session whose end time passed while the app was
+  /// away, without waiting for the focus page to be built (tab pages now
+  /// build lazily, so an expired session must not sit unsettled until
+  /// the user opens 专注）. Returns the completed phase (0 focus, 1/2
+  /// break) or null when nothing settled. Errors propagate; the stored
+  /// session is retained by [settleSession] for a later retry.
+  Future<int?> settleExpiredSession() async {
+    _ensureLoaded();
+    final snapshot = session;
+    if (snapshot == null) return null;
+    if (snapshot['running'] != true) return null;
+    final endAtMs = snapshot['endAtMs'];
+    if (endAtMs is! int) return null;
+    if (endAtMs > DateTime.now().millisecondsSinceEpoch) return null;
+    final phase = ((snapshot['phase'] as int?) ?? 0).clamp(0, 2);
+    final cycle = ((snapshot['cycle'] as int?) ?? 0).clamp(0, 100000);
+    final settled = await settleSession(
+      snapshot,
+      minutes: phase == 0 ? focusMinutes : null,
+    );
+    if (!settled) return null;
+    final nextCycle = cycle + (phase == 0 ? 1 : 0);
+    final nextPhase = phase == 0
+        ? (nextCycle % effectiveCycles == 0 ? 2 : 1)
+        : 0;
+    _settledAdvance = (phase: nextPhase, cycle: nextCycle);
+    return phase;
   }
 
   Future<void> saveSettings() async {

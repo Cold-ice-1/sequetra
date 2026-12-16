@@ -11,6 +11,7 @@ import 'package:flutter/services.dart';
 import '../motion/motion.dart';
 import '../theme/design_tokens.dart';
 import '../theme/theme_settings.dart';
+import 'global_glass.dart';
 
 class DockItem {
   const DockItem(this.icon, this.label);
@@ -258,7 +259,7 @@ class _DockSpring {
 /// effect order is blur -> SDF lens refraction (no vibrancy, no
 /// chromatic aberration at any level — quiet, even, fringe-free).
 /// Ultra keeps Kyant-scale optics (panel blur 8, lens 20/18; pill
-/// lens 10/12) but not its neutral-white container: on Sequetra's
+/// lens 10/14) but not its neutral-white container: on Sequetra's
 /// tinted pages a #FAFAFA slab and a grey rest pill read as a
 /// foreign object, so the container and pill surfaces are resolved
 /// from the theme's primary-container hue and the pill keeps a
@@ -294,7 +295,6 @@ class DockLiquidStyle {
     required ColorScheme scheme,
     bool highContrast = false,
   }) {
-    final dark = scheme.brightness == Brightness.dark;
     if (level == XushiGlassLevel.none) {
       return DockLiquidStyle(
         level: level,
@@ -312,38 +312,39 @@ class DockLiquidStyle {
       );
     }
     final ultra = level == XushiGlassLevel.ultra;
-    // Themed container: blend the page surface toward the primary
-    // container so the glass belongs to the same palette as the
-    // cards above it instead of Kyant's neutral #FAFAFA / #121212.
-    // Standard is more opaque so its weaker lens still reads. High
-    // contrast raises opacity for legibility but never disables the
-    // refraction the user explicitly selected.
-    // Translucent system material over the grouped background.
-    final baseAlpha = ultra ? 0.42 : 0.68;
-    final alpha = highContrast ? math.min(baseAlpha + 0.18, 0.96) : baseAlpha;
-    final containerBase = dark
-        ? const Color(0xFF1C1C1E)
-        : const Color(0xFFF9F9FB);
+    // Panel optics are the shared chrome recipe (see
+    // [ChromeGlassStyle]): the Dock panel and the top bar resolve
+    // blur, lens and surface tint through the same factory, so the
+    // pair is identical glass in floating and edge style alike.
+    // Clearer than 1.2.2 (ultra 0.42 -> 0.40, standard 0.68 ->
+    // 0.60) with a stronger edge highlight and lighter shadow —
+    // paint values only, no extra backdrop sample.
+    final chrome = ChromeGlassStyle.resolve(
+      level: level,
+      scheme: scheme,
+      highContrast: highContrast,
+    );
     return DockLiquidStyle(
       level: level,
       // Quiet, even refraction: moderate lens, and chromatic
       // aberration is OFF at every level — no rainbow fringe.
-      panelBlur: ultra ? 8 : 4,
-      panelLensHeight: ultra ? 20 : 12,
-      panelLensAmount: ultra ? 18 : 10,
+      panelBlur: chrome.blur,
+      panelLensHeight: chrome.lensHeight,
+      panelLensAmount: chrome.lensAmount,
+      // Pill lens at the perf-guard ceiling (height <= 10,
+      // amount <= 14): lens values are shader uniforms, so the
+      // stronger droplet bend costs no extra backdrop work.
       pillLensHeight: ultra ? 10 : 8,
-      pillLensAmount: ultra ? 12 : 8,
+      pillLensAmount: ultra ? 14 : 10,
       chromaticAberration: false,
-      containerColor: containerBase.withValues(alpha: alpha),
-      // Accent-tinted translucent pill surface: visible as glass at
-      // rest, never the flat grey of Kyant's black-alpha surface.
-      // Clearer surface: the resident lens must be seen bending the
-      // backdrop, not hidden under an opaque tint. Same lens caps
+      containerColor: chrome.surfaceColor,
       // Water-droplet pill: pale-blue translucent lens surface
-      // (primaryContainer), clearer at ultra so the refraction —
-      // not an opaque tint — is what the eye sees.
+      // (primaryContainer), clearer than 1.2.2 (ultra 0.45 ->
+      // 0.38, standard 0.65 -> 0.55) so the resident lens is seen
+      // bending the backdrop through a soft blue tint, never
+      // hidden under an opaque fill or Kyant's flat grey.
       pillSurfaceColor: scheme.primaryContainer.withValues(
-        alpha: ultra ? 0.45 : 0.65,
+        alpha: ultra ? 0.38 : 0.55,
       ),
       // Resident rest lens: the pill refracts before any press, then
       // grows to full strength while pressed/travelling.
@@ -383,6 +384,13 @@ class DockLiquidStyle {
 /// degrades to blur + tint, which is a capability limit, not a
 /// setting override. At [XushiGlassLevel.none] this is a clean solid
 /// themed surface with no backdrop work.
+///
+/// Floating/edge treatment is the shared chrome treatment (see
+/// [ChromeGlassTokens]), identical to the top bar's: corner radius,
+/// shadow and the inner-edge hairline all interpolate on the morph
+/// value [floatingT] (1 floating capsule, 0 edge bar) instead of
+/// popping when the style flips, and the glass recipe itself is
+/// [ChromeGlassStyle] in both styles.
 class DockLiquidSurface extends StatelessWidget {
   const DockLiquidSurface({
     super.key,
@@ -390,6 +398,8 @@ class DockLiquidSurface extends StatelessWidget {
     required this.floating,
     required this.backdrop,
     required this.child,
+    this.floatingT,
+    this.height = ChromeGlassTokens.height,
   });
 
   final XushiGlassLevel level;
@@ -397,60 +407,92 @@ class DockLiquidSurface extends StatelessWidget {
   final Backdrop backdrop;
   final Widget child;
 
+  /// Morph value 1 floating / 0 edge; defaults to the [floating]
+  /// endpoint for callers that do not animate the switch.
+  final double? floatingT;
+
+  /// Bar height the capsule radius derives from.
+  final double height;
+
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final style = DockLiquidStyle.resolve(
+    final t = (floatingT ?? (floating ? 1.0 : 0.0)).clamp(0.0, 1.0);
+    final radius = ChromeGlassTokens.radiusFor(height, t);
+    final chrome = ChromeGlassStyle.resolve(
       level: level,
       scheme: scheme,
       highContrast: MediaQuery.highContrastOf(context),
     );
-    if (!style.isGlass) {
-      final radius = BorderRadius.circular(floating ? 32 : 0);
-      return DecoratedBox(
+    final Widget surface;
+    if (!chrome.isGlass) {
+      surface = DecoratedBox(
         decoration: BoxDecoration(
-          color: style.containerColor,
-          borderRadius: radius,
-          border: floating
-              ? Border.all(
-                  color: scheme.outlineVariant.withValues(alpha: 0.65),
-                  width: 0.8,
-                )
-              : Border(
-                  top: BorderSide(
-                    color: scheme.outlineVariant.withValues(alpha: 0.65),
-                    width: 0.8,
-                  ),
-                ),
-          boxShadow: floating
-              ? GlassTokens.dockShadows(scheme.brightness)
-              : null,
+          color: chrome.surfaceColor,
+          borderRadius: BorderRadius.circular(radius),
+          border: Border.all(
+            color: scheme.outlineVariant.withValues(
+              alpha: ChromeGlassTokens.solidBorderAlpha * t,
+            ),
+            width: ChromeGlassTokens.hairlineWidth,
+          ),
+          boxShadow: ChromeGlassTokens.solidShadows(
+            scheme.brightness,
+            scale: t,
+          ),
         ),
         child: child,
       );
+    } else {
+      surface = DrawBackdrop(
+        backdrop: backdrop,
+        // Radius morphs capsule -> rectangle on the same t as the
+        // margins; at t=1 the radius is half the height, i.e. a
+        // true capsule — the top bar's exact treatment.
+        shape: () => RoundedRectangle(radius),
+        // No vibrancy(): its saturation lift coloured the fringe.
+        // Blur + lens only — quiet, even, colour-neutral refraction.
+        effects: (scope) => scope
+          ..blur(chrome.blur)
+          ..lens(chrome.lensHeight, chrome.lensAmount),
+        highlight: () =>
+            Highlight.standard.copyWith(alpha: chrome.highlightAlpha),
+        // Floating capsule casts the light chrome shadow; the edge
+        // bar sits flush and casts none.
+        shadow: () =>
+            GlassShadow.standard.copyWith(alpha: chrome.shadowAlpha * t),
+        innerShadow: () => GlassInnerShadow(
+          radius: chrome.innerShadowRadius,
+          alpha: chrome.innerShadowAlpha,
+        ),
+        quality: GlassQuality.liquid,
+        onDrawSurface: (canvas, size) {
+          canvas.drawRect(
+            Offset.zero & size,
+            Paint()..color = chrome.surfaceColor,
+          );
+        },
+        isolateSurface: false,
+        child: child,
+      );
     }
-    return DrawBackdrop(
-      backdrop: backdrop,
-      shape: () => floating ? const Capsule() : const Rectangle(),
-      // No vibrancy(): its saturation lift coloured the fringe.
-      // Blur + lens only — quiet, even, colour-neutral refraction.
-      effects: (scope) => scope
-        ..blur(style.panelBlur)
-        ..lens(style.panelLensHeight, style.panelLensAmount),
-      highlight: () => Highlight.standard.copyWith(
-        alpha: level == XushiGlassLevel.ultra ? 0.65 : 0.5,
+    if (t >= 0.99) return surface;
+    // Edge bar hairline along the top (inner edge), fading in as
+    // the capsule expands to meet the edges — mirror of the top
+    // bar's bottom hairline, same width and alpha.
+    return DecoratedBox(
+      position: DecorationPosition.foreground,
+      decoration: BoxDecoration(
+        border: Border(
+          top: BorderSide(
+            color: scheme.outlineVariant.withValues(
+              alpha: ChromeGlassTokens.hairlineAlpha * (1 - t),
+            ),
+            width: ChromeGlassTokens.hairlineWidth,
+          ),
+        ),
       ),
-      shadow: () => GlassShadow.standard.copyWith(alpha: 0.4),
-      innerShadow: () => GlassInnerShadow(radius: 6, alpha: 0.22),
-      quality: GlassQuality.liquid,
-      onDrawSurface: (canvas, size) {
-        canvas.drawRect(
-          Offset.zero & size,
-          Paint()..color = style.containerColor,
-        );
-      },
-      isolateSurface: false,
-      child: child,
+      child: surface,
     );
   }
 }
@@ -518,7 +560,7 @@ class DockLiquidLens extends StatelessWidget {
           boxShadow: [
             BoxShadow(
               color: Colors.black.withValues(
-                alpha: scheme.brightness == Brightness.dark ? 0.34 : 0.14,
+                alpha: scheme.brightness == Brightness.dark ? 0.28 : 0.10,
               ),
               blurRadius: 10,
               offset: const Offset(0, 4),
@@ -550,14 +592,16 @@ class DockLiquidLens extends StatelessWidget {
         }
       },
       // Standing highlight rim: visible at rest, full while pressed
-      // or travelling. Paint values only — no extra backdrop sample.
+      // or travelling. Stronger rim + lighter shadow than 1.2.2 —
+      // the iOS 27 pill reads by its edge light, not by a drop
+      // shadow. Paint values only — no extra backdrop sample.
       highlight: () =>
-          Highlight.standard.copyWith(alpha: 0.55 + 0.25 * progress),
+          Highlight.standard.copyWith(alpha: 0.65 + 0.25 * progress),
       shadow: () =>
-          GlassShadow.standard.copyWith(alpha: 0.35 + 0.35 * progress),
+          GlassShadow.standard.copyWith(alpha: 0.22 + 0.28 * progress),
       innerShadow: () => GlassInnerShadow(
         radius: 5 + 3 * progress,
-        alpha: 0.35 + 0.30 * progress,
+        alpha: 0.28 + 0.24 * progress,
       ),
       quality: GlassQuality.liquid,
       receivesLight: false,
@@ -578,12 +622,13 @@ class DockLiquidLens extends StatelessWidget {
           rect,
           Paint()
             ..color = style.accentColor.withValues(
-              alpha: 0.05 - 0.03 * progress,
+              alpha: 0.07 - 0.04 * progress,
             ),
         );
         // Painted rim light inside the capsule edge, so the lens
         // contour reads even over a plain backdrop where refraction
-        // alone has nothing to bend.
+        // alone has nothing to bend. Whiter and stronger than
+        // 1.2.2: a soft blue-white edge over the pale-blue tint.
         final rimRect = rect.deflate(0.75);
         canvas.drawRRect(
           RRect.fromRectAndRadius(rimRect, Radius.circular(rimRect.height / 2)),
@@ -593,8 +638,8 @@ class DockLiquidLens extends StatelessWidget {
             ..color = Color.lerp(
               Colors.white,
               style.accentColor,
-              0.30,
-            )!.withValues(alpha: 0.45 + 0.30 * progress),
+              0.22,
+            )!.withValues(alpha: 0.55 + 0.30 * progress),
         );
       },
       isolateSurface: false,
@@ -714,6 +759,7 @@ class NavigationDock extends StatelessWidget {
     required this.glassLevel,
     this.backdrop,
     this.floating = true,
+    this.floatingT,
     this.height = DockTokens.height,
   });
 
@@ -726,6 +772,11 @@ class NavigationDock extends StatelessWidget {
   /// the solid surface colour as the lens source.
   final Backdrop? backdrop;
   final bool floating;
+
+  /// Style-switch morph value (1 floating, 0 edge) driving corner
+  /// radius, shadow and hairline, mirroring the top bar. Null
+  /// snaps to the [floating] endpoint (previews, tests).
+  final double? floatingT;
   final double height;
 
   @override
@@ -737,6 +788,7 @@ class NavigationDock extends StatelessWidget {
       glassLevel: glassLevel,
       backdrop: backdrop,
       floating: floating,
+      floatingT: floatingT,
       height: height,
     );
   }
@@ -750,6 +802,7 @@ class _LiquidDockBar extends StatefulWidget {
     required this.glassLevel,
     required this.backdrop,
     required this.floating,
+    required this.floatingT,
     required this.height,
   });
 
@@ -759,6 +812,7 @@ class _LiquidDockBar extends StatefulWidget {
   final XushiGlassLevel glassLevel;
   final Backdrop? backdrop;
   final bool floating;
+  final double? floatingT;
   final double height;
 
   @override
@@ -804,12 +858,38 @@ class _LiquidDockBarState extends State<_LiquidDockBar>
   );
   late List<double> _weightsTo = _weightsFrom;
 
+  List<double>? _weightsCache;
+  double _weightsCacheT = -1;
+  List<double>? _weightsCacheFrom;
+  List<double>? _weightsCacheTo;
+
   List<double> get _weights {
+    // Cached: build + event geometry read this several times per
+    // frame, and the interpolation only changes with layout value.
+    if (_weightsCache != null &&
+        _weightsCacheT == _layout.value &&
+        identical(_weightsCacheFrom, _weightsFrom) &&
+        identical(_weightsCacheTo, _weightsTo)) {
+      return _weightsCache!;
+    }
     final t = Curves.easeOutCubic.transform(_layout.value);
-    return [
+    final result = [
       for (var i = 0; i < _weightsTo.length; i++)
         _weightsFrom[i] + (_weightsTo[i] - _weightsFrom[i]) * t,
     ];
+    _weightsCache = result;
+    _weightsCacheT = _layout.value;
+    _weightsCacheFrom = _weightsFrom;
+    _weightsCacheTo = _weightsTo;
+    return result;
+  }
+
+  bool _reduceMotion = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _reduceMotion = MediaQuery.disableAnimationsOf(context);
   }
 
   static bool _weightsEqual(List<double> a, List<double> b) {
@@ -822,6 +902,14 @@ class _LiquidDockBarState extends State<_LiquidDockBar>
 
   void _animateLayoutTo(int selected) {
     final target = DockGeometry.weightsFor(widget.items.length, selected);
+    if (_reduceMotion) {
+      // Reduced motion: cell widths land instantly with selection.
+      _layout.stop();
+      _weightsFrom = target;
+      _weightsTo = target;
+      _layout.value = 0;
+      return;
+    }
     // Already heading to (or resting at) this layout: restarting the
     // controller would stall cell widths for a frame and re-run the
     // full duration for the remaining delta — the double-tap stall.
@@ -863,7 +951,9 @@ class _LiquidDockBarState extends State<_LiquidDockBar>
   // Press/elevation direction changes are continuous in value, but
   // re-forwarding a controller that is already heading that way
   // restarts its ticker for nothing. Only turn controllers around.
-  static void _forward(AnimationController c) {
+  void _forward(AnimationController c) {
+    // Reduced motion: no press swell/elevation travel at all.
+    if (_reduceMotion) return;
     if (c.status == AnimationStatus.forward ||
         c.status == AnimationStatus.completed) {
       return;
@@ -972,13 +1062,22 @@ class _LiquidDockBarState extends State<_LiquidDockBar>
     // external change to a different target travels.
     if (_activePointer == null &&
         _settleTarget != widget.selectedIndex.toDouble()) {
-      _phase = _DockPhase.settling;
-      _settleTarget = widget.selectedIndex.toDouble();
-      _startPositionSpring(
-        MotionSprings.dockTravel,
-        widget.selectedIndex.toDouble(),
-        _positionVelocity,
-      );
+      if (_reduceMotion) {
+        _positionSim = null;
+        _positionVelocity = 0;
+        _settleTarget = null;
+        _phase = _DockPhase.idle;
+        _position.value = widget.selectedIndex.toDouble();
+        _stopPositionTicker();
+      } else {
+        _phase = _DockPhase.settling;
+        _settleTarget = widget.selectedIndex.toDouble();
+        _startPositionSpring(
+          MotionSprings.dockTravel,
+          widget.selectedIndex.toDouble(),
+          _positionVelocity,
+        );
+      }
     }
   }
 
@@ -1060,6 +1159,19 @@ class _LiquidDockBarState extends State<_LiquidDockBar>
   }
 
   void _settleTo(double target, {double? velocity}) {
+    if (_reduceMotion) {
+      // Reduced motion: the lens lands on the committed cell
+      // instantly; drag direct-follow (finger-driven) is unaffected.
+      _positionSim = null;
+      _positionVelocity = 0;
+      _settleTarget = null;
+      _position.value = target;
+      if (_activePointer == null) {
+        _phase = _DockPhase.idle;
+        _stopPositionTicker();
+      }
+      return;
+    }
     // Already travelling to this target: a second tap on the
     // committed cell must not restart the spring (double-tap stall).
     if (_settleTarget == target && _positionSim != null) {
@@ -1102,6 +1214,12 @@ class _LiquidDockBarState extends State<_LiquidDockBar>
   /// fast drag (or a double tap following one) the lens stayed
   /// stretched/compressed until the next drag.
   void _relaxJelly() {
+    if (_reduceMotion) {
+      _jellyTarget = 0;
+      if (_jelly.isAnimating) _jelly.stop();
+      _jelly.value = 0;
+      return;
+    }
     if (_jellyTarget == 0 && _jelly.isAnimating) return;
     if (_jelly.value.abs() < DockJelly.settleTolerance) {
       _jellyTarget = 0;
@@ -1114,6 +1232,7 @@ class _LiquidDockBarState extends State<_LiquidDockBar>
   }
 
   void _driveJelly() {
+    if (_reduceMotion) return;
     final target = DockJelly.stretchTarget(
       velocityCellsPerSec: _velocityCells,
       accelerationCellsPerSec2: _accelerationCells,
@@ -1614,6 +1733,8 @@ class _LiquidDockBarState extends State<_LiquidDockBar>
                       return DockLiquidSurface(
                         level: widget.glassLevel,
                         floating: widget.floating,
+                        floatingT: widget.floatingT,
+                        height: widget.height,
                         backdrop: pageBackdrop,
                         child: stack,
                       );

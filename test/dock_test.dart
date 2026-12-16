@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:xushi/main.dart';
@@ -29,10 +30,10 @@ void main() {
   }
 
   const items = [
-    DockItem(Icons.calendar_month_outlined, '重要日'),
-    DockItem(Icons.timer_outlined, '番茄钟'),
-    DockItem(Icons.auto_stories_outlined, '学习计划'),
-    DockItem(Icons.event_note_outlined, '日程'),
+    DockItem(CupertinoIcons.calendar, '重要日'),
+    DockItem(CupertinoIcons.timer, '番茄钟'),
+    DockItem(CupertinoIcons.book, '学习计划'),
+    DockItem(CupertinoIcons.list_bullet, '日程'),
   ];
 
   late ValueNotifier<int> selected;
@@ -97,7 +98,9 @@ void main() {
   ) async {
     await pumpDock(tester);
     final r = dockRect(tester);
-    final border = tester.getRect(find.byKey(const ValueKey('dock-item-0'))).right;
+    final border = tester
+        .getRect(find.byKey(const ValueKey('dock-item-0')))
+        .right;
     // 1 px inside cell 0's right edge -> cell 0 (already selected: no call)
     await tester.tapAt(Offset(border - 1, r.center.dy));
     await tester.pump(const Duration(milliseconds: 30));
@@ -186,7 +189,7 @@ void main() {
       final t = tester.widget<Transform>(
         find
             .ancestor(
-              of: find.byIcon(Icons.event_note_outlined),
+              of: find.byIcon(CupertinoIcons.list_bullet),
               matching: find.byType(Transform),
             )
             .first,
@@ -214,13 +217,13 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.textContaining('新年'), findsWidgets);
     // Tap the schedule dock item by its icon.
-    await tester.tap(find.byIcon(Icons.event_note_outlined).last);
+    await tester.tap(find.byIcon(CupertinoIcons.list_bullet).last);
     for (var i = 0; i < 12; i++) {
       await tester.pump(const Duration(milliseconds: 100));
     }
     expect(find.text('这一天没有日程'), findsOneWidget);
     // And back to today via the dock (countdown lives there now).
-    await tester.tap(find.byIcon(Icons.today_outlined));
+    await tester.tap(find.byIcon(CupertinoIcons.calendar));
     for (var i = 0; i < 12; i++) {
       await tester.pump(const Duration(milliseconds: 100));
     }
@@ -237,7 +240,7 @@ void _statePreservationTests() {
     SharedPreferences.setMockInitialValues({});
     await tester.pumpWidget(const XushiLabApp());
     await tester.pump(const Duration(milliseconds: 300));
-    await tester.tap(find.byIcon(Icons.timer_outlined));
+    await tester.tap(find.byIcon(CupertinoIcons.timer));
     for (var i = 0; i < 10; i++) {
       await tester.pump(const Duration(milliseconds: 60));
     }
@@ -252,11 +255,11 @@ void _statePreservationTests() {
         .position
         .pixels;
     expect(offsetBefore, greaterThan(0));
-    await tester.tap(find.byIcon(Icons.event_note_outlined));
+    await tester.tap(find.byIcon(CupertinoIcons.list_bullet));
     for (var i = 0; i < 10; i++) {
       await tester.pump(const Duration(milliseconds: 60));
     }
-    await tester.tap(find.byIcon(Icons.timer_outlined));
+    await tester.tap(find.byIcon(CupertinoIcons.timer));
     for (var i = 0; i < 10; i++) {
       await tester.pump(const Duration(milliseconds: 60));
     }

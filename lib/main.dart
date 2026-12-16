@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:dynamic_color/dynamic_color.dart';
 import 'package:fluid_glass/fluid_glass.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 
 import 'data/services.dart';
 import 'pages/page_widgets.dart' show XushiGlassLevelScope;
@@ -196,7 +197,9 @@ class _Splash extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 24),
-            const CircularProgressIndicator(),
+            // Reduced motion: no indeterminate spinner animation.
+            if (!MediaQuery.disableAnimationsOf(context))
+              const CircularProgressIndicator(),
           ],
         ),
       ),
@@ -253,7 +256,11 @@ class _StartupError extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(Icons.error_outline, size: 44, color: scheme.error),
+              Icon(
+                CupertinoIcons.exclamationmark_circle,
+                size: 44,
+                color: scheme.error,
+              ),
               const SizedBox(height: 14),
               Text('启动时遇到问题', style: theme.textTheme.titleLarge),
               const SizedBox(height: 8),
@@ -278,13 +285,13 @@ class _StartupError extends StatelessWidget {
               const SizedBox(height: 20),
               FilledButton.icon(
                 onPressed: onRetry,
-                icon: const Icon(Icons.refresh),
+                icon: const Icon(CupertinoIcons.arrow_clockwise),
                 label: const Text('重试'),
               ),
               const SizedBox(height: 12),
               OutlinedButton.icon(
                 onPressed: () => _confirmReset(context),
-                icon: const Icon(Icons.delete_forever),
+                icon: const Icon(CupertinoIcons.trash_fill),
                 label: const Text('清除数据并重新开始'),
               ),
             ],

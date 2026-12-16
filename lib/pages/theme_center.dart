@@ -1,9 +1,14 @@
+import 'dart:ui' show ImageFilter;
+
 import 'package:flutter/material.dart';
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../data/backup.dart';
+import '../data/notifications.dart';
 import '../data/services.dart';
+import '../motion/motion.dart';
 import '../theme/design_tokens.dart';
 import '../theme/scheme_factory.dart';
 import '../theme/theme_settings.dart';
@@ -21,8 +26,8 @@ import 'page_widgets.dart';
 /// blue accent palette, colour style, dock, tab animation) ·
 /// plaintext JSON backup export/import +
 /// pre-import snapshot restore + data health · notifications
-/// (honestly not enabled: no notification plugin is bundled) · about
-/// (version 1.0.1+21, licences).
+/// (focus-complete + schedule reminders, real switch + OS
+/// permission state) · about (version).
 class ThemeCenterPage extends StatefulWidget {
   const ThemeCenterPage({super.key, required this.store, required this.onBack});
 
@@ -37,6 +42,9 @@ class _ThemeCenterPageState extends State<ThemeCenterPage> {
   final Set<String> _expanded = {};
   DateTime? _snapshotAt;
   bool _snapshotChecked = false;
+  bool? _notifyEnabled;
+  bool? _notifyPermission;
+  bool _notifyTesting = false;
 
   ThemeStore get store => widget.store;
   ThemeSettings get s => store.settings;
@@ -45,6 +53,65 @@ class _ThemeCenterPageState extends State<ThemeCenterPage> {
   void initState() {
     super.initState();
     _refreshSnapshot();
+    _refreshNotifications();
+  }
+
+  Future<void> _refreshNotifications() async {
+    final service = NotificationService.instance;
+    final enabled = await service.isEnabled();
+    // Only touch the plugin when the switch is on: opening settings
+    // with notifications off must not initialise it.
+    final permission = enabled ? await service.permissionGranted() : null;
+    if (!mounted) return;
+    setState(() {
+      _notifyEnabled = enabled;
+      _notifyPermission = permission;
+    });
+  }
+
+  Future<void> _setNotifications(bool enabled) async {
+    final service = NotificationService.instance;
+    setState(() => _notifyEnabled = enabled);
+    await service.setEnabled(enabled);
+    if (enabled) {
+      // Turning it on is the moment to ask the OS (Android 13+).
+      final granted = await service.requestPermission();
+      if (mounted && granted != null) {
+        setState(() => _notifyPermission = granted);
+      }
+      // Rebuild schedule reminders under the new switch state.
+      try {
+        final services = Services.of(context);
+        await service.syncScheduleReminders(services.schedule.items);
+      } catch (_) {}
+    }
+    await _refreshNotifications();
+  }
+
+  Future<void> _sendTestNotification() async {
+    if (_notifyTesting) return;
+    setState(() => _notifyTesting = true);
+    final service = NotificationService.instance;
+    var permission = await service.permissionGranted();
+    if (permission == false) {
+      permission = await service.requestPermission();
+      if (mounted && permission != null) {
+        setState(() => _notifyPermission = permission);
+      }
+    }
+    final sent = permission == false
+        ? false
+        : await service.showTestNotification();
+    if (!mounted) return;
+    setState(() => _notifyTesting = false);
+    _snack(
+      context,
+      sent
+          ? '测试通知已发送，下拉通知栏看看。'
+          : permission == false
+          ? '系统通知权限未授予，请在系统设置里允许序时发送通知。'
+          : '测试通知发送失败，请稍后再试。',
+    );
   }
 
   Future<void> _refreshSnapshot() async {
@@ -87,6 +154,7 @@ class _ThemeCenterPageState extends State<ThemeCenterPage> {
               builder: (context, _) {
                 final brightness = _brightness(context);
                 final page = ModulePage(
+                  storageId: 'settings',
                   children: [
                     // Keep this finite set of settings mounted while
                     // scrolling, rather than resetting expansion state
@@ -98,10 +166,10 @@ class _ThemeCenterPageState extends State<ThemeCenterPage> {
                           children: [
                             IconButton(
                               onPressed: widget.onBack,
-                              icon: const Icon(
-                                Icons.arrow_back_ios_new,
+                              icon: Icon(
+                                CupertinoIcons.chevron_back,
                                 size: 19,
-                                color: kSystemBlue,
+                                color: accentOf(context),
                               ),
                               tooltip: '返回',
                             ),
@@ -168,7 +236,7 @@ class _ThemeCenterPageState extends State<ThemeCenterPage> {
         _GroupCard(
           children: [
             _SegmentedCell<ThemeMode>(
-              icon: Icons.contrast,
+              icon: CupertinoIcons.circle_lefthalf_fill,
               title: '外观',
               values: ThemeMode.values,
               labels: [for (final m in ThemeMode.values) m.label],
@@ -176,7 +244,7 @@ class _ThemeCenterPageState extends State<ThemeCenterPage> {
               onChanged: (mode) => store.update(s.copyWith(themeMode: mode)),
             ),
             _SettingsRow(
-              icon: Icons.dark_mode_outlined,
+              icon: CupertinoIcons.moon,
               title: '纯黑模式',
               subtitle: darkActive ? '深色背景使用纯黑' : '仅在深色外观下生效',
               enabled: darkActive,
@@ -191,7 +259,7 @@ class _ThemeCenterPageState extends State<ThemeCenterPage> {
               ),
             ),
             _SettingsRow(
-              icon: Icons.palette_outlined,
+              icon: CupertinoIcons.paintbrush,
               title: '主题色',
               value: s.seedColor == null ? '跟随系统' : xushiSeedHex(s.seedColor!),
               chevron: true,
@@ -202,8 +270,9 @@ class _ThemeCenterPageState extends State<ThemeCenterPage> {
               _ExpandedCell(child: _accentPalette(context)),
             _popupRow<XushiColorStyle>(
               context,
-              icon: Icons.color_lens_outlined,
+              icon: CupertinoIcons.color_filter,
               title: '配色风格',
+              subtitle: '鲜明 / 着色 / 柔淡 / 单色，改变主题色的浓淡',
               value: s.colorStyle.label,
               values: XushiColorStyle.values,
               labelOf: (v) => v.label,
@@ -212,8 +281,9 @@ class _ThemeCenterPageState extends State<ThemeCenterPage> {
             ),
             _popupRow<XushiNavStyle>(
               context,
-              icon: Icons.view_sidebar_outlined,
+              icon: CupertinoIcons.rectangle_dock,
               title: '底栏样式',
+              subtitle: '悬浮胶囊或贴边全宽，下方预览实时变化',
               value: s.navStyle.label,
               values: XushiNavStyle.values,
               labelOf: (v) => v.label,
@@ -222,14 +292,16 @@ class _ThemeCenterPageState extends State<ThemeCenterPage> {
             ),
             _popupRow<XushiTabAnimation>(
               context,
-              icon: Icons.animation_outlined,
+              icon: CupertinoIcons.sparkles,
               title: '选项卡动画',
+              subtitle: '切换今天 / 计划 / 日程 / 专注时的过渡',
               value: s.tabAnimation.label,
               values: XushiTabAnimation.values,
               labelOf: (v) => v.label,
               selected: s.tabAnimation,
               onSelected: (v) => store.update(s.copyWith(tabAnimation: v)),
             ),
+            _ExpandedCell(child: _AppearancePreview(settings: s)),
           ],
         ),
       ],
@@ -324,7 +396,7 @@ class _ThemeCenterPageState extends State<ThemeCenterPage> {
               ),
               TextButton.icon(
                 onPressed: () => _addCustomColor(context),
-                icon: const Icon(Icons.add, size: 17),
+                icon: const Icon(CupertinoIcons.plus, size: 17),
                 label: const Text('自定义'),
               ),
             ],
@@ -366,7 +438,7 @@ class _ThemeCenterPageState extends State<ThemeCenterPage> {
         _GroupCard(
           children: [
             _SettingsRow(
-              icon: Icons.ios_share,
+              icon: CupertinoIcons.square_arrow_up,
               title: '导出备份',
               subtitle: '明文 JSON，未加密，请妥善保管',
               value: '复制文本',
@@ -374,7 +446,7 @@ class _ThemeCenterPageState extends State<ThemeCenterPage> {
               onTap: () => _exportBackup(context),
             ),
             _SettingsRow(
-              icon: Icons.download_outlined,
+              icon: CupertinoIcons.arrow_down_doc,
               title: '导入备份',
               subtitle: '粘贴备份文本，先预览条数再确认',
               value: '粘贴文本',
@@ -382,7 +454,7 @@ class _ThemeCenterPageState extends State<ThemeCenterPage> {
               onTap: () => _importBackup(context, services),
             ),
             _SettingsRow(
-              icon: Icons.history,
+              icon: CupertinoIcons.arrow_counterclockwise_circle,
               title: '恢复导入前快照',
               subtitle: _snapshotAt == null
                   ? '每次导入前会自动保存一份'
@@ -398,8 +470,8 @@ class _ThemeCenterPageState extends State<ThemeCenterPage> {
             ),
             _SettingsRow(
               icon: issues.isEmpty
-                  ? Icons.check_circle_outline
-                  : Icons.warning_amber_outlined,
+                  ? CupertinoIcons.checkmark_circle
+                  : CupertinoIcons.exclamationmark_triangle,
               title: '数据状态',
               subtitle: issues.isEmpty
                   ? '全部模块加载正常'
@@ -652,18 +724,41 @@ class _ThemeCenterPageState extends State<ThemeCenterPage> {
   // ------------------------------------------------------------ notification
 
   Widget _notificationGroup(BuildContext context) {
-    return const Column(
+    // Default off: until the stored switch loads, show off.
+    final enabled = _notifyEnabled ?? false;
+    final permission = _notifyPermission;
+    final subtitle = !enabled
+        ? '默认关闭。打开后专注结束与日程开始会提醒。'
+        : permission == false
+        ? '系统通知权限未授予，点「发送测试通知」重新申请，或去系统设置开启。'
+        : '专注结束与日程开始时提醒。';
+    return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _GroupHeader('通知'),
+        const _GroupHeader('通知'),
         _GroupCard(
           children: [
             _SettingsRow(
-              icon: Icons.notifications_outlined,
+              icon: CupertinoIcons.bell,
               title: '通知',
-              subtitle: '当前版本未接入系统通知插件，专注结束与日程提醒不会推送。',
-              value: '未启用',
+              subtitle: subtitle,
+              trailing: Switch(
+                value: enabled,
+                onChanged: _notifyEnabled == null
+                    ? null
+                    : (v) => _setNotifications(v),
+              ),
             ),
+            if (enabled)
+              _SettingsRow(
+                icon: CupertinoIcons.paperplane,
+                title: '发送测试通知',
+                subtitle: '真发一条，确认通知能到。',
+                value: _notifyTesting ? '发送中' : null,
+                chevron: !_notifyTesting,
+                enabled: !_notifyTesting,
+                onTap: _notifyTesting ? null : _sendTestNotification,
+              ),
           ],
         ),
       ],
@@ -680,7 +775,7 @@ class _ThemeCenterPageState extends State<ThemeCenterPage> {
         _GroupCard(
           children: [
             _SettingsRow(
-              icon: Icons.info_outline,
+              icon: CupertinoIcons.info_circle,
               title: '关于序时',
               subtitle: '序时 Sequetra · 数据仅保存在本机',
               value: SequetraBackup.appVersion,
@@ -694,7 +789,8 @@ class _ThemeCenterPageState extends State<ThemeCenterPage> {
                     '版本 ${SequetraBackup.appVersion}\n\n'
                     '重要日、专注、学习与日程，集中在一处。\n'
                     '数据仅保存在本机；备份为明文 JSON，未加密，'
-                    '导出后请妥善保管。当前版本未接入系统通知。',
+                    '导出后请妥善保管。专注结束与日程开始会发系统通知，'
+                    '可在设置里关闭。',
                   ),
                   actions: [
                     TextButton(
@@ -705,52 +801,590 @@ class _ThemeCenterPageState extends State<ThemeCenterPage> {
                 ),
               ),
             ),
-            _SettingsRow(
-              icon: Icons.description_outlined,
-              title: '开源许可',
-              chevron: true,
-              onTap: () => showLicensePage(
-                context: context,
-                applicationName: '序时 Sequetra',
-                applicationVersion: SequetraBackup.appVersion,
-              ),
-            ),
           ],
         ),
       ],
     );
   }
 
+  /// An iOS pull-down row: tapping opens the custom glass menu
+  /// ([_AppleMenuRoute]) anchored to this row's trailing edge —
+  /// not a Material [PopupMenuButton], whose square menu and ripple
+  /// read as Android in an otherwise iOS settings list.
   Widget _popupRow<T>(
     BuildContext context, {
     required IconData icon,
     required String title,
+    String? subtitle,
     required String value,
     required List<T> values,
     required String Function(T) labelOf,
     required T selected,
     required ValueChanged<T> onSelected,
   }) {
-    return PopupMenuButton<T>(
-      onSelected: onSelected,
-      itemBuilder: (context) => [
-        for (final v in values)
-          PopupMenuItem(
-            value: v,
+    return Builder(
+      builder: (rowContext) => _SettingsRow(
+        icon: icon,
+        title: title,
+        subtitle: subtitle,
+        value: value,
+        chevron: true,
+        pullDown: true,
+        onTap: () async {
+          final box = rowContext.findRenderObject() as RenderBox?;
+          if (box == null || !box.hasSize) return;
+          final anchor = box.localToGlobal(Offset.zero) & box.size;
+          final picked = await Navigator.of(rowContext).push<T>(
+            _AppleMenuRoute<T>(
+              anchor: anchor,
+              title: title,
+              values: values,
+              labelOf: labelOf,
+              selected: selected,
+              reduceMotion: MediaQuery.disableAnimationsOf(rowContext),
+            ),
+          );
+          if (picked != null && picked != selected) {
+            HapticFeedback.selectionClick();
+            onSelected(picked);
+          }
+        },
+      ),
+    );
+  }
+}
+
+/// iOS pull-down menu as a popup route: a rounded frosted-glass card
+/// that grows out of the trigger row's trailing edge (scale + fade
+/// from the anchor corner), right-aligned with the row so it never
+/// covers the row's icon/title on the left. Opens below the row, or
+/// above it when there is not enough room below. Tap outside or back
+/// dismisses without a selection.
+class _AppleMenuRoute<T> extends PopupRoute<T> {
+  _AppleMenuRoute({
+    required this.anchor,
+    required this.title,
+    required this.values,
+    required this.labelOf,
+    required this.selected,
+    this.reduceMotion = false,
+  });
+
+  /// Global rect of the trigger row.
+  final Rect anchor;
+  final String title;
+  final List<T> values;
+  final String Function(T) labelOf;
+  final T selected;
+  final bool reduceMotion;
+
+  CurvedAnimation? _curved;
+
+  @override
+  void dispose() {
+    _curved?.dispose();
+    super.dispose();
+  }
+
+  static const double _itemHeight = 46;
+  static const double _width = 232;
+  static const double _radius = 20;
+  static const double _gap = 6;
+  static const double _edge = 12;
+
+  double get _menuHeight =>
+      values.length * _itemHeight + (values.length - 1) * 0.5;
+
+  /// Where the menu lands and the corner it grows from. The right
+  /// edge lines up just inside the row's trailing edge; the width is
+  /// capped so the left edge stays clear of the row's icon/title
+  /// column even on a narrow phone.
+  ({Rect rect, Alignment origin}) _placement(BuildContext context) {
+    final media = MediaQuery.of(context);
+    final screen = media.size;
+    final width = _width.clamp(0.0, screen.width - _edge * 2);
+    final height = _menuHeight;
+    final right = (anchor.right - 8).clamp(_edge + width, screen.width - _edge);
+    final left = right - width;
+    final belowTop = anchor.bottom + _gap;
+    final aboveTop = anchor.top - _gap - height;
+    final fitsBelow =
+        belowTop + height <= screen.height - media.padding.bottom - _edge;
+    final fitsAbove = aboveTop >= media.padding.top + _edge;
+    final openAbove = !fitsBelow && fitsAbove;
+    final top = (openAbove ? aboveTop : belowTop).clamp(
+      media.padding.top + _edge,
+      (screen.height - media.padding.bottom - _edge - height).clamp(
+        media.padding.top + _edge,
+        double.infinity,
+      ),
+    );
+    return (
+      rect: Rect.fromLTWH(left, top, width, height),
+      // Grow out of the corner nearest the trigger's trailing edge.
+      origin: Alignment(0.92, openAbove ? 1 : -1),
+    );
+  }
+
+  @override
+  Color? get barrierColor => Colors.black.withValues(alpha: 0.12);
+
+  @override
+  bool get barrierDismissible => true;
+
+  @override
+  String? get barrierLabel => '关闭菜单';
+
+  @override
+  Duration get transitionDuration =>
+      reduceMotion ? Duration.zero : const Duration(milliseconds: 240);
+
+  @override
+  Duration get reverseTransitionDuration =>
+      reduceMotion ? Duration.zero : const Duration(milliseconds: 160);
+
+  @override
+  Widget buildPage(
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+  ) {
+    final placement = _placement(context);
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final dark = scheme.brightness == Brightness.dark;
+    return Stack(
+      children: [
+        Positioned.fromRect(
+          rect: placement.rect,
+          child: Semantics(
+            container: true,
+            label: title,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(_radius),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: dark ? 0.45 : 0.18),
+                    blurRadius: 28,
+                    offset: const Offset(0, 10),
+                  ),
+                ],
+              ),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(_radius),
+                child: BackdropFilter(
+                  // Frosted glass: the settings list stays faintly
+                  // visible through the menu, iOS-material style.
+                  // Small, transient surface — one blur pass while
+                  // open only.
+                  filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: scheme.surfaceContainerLow.withValues(
+                        alpha: dark ? 0.78 : 0.72,
+                      ),
+                      border: Border.all(
+                        color: Colors.white.withValues(
+                          alpha: dark
+                              ? LiquidMaterialTokens.rimAlphaDark
+                              : 0.55,
+                        ),
+                        width: LiquidMaterialTokens.rimWidth,
+                      ),
+                      borderRadius: BorderRadius.circular(_radius),
+                    ),
+                    child: Material(
+                      color: Colors.transparent,
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          for (var i = 0; i < values.length; i++) ...[
+                            if (i > 0)
+                              Divider(
+                                height: 0.5,
+                                indent: 16,
+                                color: scheme.outlineVariant.withValues(
+                                  alpha: 0.7,
+                                ),
+                              ),
+                            _menuItem(context, values[i]),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _menuItem(BuildContext context, T value) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final isSelected = value == selected;
+    final label = labelOf(value);
+    return Semantics(
+      button: true,
+      selected: isSelected,
+      label: label,
+      child: InkWell(
+        onTap: () => Navigator.of(context).pop(value),
+        splashColor: Colors.transparent,
+        highlightColor: scheme.onSurface.withValues(alpha: 0.08),
+        child: SizedBox(
+          height: _itemHeight,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
             child: Row(
               children: [
-                Expanded(child: Text(labelOf(v))),
-                if (v == selected)
-                  Icon(Icons.check, size: 18, color: kSystemBlue),
+                Expanded(
+                  child: ExcludeSemantics(
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodyLarge?.copyWith(
+                        fontWeight: isSelected
+                            ? FontWeight.w600
+                            : FontWeight.w400,
+                      ),
+                    ),
+                  ),
+                ),
+                if (isSelected)
+                  ExcludeSemantics(
+                    child: Icon(
+                      CupertinoIcons.checkmark,
+                      size: 19,
+                      color: accentOf(context),
+                    ),
+                  ),
               ],
             ),
           ),
-      ],
-      child: _SettingsRow(
-        icon: icon,
-        title: title,
-        value: value,
-        chevron: true,
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget buildTransitions(
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) {
+    if (reduceMotion || MediaQuery.disableAnimationsOf(context)) {
+      return child;
+    }
+    // Cached + disposed with the route: a fresh CurvedAnimation
+    // per buildTransitions call leaks a listener on the route
+    // animation every rebuild.
+    final curved = _curved ??= CurvedAnimation(
+      parent: animation,
+      curve: MotionTokens.fadeIn,
+      reverseCurve: MotionTokens.fadeOut,
+    );
+    return FadeTransition(
+      opacity: curved,
+      child: ScaleTransition(
+        scale: Tween<double>(begin: 0.86, end: 1).animate(curved),
+        alignment: _placement(context).origin,
+        child: child,
+      ),
+    );
+  }
+}
+
+/// Live appearance preview: a miniature dock that morphs between
+/// 悬浮胶囊 and 贴边全宽， tinted by the current 主题色/配色风格， so
+/// the effect is visible here instead of only after leaving
+/// settings (the real dock is covered by this page).
+///
+/// The four preview tabs are tappable: tapping switches the local
+/// selection and plays the transition the current 选项卡动画 setting
+/// would play in the real shell — 滑动 slides the mock page (and the
+/// pill glides), 淡入 fades/rises it (and the pill cross-fades) —
+/// so the setting can be judged here instead of by leaving settings.
+/// Selection is preview-local state only; it never touches the
+/// shell's real tab.
+class _AppearancePreview extends StatefulWidget {
+  const _AppearancePreview({required this.settings});
+  final ThemeSettings settings;
+
+  @override
+  State<_AppearancePreview> createState() => _AppearancePreviewState();
+}
+
+class _AppearancePreviewState extends State<_AppearancePreview> {
+  static const _icons = [
+    CupertinoIcons.calendar,
+    CupertinoIcons.book,
+    CupertinoIcons.list_bullet,
+    CupertinoIcons.timer,
+  ];
+  static const _labels = ['今天', '计划', '日程', '专注'];
+
+  int _selected = 1;
+  int _direction = 1;
+
+  /// Bumped when the animation setting changes so the current tab
+  /// replays once in the new mode — picking 滑动/淡入 in the menu
+  /// above shows its effect immediately, no tap needed.
+  int _replay = 0;
+
+  @override
+  void didUpdateWidget(_AppearancePreview oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.settings.tabAnimation != widget.settings.tabAnimation) {
+      _replay++;
+    }
+  }
+
+  void _select(int index) {
+    if (index == _selected) return;
+    HapticFeedback.selectionClick();
+    setState(() {
+      _direction = index > _selected ? 1 : -1;
+      _selected = index;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final settings = widget.settings;
+    final floating = settings.navStyle == XushiNavStyle.floating;
+    final slide = settings.tabAnimation == XushiTabAnimation.slide;
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    final switchDuration = reduceMotion
+        ? Duration.zero
+        : (slide ? MotionTokens.tabSlide : MotionTokens.tabFade);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            '预览 · ${settings.navStyle.label}底栏 · '
+            '${settings.tabAnimation.label}切换 · 点下方图标试一试',
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: scheme.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(height: 10),
+          Container(
+            height: 124,
+            decoration: BoxDecoration(
+              color: scheme.surface,
+              borderRadius: BorderRadius.circular(16),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: Column(
+              children: [
+                // Mock page: plays the real tab transition in
+                // miniature (slide sideways / fade + rise, mirroring
+                // XushiTabView's timings).
+                Expanded(
+                  child: AnimatedSwitcher(
+                    duration: switchDuration,
+                    switchInCurve: slide
+                        ? MotionTokens.tabCurve
+                        : MotionTokens.fadeIn,
+                    switchOutCurve: slide
+                        ? MotionTokens.tabCurve
+                        : MotionTokens.fadeOut,
+                    transitionBuilder: (child, animation) {
+                      final incoming =
+                          child.key == ValueKey('$_selected-$_replay');
+                      return AnimatedBuilder(
+                        animation: animation,
+                        builder: (context, child) {
+                          final t = animation.value;
+                          if (slide) {
+                            final dx = incoming
+                                ? _direction * 0.45 * (1 - t)
+                                : -_direction * 0.45 * (1 - t);
+                            return Opacity(
+                              opacity: (0.25 + 0.75 * t).clamp(0.0, 1.0),
+                              child: FractionalTranslation(
+                                translation: Offset(dx, 0),
+                                child: child,
+                              ),
+                            );
+                          }
+                          return Opacity(
+                            opacity: t.clamp(0.0, 1.0),
+                            child: Transform.translate(
+                              offset: Offset(0, incoming ? 7 * (1 - t) : 0),
+                              child: child,
+                            ),
+                          );
+                        },
+                        child: child,
+                      );
+                    },
+                    child: Center(
+                      key: ValueKey('$_selected-$_replay'),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            _icons[_selected],
+                            size: 22,
+                            color: scheme.primary,
+                          ),
+                          const SizedBox(width: 8),
+                          Text(
+                            _labels[_selected],
+                            style: theme.textTheme.titleMedium,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+                AnimatedContainer(
+                  duration: reduceMotion
+                      ? Duration.zero
+                      : const Duration(milliseconds: 380),
+                  curve: Curves.easeOutCubic,
+                  margin: EdgeInsets.fromLTRB(
+                    floating ? 28 : 0,
+                    0,
+                    floating ? 28 : 0,
+                    floating ? 10 : 0,
+                  ),
+                  height: 52,
+                  decoration: BoxDecoration(
+                    color: scheme.surfaceContainerLow.withValues(alpha: 0.92),
+                    borderRadius: BorderRadius.circular(floating ? 26 : 0),
+                    border: floating
+                        ? null
+                        : Border(top: BorderSide(color: scheme.outlineVariant)),
+                    boxShadow: floating
+                        ? [
+                            BoxShadow(
+                              color: Colors.black.withValues(alpha: 0.14),
+                              blurRadius: 14,
+                              offset: const Offset(0, 5),
+                            ),
+                          ]
+                        : null,
+                  ),
+                  child: LayoutBuilder(
+                    builder: (context, constraints) {
+                      final cellWidth = constraints.maxWidth / _icons.length;
+                      final pill = Container(
+                        decoration: BoxDecoration(
+                          color: scheme.primaryContainer,
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                      );
+                      return Stack(
+                        children: [
+                          // Selection pill: glides between cells in
+                          // 滑动 mode, cross-fades in place in 淡入
+                          // mode, so the two settings feel different
+                          // here exactly as they do in the shell.
+                          if (slide)
+                            AnimatedPositioned(
+                              duration: switchDuration,
+                              curve: MotionTokens.tabCurve,
+                              left: cellWidth * _selected + 6,
+                              top: 6,
+                              width: cellWidth - 12,
+                              height: 40,
+                              child: pill,
+                            )
+                          else
+                            Positioned(
+                              left: cellWidth * _selected + 6,
+                              top: 6,
+                              width: cellWidth - 12,
+                              height: 40,
+                              child: AnimatedSwitcher(
+                                duration: switchDuration,
+                                child: KeyedSubtree(
+                                  key: ValueKey(_selected),
+                                  child: pill,
+                                ),
+                              ),
+                            ),
+                          Row(
+                            children: [
+                              for (var i = 0; i < _icons.length; i++)
+                                Expanded(child: _previewTab(context, i)),
+                            ],
+                          ),
+                        ],
+                      );
+                    },
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _previewTab(BuildContext context, int index) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final selected = index == _selected;
+    final color = selected ? scheme.primary : scheme.onSurfaceVariant;
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: '预览${_labels[index]}',
+      child: InkWell(
+        onTap: () => _select(index),
+        splashColor: Colors.transparent,
+        highlightColor: scheme.onSurface.withValues(alpha: 0.06),
+        customBorder: const StadiumBorder(),
+        child: SizedBox(
+          height: 52,
+          child: ExcludeSemantics(
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                TweenAnimationBuilder<Color?>(
+                  tween: ColorTween(end: color),
+                  duration: reduceMotion
+                      ? Duration.zero
+                      : MotionTokens.controlFade,
+                  builder: (context, value, _) =>
+                      Icon(_icons[index], size: 20, color: value),
+                ),
+                const SizedBox(height: 2),
+                AnimatedDefaultTextStyle(
+                  duration: reduceMotion
+                      ? Duration.zero
+                      : MotionTokens.controlFade,
+                  style:
+                      theme.textTheme.labelSmall?.copyWith(
+                        color: color,
+                        fontSize: 10,
+                        fontWeight: selected
+                            ? FontWeight.w600
+                            : FontWeight.w400,
+                      ) ??
+                      TextStyle(color: color, fontSize: 10),
+                  child: Text(_labels[index]),
+                ),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -851,6 +1485,7 @@ class _SettingsRow extends StatelessWidget {
     this.value,
     this.chevron = false,
     this.expanded = false,
+    this.pullDown = false,
     this.enabled = true,
     this.trailing,
     this.onTap,
@@ -862,6 +1497,10 @@ class _SettingsRow extends StatelessWidget {
   final String? value;
   final bool chevron;
   final bool expanded;
+
+  /// Pull-down rows point the chevron down (iOS menu affordance)
+  /// instead of right (navigation affordance).
+  final bool pullDown;
   final bool enabled;
   final Widget? trailing;
   final VoidCallback? onTap;
@@ -880,7 +1519,7 @@ class _SettingsRow extends StatelessWidget {
             // language for every row, status carried by the text.
             SizedBox(
               width: 29,
-              child: Icon(icon, size: 22, color: kSystemBlue),
+              child: Icon(icon, size: 22, color: accentOf(context)),
             ),
             const SizedBox(width: 12),
             Expanded(
@@ -892,6 +1531,8 @@ class _SettingsRow extends StatelessWidget {
                   if (subtitle != null)
                     Text(
                       subtitle!,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: scheme.onSurfaceVariant,
                       ),
@@ -900,11 +1541,19 @@ class _SettingsRow extends StatelessWidget {
               ),
             ),
             if (value != null) ...[
-              const SizedBox(width: 8),
-              Flexible(
+              const SizedBox(width: 12),
+              // The value column keeps its intrinsic width and never
+              // bears layout pressure — the title/subtitle column
+              // (Expanded) does. Long subtitles used to squeeze the
+              // value into wrapping/truncation (版本号只剩「.0.1+21」)
+              // and every row's value started at a different x.
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 150),
                 child: Text(
                   value!,
                   textAlign: TextAlign.end,
+                  softWrap: false,
+                  overflow: TextOverflow.ellipsis,
                   style: theme.textTheme.bodyMedium?.copyWith(
                     color: scheme.onSurfaceVariant,
                   ),
@@ -915,8 +1564,10 @@ class _SettingsRow extends StatelessWidget {
             if (chevron) ...[
               const SizedBox(width: 4),
               Icon(
-                expanded ? Icons.expand_more : Icons.chevron_right,
-                size: 20,
+                expanded || pullDown
+                    ? CupertinoIcons.chevron_down
+                    : CupertinoIcons.chevron_right,
+                size: pullDown ? 16 : 20,
                 color: scheme.onSurfaceVariant.withValues(alpha: 0.6),
               ),
             ],
@@ -1111,12 +1762,16 @@ class _ColorDot extends StatelessWidget {
                         )
                       : null,
                   border: Border.all(
-                    color: selected ? kSystemBlue : scheme.outlineVariant,
+                    color: selected ? accentOf(context) : scheme.outlineVariant,
                     width: selected ? 2.4 : 0.8,
                   ),
                 ),
                 child: selected
-                    ? const Icon(Icons.check, size: 19, color: Colors.white)
+                    ? const Icon(
+                        CupertinoIcons.checkmark,
+                        size: 19,
+                        color: Colors.white,
+                      )
                     : null,
               ),
               const SizedBox(height: 5),
@@ -1127,7 +1782,9 @@ class _ColorDot extends StatelessWidget {
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: theme.textTheme.bodySmall?.copyWith(
-                    color: selected ? kSystemBlue : scheme.onSurfaceVariant,
+                    color: selected
+                        ? accentOf(context)
+                        : scheme.onSurfaceVariant,
                     fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
                   ),
                 ),
@@ -1167,6 +1824,9 @@ class _SchemeChip extends StatelessWidget {
 
 /// Owns its [TextEditingController] so disposal happens with the
 /// dialog route, not while its exit animation is still building.
+/// Visual colour picker: hue / saturation / lightness sliders with
+/// a live preview, hex kept as the advanced input. Returns the
+/// picked ARGB int.
 class _CustomColorDialog extends StatefulWidget {
   const _CustomColorDialog();
 
@@ -1175,43 +1835,226 @@ class _CustomColorDialog extends StatefulWidget {
 }
 
 class _CustomColorDialogState extends State<_CustomColorDialog> {
-  final _controller = TextEditingController();
+  HSLColor _hsl = HSLColor.fromColor(const Color(0xFF007AFF));
+  final _hex = TextEditingController(text: '#007AFF');
+  String? _hexError;
 
   @override
   void dispose() {
-    _controller.dispose();
+    _hex.dispose();
     super.dispose();
   }
 
+  Color get _color => _hsl.toColor();
+
+  void _setHsl(HSLColor next) {
+    setState(() {
+      _hsl = next;
+      _hex.text = xushiSeedHex(_color.toARGB32());
+      _hexError = null;
+    });
+  }
+
+  void _applyHex(String raw) {
+    var text = raw.trim();
+    if (text.startsWith('#')) text = text.substring(1);
+    final value = int.tryParse(text, radix: 16);
+    if (value == null || text.length != 6) {
+      setState(() => _hexError = '请输入 6 位十六进制颜色，例如 #007AFF');
+      return;
+    }
+    setState(() {
+      _hsl = HSLColor.fromColor(Color(0xFF000000 | value));
+      _hexError = null;
+    });
+  }
+
+  Widget _slider({
+    required String label,
+    required double value,
+    required double max,
+    required ValueChanged<double> onChanged,
+    List<Color>? trackColors,
+    String? readout,
+  }) {
+    final theme = Theme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Text(label, style: theme.textTheme.bodyMedium),
+            const Spacer(),
+            Text(
+              readout ?? '',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ],
+        ),
+        Stack(
+          alignment: Alignment.center,
+          children: [
+            if (trackColors != null)
+              Container(
+                height: 14,
+                margin: const EdgeInsets.symmetric(horizontal: 12),
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(colors: trackColors),
+                  borderRadius: BorderRadius.circular(7),
+                ),
+              ),
+            SliderTheme(
+              data: SliderTheme.of(context).copyWith(
+                activeTrackColor: trackColors == null
+                    ? null
+                    : Colors.transparent,
+                inactiveTrackColor: trackColors == null
+                    ? null
+                    : Colors.transparent,
+                thumbColor: Colors.white,
+                overlayColor: _color.withValues(alpha: 0.18),
+              ),
+              child: Slider(
+                value: value.clamp(0, max),
+                max: max,
+                onChanged: onChanged,
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
   @override
-  Widget build(BuildContext context) => AlertDialog(
-    title: const Text('自定义主题色'),
-    content: TextField(
-      controller: _controller,
-      decoration: const InputDecoration(
-        labelText: '十六进制颜色',
-        hintText: '#007AFF',
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return AlertDialog(
+      title: const Text('自定义主题色'),
+      content: SizedBox(
+        width: double.maxFinite,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    width: 56,
+                    height: 56,
+                    decoration: BoxDecoration(
+                      color: _color,
+                      shape: BoxShape.circle,
+                      border: Border.all(color: scheme.outlineVariant),
+                    ),
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          xushiSeedHex(_color.toARGB32()),
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        Text(
+                          '拖动滑杆选色，点「使用」后全应用主题色随之变化。',
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: scheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              _slider(
+                label: '色相',
+                value: _hsl.hue,
+                max: 360,
+                readout: '${_hsl.hue.round()}°',
+                trackColors: [
+                  for (var h = 0; h <= 360; h += 60)
+                    HSLColor.fromAHSL(1, h.toDouble(), 1, 0.5).toColor(),
+                ],
+                onChanged: (v) => _setHsl(_hsl.withHue(v)),
+              ),
+              _slider(
+                label: '饱和度',
+                value: _hsl.saturation,
+                max: 1,
+                readout: '${(_hsl.saturation * 100).round()}%',
+                trackColors: [
+                  HSLColor.fromAHSL(1, _hsl.hue, 0, _hsl.lightness).toColor(),
+                  HSLColor.fromAHSL(1, _hsl.hue, 1, _hsl.lightness).toColor(),
+                ],
+                onChanged: (v) => _setHsl(_hsl.withSaturation(v)),
+              ),
+              _slider(
+                label: '明度',
+                value: _hsl.lightness,
+                max: 1,
+                readout: '${(_hsl.lightness * 100).round()}%',
+                trackColors: [
+                  HSLColor.fromAHSL(
+                    1,
+                    _hsl.hue,
+                    _hsl.saturation,
+                    0.08,
+                  ).toColor(),
+                  HSLColor.fromAHSL(
+                    1,
+                    _hsl.hue,
+                    _hsl.saturation,
+                    0.5,
+                  ).toColor(),
+                  HSLColor.fromAHSL(
+                    1,
+                    _hsl.hue,
+                    _hsl.saturation,
+                    0.92,
+                  ).toColor(),
+                ],
+                onChanged: (v) => _setHsl(_hsl.withLightness(v)),
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: _hex,
+                decoration: InputDecoration(
+                  labelText: '十六进制（高级）',
+                  hintText: '#007AFF',
+                  errorText: _hexError,
+                ),
+                onSubmitted: _applyHex,
+                onChanged: (raw) {
+                  if (raw.trim().replaceFirst('#', '').length == 6) {
+                    _applyHex(raw);
+                  }
+                },
+              ),
+            ],
+          ),
+        ),
       ),
-      autofocus: true,
-    ),
-    actions: [
-      TextButton(
-        onPressed: () => Navigator.pop(context),
-        child: const Text('取消'),
-      ),
-      TextButton(
-        onPressed: () {
-          var raw = _controller.text.trim();
-          if (raw.startsWith('#')) raw = raw.substring(1);
-          final value = int.tryParse(raw, radix: 16);
-          if (value != null && raw.length == 6) {
-            Navigator.pop(context, 0xFF000000 | value);
-          }
-        },
-        child: const Text('使用'),
-      ),
-    ],
-  );
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('取消'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.pop(context, _color.toARGB32()),
+          child: const Text('使用'),
+        ),
+      ],
+    );
+  }
 }
 
 class _ImportBackupDialog extends StatefulWidget {

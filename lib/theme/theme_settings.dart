@@ -19,7 +19,19 @@ enum XushiNavStyle { floating, fixed }
 extension XushiNavStyleLabel on XushiNavStyle {
   String get label => switch (this) {
     XushiNavStyle.floating => '悬浮',
-    XushiNavStyle.fixed => '固定',
+    XushiNavStyle.fixed => '贴边',
+  };
+}
+
+/// Top navigation bar style: a floating liquid-glass capsule inset
+/// from the screen edges, or a full-width bar flush with the top
+/// edge. Independent of the Dock's [XushiNavStyle].
+enum XushiTopBarStyle { floating, edge }
+
+extension XushiTopBarStyleLabel on XushiTopBarStyle {
+  String get label => switch (this) {
+    XushiTopBarStyle.floating => '悬浮',
+    XushiTopBarStyle.edge => '贴边',
   };
 }
 
@@ -67,31 +79,33 @@ const Map<String, String?> xushiFontOptions = {
   '紧凑 Condensed': 'sans-serif-condensed',
 };
 
-/// The curated accent palette: a blue family on the blue-white Apple
-/// base (grouped #F2F2F7 ground, white cells). Seeds saved by older
-/// builds (warm / green / pink presets, custom hex) are NOT in this
-/// list any more but remain valid [ThemeSettings.seedColor] values —
-/// decoding never rewrites a stored seed, and the settings page shows
-/// such a seed as the current colour so it can be kept or replaced.
-// Blue family only — indigo/teal presets were removed with the
-// forced blue-white-grey scheme (they read as grey-purple on glass).
+/// The curated accent palette. Since 1.2.1 the seed really drives
+/// the scheme accent (primary / primaryContainer / onPrimaryContainer)
+/// while surfaces stay on the neutral HIG ramp, so the palette spans
+/// hues — picking one visibly re-tints buttons, switches, the dock
+/// pill and progress. Seeds saved by older builds remain valid
+/// [ThemeSettings.seedColor] values; decoding never rewrites them.
 const List<int> xushiPresetColors = [
-  0xFF007AFF, // 系统蓝
-  0xFF0057D9, // 深海蓝
-  0xFF0A84FF, // 亮蓝（深色外观系统蓝）
-  0xFF32ADE6, // 天空蓝
-  0xFF64D2FF, // 浅空蓝
-  0xFF5AC8FA, // 浅蓝
+  0xFF007AFF, // 蓝
+  0xFFAF52DE, // 紫
+  0xFFFF2D55, // 粉
+  0xFFFF3B30, // 红
+  0xFFFF9500, // 橙
+  0xFF34C759, // 绿
+  0xFF00C7BE, // 青
+  0xFF8E8E93, // 灰
 ];
 
 /// Display names parallel to [xushiPresetColors].
 const List<String> xushiPresetColorNames = [
-  '系统蓝',
-  '深海蓝',
-  '亮蓝',
-  '天空蓝',
-  '浅空蓝',
-  '浅蓝',
+  '蓝',
+  '紫',
+  '粉',
+  '红',
+  '橙',
+  '绿',
+  '青',
+  '灰',
 ];
 
 const int xushiDefaultSeed = 0xFF007AFF; // 系统蓝 accent
@@ -101,23 +115,30 @@ String xushiSeedHex(int argb) =>
     '#${(argb & 0xFFFFFF).toRadixString(16).padLeft(6, '0').toUpperCase()}';
 
 /// Immutable theme settings. Field set mirrors the reference design center:
-/// mode, pure black, accent management, color style, dock style, tab
-/// animation, liquid glass, font family and text scaling.
+/// mode, pure black, accent management, color style, dock style, top bar
+/// style, tab animation, liquid glass, font family and text scaling.
 ///
 /// Decoding is deliberately forgiving, field by field: a value saved
 /// by an older build, a missing field, an unknown enum name or a
 /// field of the wrong type falls back to that field's default instead
 /// of discarding the whole document. Valid stored values — including
 /// legacy non-blue seeds — are preserved exactly.
+///
+/// The constructor defaults are the fresh-install defaults only
+/// (accent #007AFF, 鲜明 style, 跟随系统 appearance): they apply when
+/// no theme document is stored at all, or per-field when an old
+/// document simply has no such key. A stored document is never
+/// rewritten to these defaults — see [ThemeSettings.fromJson].
 @immutable
 class ThemeSettings {
   const ThemeSettings({
     this.themeMode = ThemeMode.system,
     this.pureBlack = false,
-    this.seedColor,
+    this.seedColor = xushiDefaultSeed,
     this.customColors = const [],
-    this.colorStyle = XushiColorStyle.tinted,
+    this.colorStyle = XushiColorStyle.vivid,
     this.navStyle = XushiNavStyle.floating,
+    this.topBarStyle = XushiTopBarStyle.floating,
     this.tabAnimation = XushiTabAnimation.slide,
     this.glassLevel = XushiGlassLevel.ultra,
     this.fontFamily,
@@ -128,12 +149,17 @@ class ThemeSettings {
   final ThemeMode themeMode;
   final bool pureBlack;
 
-  /// Legacy accent choice. Persisted for compatibility; the forced
-  /// iOS 27 scheme ignores it (and dynamic colour) entirely.
+  /// Accent choice. The fresh-install default is the explicit
+  /// [xushiDefaultSeed] (#007AFF), not null: null means the user
+  /// picked 跟随系统 (wallpaper dynamic colour when available, else
+  /// system blue), and `ThemeStore.seedFor` would let a dynamic
+  /// wallpaper seed win over #007AFF. Drives the scheme accent only;
+  /// surfaces stay neutral.
   final int? seedColor;
   final List<int> customColors;
   final XushiColorStyle colorStyle;
   final XushiNavStyle navStyle;
+  final XushiTopBarStyle topBarStyle;
   final XushiTabAnimation tabAnimation;
   final XushiGlassLevel glassLevel;
   final String? fontFamily;
@@ -148,6 +174,7 @@ class ThemeSettings {
     List<int>? customColors,
     XushiColorStyle? colorStyle,
     XushiNavStyle? navStyle,
+    XushiTopBarStyle? topBarStyle,
     XushiTabAnimation? tabAnimation,
     XushiGlassLevel? glassLevel,
     String? fontFamily,
@@ -162,6 +189,7 @@ class ThemeSettings {
       customColors: customColors ?? this.customColors,
       colorStyle: colorStyle ?? this.colorStyle,
       navStyle: navStyle ?? this.navStyle,
+      topBarStyle: topBarStyle ?? this.topBarStyle,
       tabAnimation: tabAnimation ?? this.tabAnimation,
       glassLevel: glassLevel ?? this.glassLevel,
       fontFamily: clearFont ? null : (fontFamily ?? this.fontFamily),
@@ -177,6 +205,7 @@ class ThemeSettings {
     'customColors': customColors,
     'colorStyle': colorStyle.name,
     'navStyle': navStyle.name,
+    'topBarStyle': topBarStyle.name,
     'tabAnimation': tabAnimation.name,
     'glassLevel': glassLevel.name,
     'fontFamily': fontFamily,
@@ -190,7 +219,9 @@ class ThemeSettings {
 
     // A stored seed may predate the alpha byte (0xRRGGBB) or arrive as
     // a double from another writer; normalise to opaque ARGB. Anything
-    // non-numeric means "no seed" rather than a failed decode.
+    // non-numeric yields null here; the caller decides whether that
+    // means 跟随系统 (explicit stored null) or the default seed
+    // (corrupt value), and custom colours just skip such entries.
     int? seed(Object? value) {
       if (value is! num) return null;
       final argb = value.toInt() & 0xFFFFFFFF;
@@ -200,28 +231,52 @@ class ThemeSettings {
     final rawCustom = json['customColors'];
     final custom = <int>[];
     if (rawCustom is List) {
+      // Cap + set membership: a crafted document with tens of
+      // thousands of colours must not turn decode into O(n^2) work
+      // or leave the palette row unusable. The UI keeps a handful.
+      final seen = <int>{};
       for (final entry in rawCustom) {
+        if (custom.length >= 64) break;
         final color = seed(entry);
-        if (color != null && !custom.contains(color)) custom.add(color);
+        if (color != null && seen.add(color)) custom.add(color);
       }
     }
 
     final rawScale = json['textScale'];
     final font = json['fontFamily'];
+    // Stored choices are never overwritten by the fresh-install
+    // defaults: a present 'seedColor': null is the user's explicit
+    // 跟随系统 pick and stays null, and any stored colour/style/mode
+    // is kept as-is. Only a key an old document never wrote (or a
+    // corrupt non-null seed, like every other corrupt field) falls
+    // back to that field's default; neighbouring stored fields are
+    // untouched either way.
+    final storedSeed = json['seedColor'];
     return ThemeSettings(
       themeMode: pick(ThemeMode.values, json['themeMode'], ThemeMode.system),
       pureBlack: json['pureBlack'] == true,
-      seedColor: seed(json['seedColor']),
+      seedColor: !json.containsKey('seedColor')
+          ? xushiDefaultSeed
+          : storedSeed == null
+          ? null
+          : seed(storedSeed) ?? xushiDefaultSeed,
       customColors: custom,
       colorStyle: pick(
         XushiColorStyle.values,
         json['colorStyle'],
-        XushiColorStyle.tinted,
+        XushiColorStyle.vivid,
       ),
       navStyle: pick(
         XushiNavStyle.values,
         json['navStyle'],
         XushiNavStyle.floating,
+      ),
+      // Added in 1.2.2: documents saved by older builds have no
+      // 'topBarStyle' key and land on the floating capsule default.
+      topBarStyle: pick(
+        XushiTopBarStyle.values,
+        json['topBarStyle'],
+        XushiTopBarStyle.floating,
       ),
       tabAnimation: pick(
         XushiTabAnimation.values,
@@ -231,7 +286,11 @@ class ThemeSettings {
       // Glass quality is fixed at the highest tier; legacy lower
       // tiers migrate to ultra and there is no switching entry.
       glassLevel: XushiGlassLevel.ultra,
-      fontFamily: font is String && font.isNotEmpty ? font : null,
+      // Only families the settings UI can actually pick; anything
+      // else (crafted backup, stale writer) falls back to system.
+      fontFamily: font is String && xushiFontOptions.values.contains(font)
+          ? font
+          : null,
       textScaleEnabled: json['textScaleEnabled'] == true,
       textScale: rawScale is num ? rawScale.toDouble().clamp(0.8, 1.4) : 1.0,
     );
@@ -259,6 +318,7 @@ class ThemeSettings {
       _listEquals(other.customColors, customColors) &&
       other.colorStyle == colorStyle &&
       other.navStyle == navStyle &&
+      other.topBarStyle == topBarStyle &&
       other.tabAnimation == tabAnimation &&
       other.glassLevel == glassLevel &&
       other.fontFamily == fontFamily &&
@@ -273,6 +333,7 @@ class ThemeSettings {
     Object.hashAll(customColors),
     colorStyle,
     navStyle,
+    topBarStyle,
     tabAnimation,
     glassLevel,
     fontFamily,

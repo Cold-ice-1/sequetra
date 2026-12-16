@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/physics.dart';
 
 import '../motion/motion.dart';
@@ -9,24 +10,23 @@ import '../theme/design_tokens.dart';
 import '../theme/theme_settings.dart';
 import '../ui/global_glass.dart';
 
-/// iOS system blue, used explicitly for primary actions and progress
-/// so they stay vivid regardless of the (muted) theme seed primary.
+/// iOS system blue — the default accent when the user has not
+/// picked a 主题色. Live UI should use [accentOf] so a picked theme
+/// colour actually shows up everywhere.
 const Color kSystemBlue = Color(0xFF007AFF);
 
-/// Pale-blue container that replaces the theme seed's grey-purple
-/// primaryContainer on content surfaces (chips, hero/goal fills).
-/// Explicit so it stays blue whatever seed the user picks; the dark
-/// variant is a deep blue, calibrated separately, not an inversion.
+/// The live accent （主题色） for primary actions, progress, icons.
+Color accentOf(BuildContext context) => Theme.of(context).colorScheme.primary;
+
+/// Pale accent container for content surfaces (chips, hero/goal
+/// fills) — derived from the picked seed by SchemeFactory, so it
+/// follows 主题色 instead of staying blue.
 Color lightBlueContainerOf(BuildContext context) =>
-    Theme.of(context).colorScheme.brightness == Brightness.dark
-    ? const Color(0xFF14365E)
-    : const Color(0xFFDCEBFF);
+    Theme.of(context).colorScheme.primaryContainer;
 
 /// Foreground paired with [lightBlueContainerOf].
 Color onLightBlueContainerOf(BuildContext context) =>
-    Theme.of(context).colorScheme.brightness == Brightness.dark
-    ? const Color(0xFFB9D7FF)
-    : const Color(0xFF0B4F9E);
+    Theme.of(context).colorScheme.onPrimaryContainer;
 
 /// The tick-ruler motif: fine vertical ticks, every fifth taller,
 /// with a short system-blue lead segment. Static paint, zero cost
@@ -46,11 +46,11 @@ class TickRuler extends StatelessWidget {
           width: constraints.hasBoundedWidth ? constraints.maxWidth : 160,
           height: height,
           child: CustomPaint(
-          painter: _TickRulerPainter(
-            tick: scheme.outlineVariant,
-            lead: kSystemBlue,
-            leadFraction: leadFraction.clamp(0.0, 1.0),
-          ),
+            painter: _TickRulerPainter(
+              tick: scheme.outlineVariant,
+              lead: accentOf(context),
+              leadFraction: leadFraction.clamp(0.0, 1.0),
+            ),
             size: Size.infinite,
           ),
         ),
@@ -109,8 +109,8 @@ class TickBars extends StatelessWidget {
               height: h,
               decoration: BoxDecoration(
                 color: i == 2
-                    ? kSystemBlue
-                    : kSystemBlue.withValues(alpha: 0.45),
+                    ? accentOf(context)
+                    : accentOf(context).withValues(alpha: 0.45),
                 borderRadius: BorderRadius.circular(1.5),
               ),
             ),
@@ -150,11 +150,15 @@ class SmallBlueAddButton extends StatelessWidget {
               child: Container(
                 width: 34,
                 height: 34,
-                decoration: const BoxDecoration(
-                  color: kSystemBlue,
+                decoration: BoxDecoration(
+                  color: accentOf(context),
                   shape: BoxShape.circle,
                 ),
-                child: const Icon(Icons.add, size: 20, color: Colors.white),
+                child: const Icon(
+                  CupertinoIcons.plus,
+                  size: 20,
+                  color: Colors.white,
+                ),
               ),
             ),
           ),
@@ -284,9 +288,15 @@ void showDeleteUndoSnackBar(
 /// The shell keeps only the system bottom inset. Also supplies content
 /// spacing and a readable width on tablets.
 class ModulePage extends StatelessWidget {
-  const ModulePage({super.key, required this.children});
+  const ModulePage({super.key, required this.children, this.storageId});
 
   final List<Widget> children;
+
+  /// Distinct scroll-storage identity per page. Without it, sibling
+  /// pages under one parent (计划： 学习/重要日） can inherit each
+  /// other's scroll offset, leaving the first row half-clipped
+  /// under the segmented control after switching.
+  final String? storageId;
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
@@ -299,9 +309,13 @@ class ModulePage extends StatelessWidget {
         (constraints.maxWidth - maxWidth) / 2,
       );
       return ListView(
+        key: storageId == null ? null : PageStorageKey(storageId),
         padding: EdgeInsets.fromLTRB(
           inset,
-          LayoutTokens.pageTopInset,
+          // The shell's fixed header is layout space above this
+          // viewport (top padding zeroed there); standalone pages
+          // still honour the system inset.
+          MediaQuery.paddingOf(context).top + LayoutTokens.pageTopInset,
           inset,
           // Extra section gap on top of the Dock clearance: the last
           // item (e.g. focus settings) must scroll fully clear of the
@@ -372,7 +386,10 @@ class _EntranceItemState extends State<_EntranceItem>
     return AnimatedBuilder(
       animation: _fade,
       builder: (context, child) => Opacity(
-        opacity: 0.25 + 0.75 * _fade.value,
+        // Entrance starts at 0; keep semantics (headers, actions)
+        // present for assistive tech during the fade.
+        alwaysIncludeSemantics: true,
+        opacity: _fade.value.clamp(0.0, 1.0),
         child: Transform.translate(
           offset: Offset(0, MotionTokens.entranceRise * (1 - _fade.value)),
           child: child,
@@ -485,13 +502,62 @@ class GlassCard extends StatelessWidget {
   }
 }
 
+/// Circular glass icon button (reference layout): gear / add
+/// beside the large title. Dark uses white-alpha glass, never
+/// flat grey.
+class GlassCircleButton extends StatelessWidget {
+  const GlassCircleButton({
+    super.key,
+    required this.icon,
+    required this.tooltip,
+    required this.onPressed,
+    this.color,
+  });
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback onPressed;
+  final Color? color;
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final dark = scheme.brightness == Brightness.dark;
+    return Container(
+      width: 44,
+      height: 44,
+      decoration: BoxDecoration(
+        color: dark
+            ? Colors.white.withValues(alpha: 0.10)
+            : Colors.white.withValues(alpha: 0.65),
+        shape: BoxShape.circle,
+        border: Border.all(
+          color: Colors.white.withValues(alpha: dark ? 0.18 : 0.8),
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: dark ? 0.25 : 0.06),
+            blurRadius: 12,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: IconButton(
+        onPressed: onPressed,
+        icon: Icon(icon, size: 20),
+        color: color ?? scheme.onSurfaceVariant,
+        tooltip: tooltip,
+        padding: EdgeInsets.zero,
+      ),
+    );
+  }
+}
+
 /// Shared page furniture for the four modules.
 class PageHeading extends StatelessWidget {
   const PageHeading({
     super.key,
     this.eyebrow,
     required this.title,
-    required this.description,
+    this.description = '',
     this.action,
   });
 
@@ -524,13 +590,14 @@ class PageHeading extends StatelessWidget {
           header: true,
           child: Text(title, style: theme.textTheme.headlineMedium),
         ),
-        const SizedBox(height: 4),
-        Text(
-          description,
-          style: theme.textTheme.bodyMedium?.copyWith(
-            color: theme.colorScheme.onSurfaceVariant,
+        if (description.isNotEmpty) const SizedBox(height: 4),
+        if (description.isNotEmpty)
+          Text(
+            description,
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
           ),
-        ),
       ],
     );
     if (action == null) return heading;
@@ -704,45 +771,320 @@ class EmptyState extends StatelessWidget {
   }
 }
 
+/// Scroll controller of the enclosing editor sheet, for
+/// [showEditorSheet] children built with `fillHeight: true`:
+/// the child owns its layout (scrollable body + sticky footer)
+/// but must drive this controller so pull-down-to-dismiss can
+/// tell whether the body is scrolled to its top.
+class EditorSheetScrollScope extends InheritedWidget {
+  const EditorSheetScrollScope({
+    super.key,
+    required this.controller,
+    required super.child,
+  });
+
+  final ScrollController controller;
+
+  static ScrollController? maybeOf(BuildContext context) => context
+      .dependOnInheritedWidgetOfExactType<EditorSheetScrollScope>()
+      ?.controller;
+
+  @override
+  bool updateShouldNotify(EditorSheetScrollScope oldWidget) =>
+      controller != oldWidget.controller;
+}
+
 /// Opens a rounded editor sheet (visually consistent with the app's
 /// physical sheet) and returns its result.
-Future<T?> showEditorSheet<T>(BuildContext context, Widget child) {
+///
+/// This is the only bottom sheet in this file; every editor in the
+/// app goes through it, so the grabber / keyboard behaviour below is
+/// the single sheet language.
+///
+/// With [fillHeight] the child receives the sheet's full content
+/// height and provides its own scrolling + sticky footer (read the
+/// sheet's controller via [EditorSheetScrollScope]); otherwise the
+/// child is wrapped in the sheet's scroll view.
+Future<T?> showEditorSheet<T>(
+  BuildContext context,
+  Widget child, {
+  bool fillHeight = false,
+}) {
+  final reduceMotion = MediaQuery.disableAnimationsOf(context);
   return showModalBottomSheet<T>(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
-    showDragHandle: true,
+    // Reduced motion: the sheet itself appears/disappears instantly
+    // (the morph transform below is already gated the same way).
+    sheetAnimationStyle: reduceMotion
+        ? const AnimationStyle(
+            duration: Duration.zero,
+            reverseDuration: Duration.zero,
+          )
+        : null,
+    // No Material drag handle floating above the panel: the grabber
+    // is embedded in the panel's own top edge (see [_SheetGrabber]),
+    // so bar and sheet read as one surface, iOS-style.
+    showDragHandle: false,
     backgroundColor: Colors.transparent,
     clipBehavior: Clip.antiAlias,
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
     ),
-    builder: (context) => _SheetMorph(
-      child: LiquidGlassPanel(
-        radius: 28,
-        topOnly: true,
-        prominent: true,
-        overContent: true,
-        child: Padding(
-          // Keep the scroll viewport above the keyboard, so the last field and
-          // save action remain reachable without dismissing it.
-          padding: EdgeInsets.only(
-            bottom: MediaQuery.viewInsetsOf(context).bottom,
-          ),
-          child: SingleChildScrollView(
-            primary: false,
-            child: SafeArea(
-              top: false,
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(24, 4, 24, 24),
-                child: child,
+    // Unified add-window height: every editor sheet opens at the
+    // same near-full height as the new-study-task sheet (92% of the
+    // space above the keyboard), so short forms get the same room
+    // and the save action sits in the same place. The height is
+    // derived from viewInsets, which the system already animates;
+    // the form subtree is the identical widget instance across
+    // those frames (and repaint-isolated), so keyboard animation
+    // only relayouts the panel instead of rebuilding/repainting
+    // the whole form and its glass.
+    builder: (context) {
+      // Aspect-specific reads: keyboard frames rebuild only this
+      // sizing wrapper; [child] is the identical widget instance,
+      // so the form subtree is relaid out, never rebuilt.
+      final available =
+          MediaQuery.sizeOf(context).height -
+          MediaQuery.paddingOf(context).top -
+          MediaQuery.viewInsetsOf(context).bottom;
+      final scheme = Theme.of(context).colorScheme;
+      return Padding(
+        padding: EdgeInsets.only(
+          bottom: MediaQuery.viewInsetsOf(context).bottom,
+        ),
+        child: _SheetMorph(
+          child: SizedBox(
+            height: available * 0.92,
+            child: RepaintBoundary(
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  // Near-opaque underlay: the glass panel alone is
+                  // 0.92–0.94 alpha, enough for page text to ghost
+                  // through. Over this 0.96 surface the combined
+                  // alpha is ~0.998 — the sheet reads as a solid
+                  // iOS sheet, no透字.
+                  DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: scheme.surface.withValues(alpha: 0.96),
+                      borderRadius: const BorderRadius.vertical(
+                        top: Radius.circular(28),
+                      ),
+                    ),
+                  ),
+                  LiquidGlassPanel(
+                    radius: 28,
+                    topOnly: true,
+                    prominent: true,
+                    overContent: true,
+                    child: Column(
+                      children: [
+                        const _SheetGrabber(),
+                        Expanded(
+                          child: _DragDismissScroll(
+                            fillHeight: fillHeight,
+                            child: child,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
               ),
             ),
           ),
         ),
-      ),
-    ),
+      );
+    },
   );
+}
+
+/// Editor form layout for `fillHeight` sheets: the form body
+/// scrolls in the space above a sticky footer, so 保存/取消 stay
+/// visible above the keyboard and never cover form content
+/// (the body viewport ends where the footer begins). The finite
+/// form stays fully mounted so validation can reveal any field.
+class EditorSheetLayout extends StatelessWidget {
+  const EditorSheetLayout({
+    super.key,
+    required this.body,
+    required this.footer,
+  });
+
+  final Widget body;
+  final Widget footer;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Column(
+      children: [
+        Expanded(
+          child: ListView(
+            controller: EditorSheetScrollScope.maybeOf(context),
+            primary: false,
+            padding: const EdgeInsets.fromLTRB(
+              24,
+              4,
+              24,
+              LayoutTokens.relatedGap,
+            ),
+            children: [body],
+          ),
+        ),
+        DecoratedBox(
+          decoration: BoxDecoration(
+            border: Border(
+              top: BorderSide(color: scheme.outlineVariant, width: 0.5),
+            ),
+          ),
+          child: SafeArea(
+            top: false,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(
+                24,
+                LayoutTokens.relatedGap,
+                24,
+                LayoutTokens.relatedGap,
+              ),
+              child: footer,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// The grabber bar embedded in the sheet panel's top edge: a small
+/// rounded capsule centred in a full-width strip. The strip itself
+/// is outside the scroll view, so dragging it moves/dismisses the
+/// sheet through the sheet's own drag handling.
+class _SheetGrabber extends StatelessWidget {
+  const _SheetGrabber();
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return ExcludeSemantics(
+      child: SizedBox(
+        height: 22,
+        child: Center(
+          child: Container(
+            width: 38,
+            height: 5,
+            decoration: BoxDecoration(
+              color: scheme.onSurfaceVariant.withValues(alpha: 0.38),
+              borderRadius: BorderRadius.circular(999),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Scrollable editor content with pull-down-to-dismiss.
+///
+/// The inner [SingleChildScrollView] wins the vertical-drag arena,
+/// which used to leave only the tiny drag handle able to close the
+/// sheet ("下拉关不掉"). A [Listener] watches the raw pointer
+/// stream beside the arena: once the content is scrolled to its
+/// top, further downward travel past a threshold dismisses, as
+/// does a fast downward fling from the top. Scrolling up and
+/// ordinary content scrolling are untouched.
+class _DragDismissScroll extends StatefulWidget {
+  const _DragDismissScroll({required this.child, this.fillHeight = false});
+  final Widget child;
+
+  /// The child fills the content height and scrolls itself (via
+  /// [EditorSheetScrollScope]) with a sticky footer; the sheet
+  /// only watches the pointer stream for pull-down dismissal.
+  final bool fillHeight;
+
+  @override
+  State<_DragDismissScroll> createState() => _DragDismissScrollState();
+}
+
+class _DragDismissScrollState extends State<_DragDismissScroll> {
+  final ScrollController _scroll = ScrollController();
+  int? _pointer;
+  double _baselineY = 0;
+  double _lastY = 0;
+  Duration _lastStamp = Duration.zero;
+  double _velocity = 0;
+  bool _dismissed = false;
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  bool get _atTop => !_scroll.hasClients || _scroll.offset <= 0.5;
+
+  void _onDown(PointerDownEvent e) {
+    if (_pointer != null) return;
+    _pointer = e.pointer;
+    _baselineY = e.position.dy;
+    _lastY = e.position.dy;
+    _lastStamp = e.timeStamp;
+    _velocity = 0;
+  }
+
+  void _onMove(PointerMoveEvent e) {
+    if (e.pointer != _pointer || _dismissed) return;
+    final dt = (e.timeStamp - _lastStamp).inMicroseconds / 1e6;
+    if (dt > 0) {
+      final v = (e.position.dy - _lastY) / dt;
+      _velocity = _velocity * 0.7 + v * 0.3;
+    }
+    _lastY = e.position.dy;
+    _lastStamp = e.timeStamp;
+    if (!_atTop) {
+      // Still draining content scroll: the dismiss baseline follows
+      // the finger so only travel past the top counts.
+      _baselineY = e.position.dy;
+      return;
+    }
+    final travel = e.position.dy - _baselineY;
+    if (travel > 96 || (travel > 48 && _velocity > 650)) {
+      _dismissed = true;
+      Navigator.of(context).maybePop();
+    }
+  }
+
+  void _onEnd(PointerEvent e) {
+    if (e.pointer == _pointer) _pointer = null;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Listener(
+      onPointerDown: _onDown,
+      onPointerMove: _onMove,
+      onPointerUp: _onEnd,
+      onPointerCancel: _onEnd,
+      child: EditorSheetScrollScope(
+        controller: _scroll,
+        child: widget.fillHeight
+            ? widget.child
+            : SingleChildScrollView(
+                controller: _scroll,
+                primary: false,
+                child: SafeArea(
+                  top: false,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(24, 4, 24, 24),
+                    child: widget.child,
+                  ),
+                ),
+              ),
+      ),
+    );
+  }
 }
 
 /// Liquid morph entrance for editor sheets: the sheet grows from
@@ -772,12 +1114,7 @@ class _SheetMorphState extends State<_SheetMorph>
       _controller.value = 1;
     } else if (!_controller.isAnimating && _controller.value == 0) {
       _controller.animateWith(
-        SpringSimulation(
-          const SpringDescription(mass: 1, stiffness: 260, damping: 26),
-          0,
-          1,
-          0,
-        ),
+        SpringSimulation(MotionSprings.sheetMorph, 0, 1, 0),
       );
     }
   }

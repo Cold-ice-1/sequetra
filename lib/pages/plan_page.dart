@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../data/models.dart';
+import '../motion/motion.dart';
 import '../theme/design_tokens.dart';
 import 'days_page.dart';
 import 'page_widgets.dart';
@@ -9,8 +11,14 @@ import 'study_page.dart';
 /// 大标题 + 分段白滑块（浅灰蓝轨道、白色滑块）切换，
 /// 重要日数据与完整 CRUD 入口在此可达。
 class PlanPage extends StatefulWidget {
-  const PlanPage({super.key, required this.onNewTask, this.initialSegment = 0});
+  const PlanPage({
+    super.key,
+    required this.onNewTask,
+    this.onNewEntry,
+    this.initialSegment = 0,
+  });
   final VoidCallback onNewTask;
+  final ValueChanged<StudyKind>? onNewEntry;
   final int initialSegment;
 
   @override
@@ -20,52 +28,121 @@ class PlanPage extends StatefulWidget {
 class _PlanPageState extends State<PlanPage> {
   late int _segment = widget.initialSegment;
 
+  /// Segments mount on first selection, then stay alive (scroll /
+  /// state preserved). Previously both the study list and the days
+  /// list built — and painted at opacity 0 — from first frame.
+  late final Set<int> _visited = {_segment};
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(
-            LayoutTokens.pageInset + 4,
-            LayoutTokens.pageTopInset,
-            LayoutTokens.pageInset + 4,
-            0,
-          ),
-          child: Semantics(
-            header: true,
-            child: Text(
-              '计划',
-              style: theme.textTheme.headlineMedium?.copyWith(
-                fontWeight: FontWeight.w600,
+    // Consume the shell top-bar reserve for the fixed header,
+    // then zero it below so inner ModulePages don't re-apply.
+    final reserve = MediaQuery.paddingOf(context).top;
+    return MediaQuery(
+      data: MediaQuery.of(context)
+          .copyWith(padding: MediaQuery.paddingOf(context).copyWith(top: 0)),
+      child: Padding(
+        padding: EdgeInsets.only(top: reserve),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                LayoutTokens.pageInset + 4,
+                LayoutTokens.pageTopInset,
+                LayoutTokens.pageInset + 4,
+                0,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '${DateTime.now().month}月${DateTime.now().day}日 · '
+                    '${['星期一', '星期二', '星期三', '星期四', '星期五', '星期六', '星期日'][DateTime.now().weekday - 1]}',
+                    style: theme.textTheme.labelMedium?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Semantics(
+                    header: true,
+                    child: Text(
+                      '计划',
+                      style: theme.textTheme.headlineMedium?.copyWith(
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
-          ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                LayoutTokens.pageInset + 4,
+                LayoutTokens.relatedGap,
+                LayoutTokens.pageInset + 4,
+                LayoutTokens.compactGap,
+              ),
+              child: _SegmentedSlider(
+                labels: const ['学习', '重要日'],
+                selected: _segment,
+                onChanged: (i) => setState(() {
+                  _segment = i;
+                  _visited.add(i);
+                }),
+              ),
+            ),
+            Expanded(
+              // Both segments stay mounted (scroll/state preserved) but
+              // cross-fade with a small directional slide instead of the
+              // old hard IndexedStack cut.
+              child: Stack(
+                children: [
+                  for (var i = 0; i < 2; i++)
+                    if (_visited.contains(i))
+                      Positioned.fill(
+                        child: IgnorePointer(
+                          ignoring: _segment != i,
+                          child: AnimatedOpacity(
+                            opacity: _segment == i ? 1 : 0,
+                            duration: MediaQuery.disableAnimationsOf(context)
+                                ? Duration.zero
+                                : MotionTokens.tabFade,
+                            curve: MotionTokens.fadeIn,
+                            child: AnimatedSlide(
+                              offset: _segment == i
+                                  ? Offset.zero
+                                  : Offset(i < _segment ? -0.04 : 0.04, 0),
+                              duration: MediaQuery.disableAnimationsOf(context)
+                                  ? Duration.zero
+                                  : MotionTokens.tabSlide,
+                              curve: MotionTokens.fadeIn,
+                              child: ExcludeSemantics(
+                                // The hidden segment must not be
+                                // reachable by assistive tech.
+                                excluding: _segment != i,
+                                child: RepaintBoundary(
+                                  child: i == 0
+                                      ? StudyPage(
+                                          onNewTask: widget.onNewTask,
+                                          onNewEntry: widget.onNewEntry,
+                                        )
+                                      : const DaysPage(),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                ],
+              ),
+            ),
+          ],
         ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(
-            LayoutTokens.pageInset + 4,
-            LayoutTokens.relatedGap,
-            LayoutTokens.pageInset + 4,
-            LayoutTokens.compactGap,
-          ),
-          child: _SegmentedSlider(
-            labels: const ['学习', '重要日'],
-            selected: _segment,
-            onChanged: (i) => setState(() => _segment = i),
-          ),
-        ),
-        Expanded(
-          child: IndexedStack(
-            index: _segment,
-            children: [
-              StudyPage(onNewTask: widget.onNewTask),
-              const DaysPage(),
-            ],
-          ),
-        ),
-      ],
+      ),
     );
   }
 }
@@ -94,7 +171,7 @@ class _SegmentedSlider extends StatelessWidget {
     final thumb = dark ? const Color(0xFF636366) : Colors.white;
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
     return Container(
-      height: 44,
+      height: DesignTokens.segmentedHeight,
       padding: const EdgeInsets.all(3),
       decoration: BoxDecoration(
         color: track,

@@ -9,9 +9,15 @@ enum ThemeSaveStatus { saved, saving, failed }
 
 /// Holds [ThemeSettings], persists them as one JSON document in
 /// SharedPreferences (single key, debounced), and notifies listeners.
-/// iOS 27: the scheme is forced blue-white-grey, so wallpaper dynamic
-/// colour and stored seed choices no longer tint anything; the seed
-/// plumbing below is kept only so existing callers/settings load.
+/// The seed drives the scheme accent (surfaces stay neutral); a null
+/// seed means 跟随系统 — wallpaper dynamic colour when the platform
+/// provides it, system blue otherwise.
+///
+/// Fresh installs (no stored document) keep the [ThemeSettings]
+/// defaults — explicit #007AFF accent, 鲜明 style, 跟随系统
+/// appearance. A stored document always replaces them wholesale in
+/// [_load]; the defaults never overwrite an existing user's choices,
+/// including an explicit 跟随系统 (null) seed.
 class ThemeStore extends ChangeNotifier {
   ThemeStore() : this.withPreferences(SharedPreferences.getInstance);
 
@@ -132,14 +138,25 @@ class ThemeStore extends ChangeNotifier {
     super.dispose();
   }
 
-  /// Dynamic colour is deliberately ignored (forced iOS 27 palette):
-  /// accepting and dropping it here means no grey-purple wallpaper
-  /// tint can reach the scheme, and no listener rebuilds for it.
-  void setDynamicSeeds(int? light, int? dark) {}
+  /// Wallpaper dynamic colour, fed by the app root. Only used while
+  /// the user has not picked an accent （跟随系统）; an explicit pick
+  /// always wins and dynamic changes then cause no rebuild.
+  void setDynamicSeeds(int? light, int? dark) {
+    if (_disposed) return;
+    if (light == dynamicLightSeed && dark == dynamicDarkSeed) return;
+    dynamicLightSeed = light;
+    dynamicDarkSeed = dark;
+    if (_settings.seedColor == null && !_disposed) notifyListeners();
+  }
 
-  /// Effective seed: always system blue. Stored seed choices remain
-  /// persisted for compatibility but no longer drive the scheme.
-  int seedFor(Brightness brightness) => xushiDefaultSeed;
+  /// Effective accent seed: explicit pick, else dynamic colour,
+  /// else system blue. The fresh-install default is an explicit
+  /// #007AFF pick, so dynamic colour only takes over after the user
+  /// chooses 跟随系统 (null seed).
+  int seedFor(Brightness brightness) =>
+      _settings.seedColor ??
+      (brightness == Brightness.dark ? dynamicDarkSeed : dynamicLightSeed) ??
+      xushiDefaultSeed;
 
   Brightness brightnessFor(Brightness platform) =>
       switch (_settings.themeMode) {

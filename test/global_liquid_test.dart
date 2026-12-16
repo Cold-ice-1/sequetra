@@ -1,5 +1,6 @@
 import 'package:fluid_glass/fluid_glass.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:xushi/theme/design_tokens.dart';
 import 'package:xushi/theme/scheme_factory.dart';
@@ -49,7 +50,7 @@ void main() {
         pureBlack: false,
       );
       final painter = LiquidFieldPainter(scheme: scheme, phase: 0);
-      expect(painter.baseColor, const Color(0xFFF2F2F7));
+      expect(painter.baseColor, const Color(0xFFEDF2FA));
       for (final pool in painter.poolColors) {
         final hsl = HSLColor.fromColor(pool);
         expect(hsl.lightness, inInclusiveRange(0.75, 0.97));
@@ -65,7 +66,7 @@ void main() {
         pureBlack: false,
       );
       final painter = LiquidFieldPainter(scheme: scheme, phase: 0);
-      expect(painter.baseColor, const Color(0xFF000000));
+      expect(painter.baseColor, const Color(0xFF05070D));
       for (final pool in painter.poolColors) {
         final hsl = HSLColor.fromColor(pool);
         expect(hsl.lightness, inInclusiveRange(0.15, 0.36));
@@ -152,7 +153,7 @@ void main() {
           ),
         ),
       );
-      await tester.tap(find.byIcon(Icons.add));
+      await tester.tap(find.byIcon(CupertinoIcons.plus));
       await tester.pump();
       expect(taps, 1);
       // Perf guardrail: small controls never sample the backdrop.

@@ -1,12 +1,7 @@
 # Third-Party Notices
 
 This file records the open-source components used by Sequetra and their
-licenses, as required by their license terms. Coverage: all direct
-dependencies declared in pubspec.yaml (versions as locked in
-pubspec.lock), plus transitive dependencies that carry a NOTICE or
-attribution requirement. Platform implementation packages pulled in by
-the direct dependencies (e.g. shared_preferences_android) are covered
-by their parent package's license entry.
+licenses, as required by their license terms.
 
 ## fluid_glass 0.6.0
 
@@ -15,8 +10,8 @@ by their parent package's license entry.
 - License: Apache License 2.0 — verified against the LICENSE file
   shipped in version 0.6.0 (Copyright 2025 Kyant, Copyright 2026
   Tianli).
-- Used by: `lib/ui/navigation_dock.dart`, `lib/ui/global_glass.dart`,
-  `lib/shell.dart`, `lib/main.dart` (the navigation
+- Used by: `lib/ui/navigation_dock.dart`, `lib/shell.dart`,
+  `lib/main.dart` (the navigation
   Dock's liquid-glass panel and selection pill, built on its
   DrawBackdrop/BackdropLayer primitives). Pinned exactly at 0.6.0.
 - NOTICE (verbatim, as shipped in the package):
@@ -65,8 +60,7 @@ by their parent package's license entry.
   > unmodified from AndroidLiquidGlass.
 
 - Transitive dependencies introduced by fluid_glass: `material_ui`
-  1.12.0 and `cupertino_ui` 1.1.7 (both BSD 3-Clause, Copyright 2013
-  The Flutter
+  and `cupertino_ui` (both BSD 3-Clause, Copyright 2013 The Flutter
   Authors, verified against the LICENSE files shipped in the
   resolved versions).
 
@@ -75,8 +69,7 @@ by their parent package's license entry.
 - Source: https://pub.dev/packages/shared_preferences
 - License: BSD 3-Clause (https://pub.dev/packages/shared_preferences/license)
   — verified against the LICENSE file shipped in version 2.5.6.
-- Used by: `lib/data/repos.dart`, `lib/data/services.dart`,
-  `lib/data/backup.dart`, `lib/pages/theme_center.dart` and
+- Used by: `lib/data/repos.dart`, `lib/data/services.dart` and
   `lib/theme/theme_store.dart` (all module persistence goes through
   SharedPreferences).
 
@@ -85,15 +78,37 @@ by their parent package's license entry.
 - Source: https://pub.dev/packages/dynamic_color
 - License: Apache License 2.0 (https://pub.dev/packages/dynamic_color/license)
   — verified against the LICENSE file shipped in version 1.9.0.
-- Used by: `lib/main.dart` only (`DynamicColorBuilder` is still wired
-  in, but the theme scheme is forced blue-white-grey and ignores the
-  system dynamic color seeds; see `lib/theme/scheme_factory.dart`).
+- Used by: `lib/main.dart` only (`DynamicColorBuilder` feeds the system
+  dynamic color seeds into the theme store).
 
 ## material_color_utilities 0.13.0
 
 - Source: https://pub.dev/packages/material_color_utilities
 - License: Apache License 2.0 (https://pub.dev/packages/material_color_utilities/license)
   — verified against the LICENSE file shipped in version 0.13.0.
-- Declared as a direct dependency in pubspec.yaml and also a dependency
-  of `dynamic_color`; no direct import in lib/ as of v1.0.1 (the theme
-  scheme is forced blue-white-grey, see `lib/theme/scheme_factory.dart`).
+- Used by: `lib/theme/scheme_factory.dart` (direct import; the Material 3
+  color algorithms behind the theme schemes). It is also a dependency of
+  `dynamic_color`.
+
+## cupertino_icons 1.0.9
+
+- Source: https://pub.dev/packages/cupertino_icons
+- License: MIT (Copyright (c) 2016 Vladimir Kharlampidi) — verified
+  against the LICENSE file shipped in version 1.0.9.
+- Used by: the whole UI (`CupertinoIcons` glyphs, SF Symbols style).
+
+## flutter_local_notifications 19.5.0
+
+- Source: https://pub.dev/packages/flutter_local_notifications
+- License: BSD 3-Clause (Copyright 2018 Michael Bui) — verified
+  against the LICENSE file shipped in version 19.5.0.
+- Used by: `lib/data/notifications.dart` (focus-complete and
+  schedule reminders).
+
+## timezone 0.10.1
+
+- Source: https://pub.dev/packages/timezone
+- License: BSD 3-Clause (Copyright (c) 2014, timezone project
+  authors) — verified against the LICENSE file shipped in
+  version 0.10.1.
+- Used by: `lib/data/notifications.dart` (`TZDateTime` scheduling).

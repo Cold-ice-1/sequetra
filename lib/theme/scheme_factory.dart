@@ -3,17 +3,21 @@ import 'package:flutter/material.dart';
 import 'design_tokens.dart';
 import 'theme_settings.dart';
 
-/// iOS 27 scheme factory: the colour scheme is FORCED to the
-/// blue-white-grey [ApplePalette] in both brightnesses.
+/// Scheme factory: neutral HIG surfaces + a real user accent.
 ///
-/// [generate] still accepts a seed and a colour style so persisted
-/// settings and existing callers keep working, but neither input —
-/// nor any wallpaper dynamic colour fed through them — can tint the
-/// scheme any more. That is deliberate: dynamic/HCT generation was
-/// the source of the grey-purple surfaces. Primary is system blue
-/// (#007AFF light / #0A84FF dark), primaryContainer pale blue
-/// (#E8F2FF / #12365E), secondary/tertiary neutral blue-grey, and
-/// surfaces are the HIG grouped ramp. Results are memoized.
+/// Surfaces stay on the blue-white-grey grouped ramp in both
+/// brightnesses (dynamic/HCT surface generation was the source of
+/// the grey-purple look), but since 1.2.1 the seed genuinely drives
+/// the accent family — primary, primaryContainer,
+/// onPrimaryContainer, inversePrimary — so 主题色 / 配色风格 visibly
+/// re-tint buttons, switches, progress, icons and the dock pill:
+///
+/// * vivid 鲜明 — seed at full saturation.
+/// * tinted 着色 — seed slightly softened.
+/// * soft 柔淡 — desaturated, lighter accent and paler container.
+/// * monochrome 单色 — greyscale accent (near-black / near-white).
+///
+/// Results are memoized per (seed, style, brightness, pureBlack).
 class SchemeFactory {
   SchemeFactory._();
 
@@ -26,8 +30,8 @@ class SchemeFactory {
     required XushiColorStyle style,
     required bool pureBlack,
   }) {
-    // Seed/style intentionally absent: they no longer affect output.
-    final key = '${brightness.name}|$pureBlack';
+    final key =
+        '${seedArgb.toRadixString(16)}|${style.name}|${brightness.name}|$pureBlack';
     final hit = _cache.remove(key);
     if (hit != null) {
       _cache[key] = hit;
@@ -45,17 +49,14 @@ class SchemeFactory {
     XushiColorStyle style,
     bool pureBlack,
   ) {
-    // seedArgb / style: retained in the signature for settings
-    // compatibility; the iOS 27 palette below ignores both.
     final dark = brightness == Brightness.dark;
+    final accent = _Accent.derive(seedArgb, style, brightness);
     var scheme = ColorScheme(
       brightness: brightness,
-      primary: ApplePalette.primary(brightness),
-      onPrimary: Colors.white,
-      primaryContainer: ApplePalette.primaryContainer(brightness),
-      onPrimaryContainer: dark
-          ? ApplePalette.onPrimaryContainerDark
-          : ApplePalette.onPrimaryContainerLight,
+      primary: accent.primary,
+      onPrimary: accent.onPrimary,
+      primaryContainer: accent.primaryContainer,
+      onPrimaryContainer: accent.onPrimaryContainer,
       secondary: dark
           ? ApplePalette.secondaryDark
           : ApplePalette.secondaryLight,
@@ -90,12 +91,12 @@ class SchemeFactory {
       surfaceDim: dark ? const Color(0xFF000000) : const Color(0xFFF2F2F7),
       surfaceBright: dark ? const Color(0xFF2C2C2E) : Colors.white,
       surfaceContainerLowest: dark ? const Color(0xFF000000) : Colors.white,
-      surfaceContainerLow: dark ? const Color(0xFF1C1C1E) : Colors.white,
+      surfaceContainerLow: dark ? const Color(0xFF141A26) : Colors.white,
       surfaceContainer: dark
-          ? const Color(0xFF1C1C1E)
+          ? const Color(0xFF141A26)
           : const Color(0xFFE5E5EA),
       surfaceContainerHigh: dark
-          ? const Color(0xFF2C2C2E)
+          ? const Color(0xFF1D2536)
           : const Color(0xFFE5E5EA),
       surfaceContainerHighest: dark
           ? const Color(0xFF3A3A3C)
@@ -104,9 +105,7 @@ class SchemeFactory {
       outlineVariant: dark ? const Color(0xFF3A3A3C) : const Color(0xFFD1D1D6),
       inverseSurface: dark ? const Color(0xFFF2F2F7) : const Color(0xFF1C1C1E),
       onInverseSurface: dark ? Colors.black : Colors.white,
-      inversePrimary: dark
-          ? ApplePalette.primaryLight
-          : ApplePalette.primaryDark,
+      inversePrimary: accent.inversePrimary,
       shadow: Colors.black,
       scrim: Colors.black,
       surfaceTint: Colors.transparent,
@@ -134,7 +133,27 @@ class SchemeFactory {
   /// of each surface falling back to stock Material defaults that
   /// clash with the tinted shell. Colours always come from the
   /// generated scheme; nothing is hard-coded per page.
+  static final Map<String, ThemeData> _themeCache = {};
+
   static ThemeData themeData(ColorScheme scheme, String? fontFamily) {
+    // Memoized like generate(): the app root rebuilds on every
+    // ThemeStore notification (including save-status flips), and a
+    // fresh ThemeData identity would cascade a theme rebuild
+    // through the whole tree even when nothing visual changed.
+    final cacheKey =
+        '${identityHashCode(scheme)}|${scheme.brightness.name}|$fontFamily';
+    final hit = _themeCache.remove(cacheKey);
+    if (hit != null && identical(hit.colorScheme, scheme)) {
+      _themeCache[cacheKey] = hit;
+      return hit;
+    }
+    final built = _buildThemeData(scheme, fontFamily);
+    _themeCache[cacheKey] = built;
+    if (_themeCache.length > 8) _themeCache.remove(_themeCache.keys.first);
+    return built;
+  }
+
+  static ThemeData _buildThemeData(ColorScheme scheme, String? fontFamily) {
     final dark = scheme.brightness == Brightness.dark;
     final base = ThemeData(
       useMaterial3: true,
@@ -145,7 +164,7 @@ class SchemeFactory {
     final text = base.textTheme;
     // Inset-grouped cells: flat fill, no border, modest radius.
     final cardShape = RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(12),
+      borderRadius: BorderRadius.circular(DesignTokens.cardRadius),
     );
     // iOS 27 controls: every button is a capsule.
     const buttonShape = StadiumBorder();
@@ -168,7 +187,7 @@ class SchemeFactory {
               height: 1.08,
             ),
             headlineMedium: text.headlineMedium?.copyWith(
-              fontSize: 34,
+              fontSize: DesignTokens.pageTitleSize,
               fontWeight: FontWeight.w700,
               letterSpacing: -0.6,
               height: 1.12,
@@ -179,13 +198,14 @@ class SchemeFactory {
               height: 1.2,
             ),
             titleLarge: text.titleLarge?.copyWith(
+              fontSize: DesignTokens.sectionTitleSize,
               fontWeight: FontWeight.w600,
               letterSpacing: -0.2,
             ),
             titleMedium: text.titleMedium?.copyWith(
               fontWeight: FontWeight.w600,
             ),
-            bodyLarge: text.bodyLarge?.copyWith(fontSize: 17, height: 1.35),
+            bodyLarge: text.bodyLarge?.copyWith(fontSize: 16, height: 1.35),
             bodyMedium: text.bodyMedium?.copyWith(fontSize: 15, height: 1.35),
             bodySmall: text.bodySmall?.copyWith(fontSize: 13, height: 1.35),
             labelMedium: text.labelMedium?.copyWith(
@@ -417,6 +437,92 @@ class SchemeFactory {
         linearTrackColor: scheme.surfaceContainerHighest,
         circularTrackColor: scheme.surfaceContainerHighest,
       ),
+    );
+  }
+}
+
+/// Accent family derived from one seed colour + colour style.
+/// Pure HSL arithmetic: hue is preserved, saturation/lightness are
+/// shaped per style and brightness so every preset (and any custom
+/// hex) stays legible on the neutral surfaces.
+class _Accent {
+  const _Accent({
+    required this.primary,
+    required this.onPrimary,
+    required this.primaryContainer,
+    required this.onPrimaryContainer,
+    required this.inversePrimary,
+  });
+
+  final Color primary;
+  final Color onPrimary;
+  final Color primaryContainer;
+  final Color onPrimaryContainer;
+  final Color inversePrimary;
+
+  factory _Accent.derive(
+    int seedArgb,
+    XushiColorStyle style,
+    Brightness brightness,
+  ) {
+    final dark = brightness == Brightness.dark;
+    final hsl = HSLColor.fromColor(Color(seedArgb));
+    final hue = hsl.hue;
+    // Saturation shaping per style; monochrome drops hue entirely.
+    // 着色 keeps the picked colour exact in light mode; 鲜明 pushes
+    // saturation to full, 柔淡 washes it out, 单色 drops hue.
+    final sat = switch (style) {
+      XushiColorStyle.vivid => 1.0,
+      XushiColorStyle.tinted => hsl.saturation,
+      XushiColorStyle.soft => (hsl.saturation * 0.5).clamp(0.18, 0.55),
+      XushiColorStyle.monochrome => 0.0,
+    };
+    double clampL(double v, double lo, double hi) => v.clamp(lo, hi);
+    final primaryLightness = style == XushiColorStyle.monochrome
+        ? (dark ? 0.88 : 0.16)
+        : dark
+        ? clampL(hsl.lightness + 0.06, 0.52, 0.70)
+        : clampL(
+            hsl.lightness + (style == XushiColorStyle.soft ? 0.08 : 0.0),
+            0.30,
+            0.62,
+          );
+    final primary = HSLColor.fromAHSL(1, hue, sat, primaryLightness).toColor();
+    final containerLightness = switch (style) {
+      XushiColorStyle.vivid => dark ? 0.24 : 0.90,
+      XushiColorStyle.tinted => dark ? 0.22 : 0.92,
+      XushiColorStyle.soft => dark ? 0.20 : 0.94,
+      XushiColorStyle.monochrome => dark ? 0.22 : 0.92,
+    };
+    final container = HSLColor.fromAHSL(
+      1,
+      hue,
+      style == XushiColorStyle.monochrome ? 0 : (sat * 0.85).clamp(0.1, 0.9),
+      containerLightness,
+    ).toColor();
+    final onContainer = HSLColor.fromAHSL(
+      1,
+      hue,
+      style == XushiColorStyle.monochrome ? 0 : sat.clamp(0.3, 0.95),
+      dark ? 0.88 : 0.30,
+    ).toColor();
+    final inverse = HSLColor.fromAHSL(
+      1,
+      hue,
+      sat,
+      dark
+          ? clampL(primaryLightness - 0.14, 0.38, 0.58)
+          : clampL(primaryLightness + 0.14, 0.55, 0.72),
+    ).toColor();
+    return _Accent(
+      primary: primary,
+      // White text unless the accent is too pale to carry it.
+      onPrimary: primary.computeLuminance() > 0.55
+          ? const Color(0xFF1C1C1E)
+          : Colors.white,
+      primaryContainer: container,
+      onPrimaryContainer: onContainer,
+      inversePrimary: inverse,
     );
   }
 }
