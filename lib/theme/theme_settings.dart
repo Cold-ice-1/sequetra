@@ -231,9 +231,14 @@ class ThemeSettings {
     final rawCustom = json['customColors'];
     final custom = <int>[];
     if (rawCustom is List) {
+      // Cap + set membership: a crafted document with tens of
+      // thousands of colours must not turn decode into O(n^2) work
+      // or leave the palette row unusable. The UI keeps a handful.
+      final seen = <int>{};
       for (final entry in rawCustom) {
+        if (custom.length >= 64) break;
         final color = seed(entry);
-        if (color != null && !custom.contains(color)) custom.add(color);
+        if (color != null && seen.add(color)) custom.add(color);
       }
     }
 
@@ -281,7 +286,11 @@ class ThemeSettings {
       // Glass quality is fixed at the highest tier; legacy lower
       // tiers migrate to ultra and there is no switching entry.
       glassLevel: XushiGlassLevel.ultra,
-      fontFamily: font is String && font.isNotEmpty ? font : null,
+      // Only families the settings UI can actually pick; anything
+      // else (crafted backup, stale writer) falls back to system.
+      fontFamily: font is String && xushiFontOptions.values.contains(font)
+          ? font
+          : null,
       textScaleEnabled: json['textScaleEnabled'] == true,
       textScale: rawScale is num ? rawScale.toDouble().clamp(0.8, 1.4) : 1.0,
     );

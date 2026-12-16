@@ -197,7 +197,9 @@ class _Splash extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 24),
-            const CircularProgressIndicator(),
+            // Reduced motion: no indeterminate spinner animation.
+            if (!MediaQuery.disableAnimationsOf(context))
+              const CircularProgressIndicator(),
           ],
         ),
       ),
@@ -254,7 +256,11 @@ class _StartupError extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(CupertinoIcons.exclamationmark_circle, size: 44, color: scheme.error),
+              Icon(
+                CupertinoIcons.exclamationmark_circle,
+                size: 44,
+                color: scheme.error,
+              ),
               const SizedBox(height: 14),
               Text('启动时遇到问题', style: theme.textTheme.titleLarge),
               const SizedBox(height: 8),

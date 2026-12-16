@@ -70,9 +70,16 @@ class StudyPage extends StatelessWidget {
                   );
                 }
               },
-              onComplete: (task) {
+              onComplete: (task) async {
+                final messenger = ScaffoldMessenger.maybeOf(context);
                 final draft = StudyTask.fromJson(task.toJson())..done = true;
-                repo.update(draft);
+                try {
+                  await repo.update(draft);
+                } catch (_) {
+                  messenger?.showSnackBar(
+                    const SnackBar(content: Text('保存失败，请重试。')),
+                  );
+                }
               },
               onCreate: _create,
             ),
@@ -124,8 +131,8 @@ class StudyPage extends StatelessWidget {
                     tween: Tween(end: progress),
                     duration: MediaQuery.disableAnimationsOf(context)
                         ? Duration.zero
-                        : const Duration(milliseconds: 650),
-                    curve: Curves.easeOutCubic,
+                        : const Duration(milliseconds: 520),
+                    curve: MotionTokens.settle,
                     builder: (context, value, _) => Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
@@ -1636,7 +1643,7 @@ class _QuickEntryTileState extends State<_QuickEntryTile> {
           onTap: widget.onTap,
           child: AnimatedScale(
             scale: _pressed && !reduceMotion ? 0.96 : 1,
-            duration: MotionTokens.pressIn,
+            duration: _pressed ? MotionTokens.pressIn : MotionTokens.pressOut,
             curve: MotionTokens.fadeIn,
             child: Container(
               // One shared tile height: icon disc + title, same
@@ -1719,7 +1726,7 @@ class _StudyHeatmap extends StatelessWidget {
     var cursor = (activity[today] ?? 0) > 0
         ? today
         : today.subtract(const Duration(days: 1));
-    while ((activity[cursor] ?? 0) > 0) {
+    while ((activity[cursor] ?? 0) > 0 && streak < 3660) {
       streak++;
       cursor = cursor.subtract(const Duration(days: 1));
     }
@@ -1781,7 +1788,7 @@ class _StudyHeatmap extends StatelessWidget {
           builder: (context, constraints) {
             const gap = 3.0;
             final cell = (constraints.maxWidth - gap * (weeks - 1)) / weeks;
-            return Row(
+            Widget grid(double progress) => Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 for (var w = 0; w < weeks; w++) ...[
@@ -1809,19 +1816,19 @@ class _StudyHeatmap extends StatelessWidget {
                                     : null,
                               ),
                             );
-                            if (reduceMotion || future) return box;
-                            return TweenAnimationBuilder<double>(
-                              tween: Tween(begin: 0, end: 1),
-                              duration: Duration(milliseconds: 300 + w * 35),
-                              curve: Curves.easeOutCubic,
-                              builder: (context, value, child) => Opacity(
-                                opacity: value.clamp(0.0, 1.0),
-                                child: Transform.scale(
-                                  scale: 0.6 + 0.4 * value,
-                                  child: child,
-                                ),
+                            if (future) return box;
+                            // Column stagger derived from the single
+                            // grid progress (was 84 separate
+                            // TweenAnimationBuilder tickers).
+                            final local = ((progress * 685 - w * 35) / 300)
+                                .clamp(0.0, 1.0);
+                            final t = Curves.easeOutCubic.transform(local);
+                            return Opacity(
+                              opacity: t,
+                              child: Transform.scale(
+                                scale: 0.6 + 0.4 * t,
+                                child: box,
                               ),
-                              child: box,
                             );
                           },
                         ),
@@ -1830,6 +1837,14 @@ class _StudyHeatmap extends StatelessWidget {
                   ),
                 ],
               ],
+            );
+            if (reduceMotion) return grid(1);
+            return RepaintBoundary(
+              child: TweenAnimationBuilder<double>(
+                tween: Tween(begin: 0, end: 1),
+                duration: const Duration(milliseconds: 685),
+                builder: (context, value, _) => grid(value),
+              ),
             );
           },
         ),

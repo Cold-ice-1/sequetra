@@ -18,10 +18,14 @@ class MotionTokens {
   static const Duration pagePush = Duration(milliseconds: 420);
   static const Duration pagePop = Duration(milliseconds: 350);
   static const Duration dragSettle = Duration(milliseconds: 300);
+
+  /// Sheet close: how long the settle spring needs to visually land
+  /// before the sheet leaves the tree.
+  static const Duration sheetClose = Duration(milliseconds: 400);
   static const Duration tabFade = Duration(milliseconds: 300);
-  static const Duration tabSlide = Duration(milliseconds: 320);
-  static const Duration pressIn = Duration(milliseconds: 120);
-  static const Duration pressOut = Duration(milliseconds: 200);
+  static const Duration tabSlide = Duration(milliseconds: 300);
+  static const Duration pressIn = Duration(milliseconds: 110);
+  static const Duration pressOut = Duration(milliseconds: 190);
 
   /// Small control state fades (chips, swatches, icon buttons).
   static const Duration controlFade = Duration(milliseconds: 180);
@@ -30,8 +34,8 @@ class MotionTokens {
   static const Duration quickFade = Duration(milliseconds: 160);
 
   /// List/section entrance: fade + small rise, staggered per item.
-  static const Duration entrance = Duration(milliseconds: 420);
-  static const Duration entranceStagger = Duration(milliseconds: 55);
+  static const Duration entrance = Duration(milliseconds: 380);
+  static const Duration entranceStagger = Duration(milliseconds: 45);
   static const double entranceRise = 18;
 
   /// Press feedback scale for tappable cards and controls.
@@ -39,6 +43,10 @@ class MotionTokens {
 
   // Curves
   static const Curve pageSlide = Curves.easeInOutCubicEmphasized;
+
+  /// Tab travel: fast start, soft landing. The emphasized page
+  /// curve's slow start reads as input lag over a one-tab hop.
+  static const Curve tabCurve = Curves.fastEaseInToSlowEaseOut;
   static const Curve settle = Curves.fastEaseInToSlowEaseOut;
   static const Curve fadeIn = Curves.easeOutCubic;
   static const Curve fadeOut = Curves.easeInCubic;
@@ -51,16 +59,16 @@ class MotionSprings {
   /// Dock settle after a release: snappy with a barely-there overshoot.
   static const SpringDescription dockSettle = SpringDescription(
     mass: 1,
-    stiffness: 380,
-    damping: 31,
+    stiffness: 420,
+    damping: 34,
   );
 
   /// Dock travel for programmatic selection changes (settings preview,
   /// external state changes) — slightly softer than a finger settle.
   static const SpringDescription dockTravel = SpringDescription(
     mass: 1,
-    stiffness: 320,
-    damping: 28,
+    stiffness: 340,
+    damping: 30,
   );
 
   /// Page push spring tail (see [SpringTailCurve]).
@@ -73,8 +81,8 @@ class MotionSprings {
   /// Page spring-back after an aborted edge drag.
   static const SpringDescription pageSpringBack = SpringDescription(
     mass: 1,
-    stiffness: 260,
-    damping: 26,
+    stiffness: 280,
+    damping: 27.5,
   );
 
   /// Sheet settle: strong flings may overshoot a touch, weak ones land
@@ -82,15 +90,29 @@ class MotionSprings {
   static SpringDescription sheetSettle({required bool strong}) =>
       SpringDescription(
         mass: 1,
-        stiffness: 333,
-        damping: 2 * 18.26 * (strong ? 0.8 : 1.0),
+        stiffness: 360,
+        damping: 2 * 18.97 * (strong ? 0.82 : 1.0),
       );
 
   /// Soft value changes (progress, lens size).
   static const SpringDescription gentle = SpringDescription(
     mass: 1,
-    stiffness: 180,
-    damping: 20,
+    stiffness: 190,
+    damping: 21.5,
+  );
+
+  /// Press swell for cheap-material controls (LiquidPressable).
+  static const SpringDescription pressSwell = SpringDescription(
+    mass: 1,
+    stiffness: 380,
+    damping: 26,
+  );
+
+  /// Editor-sheet morph entrance spring.
+  static const SpringDescription sheetMorph = SpringDescription(
+    mass: 1,
+    stiffness: 300,
+    damping: 28,
   );
 }
 

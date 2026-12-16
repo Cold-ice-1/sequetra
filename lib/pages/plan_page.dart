@@ -28,6 +28,11 @@ class PlanPage extends StatefulWidget {
 class _PlanPageState extends State<PlanPage> {
   late int _segment = widget.initialSegment;
 
+  /// Segments mount on first selection, then stay alive (scroll /
+  /// state preserved). Previously both the study list and the days
+  /// list built — and painted at opacity 0 — from first frame.
+  late final Set<int> _visited = {_segment};
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -84,7 +89,10 @@ class _PlanPageState extends State<PlanPage> {
               child: _SegmentedSlider(
                 labels: const ['学习', '重要日'],
                 selected: _segment,
-                onChanged: (i) => setState(() => _segment = i),
+                onChanged: (i) => setState(() {
+                  _segment = i;
+                  _visited.add(i);
+                }),
               ),
             ),
             Expanded(
@@ -94,33 +102,41 @@ class _PlanPageState extends State<PlanPage> {
               child: Stack(
                 children: [
                   for (var i = 0; i < 2; i++)
-                    Positioned.fill(
-                      child: IgnorePointer(
-                        ignoring: _segment != i,
-                        child: AnimatedOpacity(
-                          opacity: _segment == i ? 1 : 0,
-                          duration: MediaQuery.disableAnimationsOf(context)
-                              ? Duration.zero
-                              : MotionTokens.tabFade,
-                          curve: MotionTokens.fadeIn,
-                          child: AnimatedSlide(
-                            offset: _segment == i
-                                ? Offset.zero
-                                : Offset(i < _segment ? -0.04 : 0.04, 0),
+                    if (_visited.contains(i))
+                      Positioned.fill(
+                        child: IgnorePointer(
+                          ignoring: _segment != i,
+                          child: AnimatedOpacity(
+                            opacity: _segment == i ? 1 : 0,
                             duration: MediaQuery.disableAnimationsOf(context)
                                 ? Duration.zero
-                                : MotionTokens.tabSlide,
+                                : MotionTokens.tabFade,
                             curve: MotionTokens.fadeIn,
-                            child: i == 0
-                                ? StudyPage(
-                                    onNewTask: widget.onNewTask,
-                                    onNewEntry: widget.onNewEntry,
-                                  )
-                                : const DaysPage(),
+                            child: AnimatedSlide(
+                              offset: _segment == i
+                                  ? Offset.zero
+                                  : Offset(i < _segment ? -0.04 : 0.04, 0),
+                              duration: MediaQuery.disableAnimationsOf(context)
+                                  ? Duration.zero
+                                  : MotionTokens.tabSlide,
+                              curve: MotionTokens.fadeIn,
+                              child: ExcludeSemantics(
+                                // The hidden segment must not be
+                                // reachable by assistive tech.
+                                excluding: _segment != i,
+                                child: RepaintBoundary(
+                                  child: i == 0
+                                      ? StudyPage(
+                                          onNewTask: widget.onNewTask,
+                                          onNewEntry: widget.onNewEntry,
+                                        )
+                                      : const DaysPage(),
+                                ),
+                              ),
+                            ),
                           ),
                         ),
                       ),
-                    ),
                 ],
               ),
             ),

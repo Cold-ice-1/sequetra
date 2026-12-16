@@ -168,7 +168,7 @@ void main() {
         final envelope = jsonDecode(text) as Map<String, dynamic>;
         expect(envelope['kind'], 'sequetra-backup');
         expect(envelope['schemaVersion'], SequetraBackup.schemaVersion);
-        expect(envelope['appVersion'], '1.2.3+26');
+        expect(envelope['appVersion'], '1.3.0+33');
 
         final parsed = SequetraBackup.parse(text);
         expect(parsed.preview.days, 1);

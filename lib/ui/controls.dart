@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
 
+import '../motion/motion.dart';
 import '../theme/design_tokens.dart';
 
 /// Small building blocks for the design center and module pages.
@@ -91,7 +92,7 @@ class _XushiToggleState extends State<XushiToggle>
     with SingleTickerProviderStateMixin {
   late final AnimationController _cross = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 340),
+    duration: const Duration(milliseconds: 280),
     value: widget.value ? 1 : 0,
   );
 
@@ -102,7 +103,7 @@ class _XushiToggleState extends State<XushiToggle>
       if (MediaQuery.disableAnimationsOf(context)) {
         _cross.value = widget.value ? 1 : 0;
       } else {
-        _cross.animateTo(widget.value ? 1 : 0, curve: Curves.easeOutBack);
+        _cross.animateTo(widget.value ? 1 : 0, curve: MotionTokens.settle);
       }
     }
   }
@@ -277,7 +278,7 @@ class AppleSegmentedControl<T> extends StatelessWidget {
                   duration: reduceMotion
                       ? Duration.zero
                       : AppleControlTokens.sliderDuration,
-                  curve: Curves.easeOutCubic,
+                  curve: MotionTokens.settle,
                   left: index * cell,
                   width: cell,
                   top: 0,
@@ -371,8 +372,8 @@ class AppleCheckCircle extends StatelessWidget {
             child: AnimatedContainer(
               duration: MediaQuery.disableAnimationsOf(context)
                   ? Duration.zero
-                  : const Duration(milliseconds: 180),
-              curve: Curves.easeOut,
+                  : MotionTokens.controlFade,
+              curve: MotionTokens.fadeIn,
               width: size,
               height: size,
               decoration: BoxDecoration(
@@ -384,7 +385,11 @@ class AppleCheckCircle extends StatelessWidget {
                 ),
               ),
               child: value
-                  ? Icon(CupertinoIcons.checkmark, size: size * 0.68, color: Colors.white)
+                  ? Icon(
+                      CupertinoIcons.checkmark,
+                      size: size * 0.68,
+                      color: Colors.white,
+                    )
                   : null,
             ),
           ),

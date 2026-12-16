@@ -858,12 +858,38 @@ class _LiquidDockBarState extends State<_LiquidDockBar>
   );
   late List<double> _weightsTo = _weightsFrom;
 
+  List<double>? _weightsCache;
+  double _weightsCacheT = -1;
+  List<double>? _weightsCacheFrom;
+  List<double>? _weightsCacheTo;
+
   List<double> get _weights {
+    // Cached: build + event geometry read this several times per
+    // frame, and the interpolation only changes with layout value.
+    if (_weightsCache != null &&
+        _weightsCacheT == _layout.value &&
+        identical(_weightsCacheFrom, _weightsFrom) &&
+        identical(_weightsCacheTo, _weightsTo)) {
+      return _weightsCache!;
+    }
     final t = Curves.easeOutCubic.transform(_layout.value);
-    return [
+    final result = [
       for (var i = 0; i < _weightsTo.length; i++)
         _weightsFrom[i] + (_weightsTo[i] - _weightsFrom[i]) * t,
     ];
+    _weightsCache = result;
+    _weightsCacheT = _layout.value;
+    _weightsCacheFrom = _weightsFrom;
+    _weightsCacheTo = _weightsTo;
+    return result;
+  }
+
+  bool _reduceMotion = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _reduceMotion = MediaQuery.disableAnimationsOf(context);
   }
 
   static bool _weightsEqual(List<double> a, List<double> b) {
@@ -876,6 +902,14 @@ class _LiquidDockBarState extends State<_LiquidDockBar>
 
   void _animateLayoutTo(int selected) {
     final target = DockGeometry.weightsFor(widget.items.length, selected);
+    if (_reduceMotion) {
+      // Reduced motion: cell widths land instantly with selection.
+      _layout.stop();
+      _weightsFrom = target;
+      _weightsTo = target;
+      _layout.value = 0;
+      return;
+    }
     // Already heading to (or resting at) this layout: restarting the
     // controller would stall cell widths for a frame and re-run the
     // full duration for the remaining delta — the double-tap stall.
@@ -917,7 +951,9 @@ class _LiquidDockBarState extends State<_LiquidDockBar>
   // Press/elevation direction changes are continuous in value, but
   // re-forwarding a controller that is already heading that way
   // restarts its ticker for nothing. Only turn controllers around.
-  static void _forward(AnimationController c) {
+  void _forward(AnimationController c) {
+    // Reduced motion: no press swell/elevation travel at all.
+    if (_reduceMotion) return;
     if (c.status == AnimationStatus.forward ||
         c.status == AnimationStatus.completed) {
       return;
@@ -1026,13 +1062,22 @@ class _LiquidDockBarState extends State<_LiquidDockBar>
     // external change to a different target travels.
     if (_activePointer == null &&
         _settleTarget != widget.selectedIndex.toDouble()) {
-      _phase = _DockPhase.settling;
-      _settleTarget = widget.selectedIndex.toDouble();
-      _startPositionSpring(
-        MotionSprings.dockTravel,
-        widget.selectedIndex.toDouble(),
-        _positionVelocity,
-      );
+      if (_reduceMotion) {
+        _positionSim = null;
+        _positionVelocity = 0;
+        _settleTarget = null;
+        _phase = _DockPhase.idle;
+        _position.value = widget.selectedIndex.toDouble();
+        _stopPositionTicker();
+      } else {
+        _phase = _DockPhase.settling;
+        _settleTarget = widget.selectedIndex.toDouble();
+        _startPositionSpring(
+          MotionSprings.dockTravel,
+          widget.selectedIndex.toDouble(),
+          _positionVelocity,
+        );
+      }
     }
   }
 
@@ -1114,6 +1159,19 @@ class _LiquidDockBarState extends State<_LiquidDockBar>
   }
 
   void _settleTo(double target, {double? velocity}) {
+    if (_reduceMotion) {
+      // Reduced motion: the lens lands on the committed cell
+      // instantly; drag direct-follow (finger-driven) is unaffected.
+      _positionSim = null;
+      _positionVelocity = 0;
+      _settleTarget = null;
+      _position.value = target;
+      if (_activePointer == null) {
+        _phase = _DockPhase.idle;
+        _stopPositionTicker();
+      }
+      return;
+    }
     // Already travelling to this target: a second tap on the
     // committed cell must not restart the spring (double-tap stall).
     if (_settleTarget == target && _positionSim != null) {
@@ -1156,6 +1214,12 @@ class _LiquidDockBarState extends State<_LiquidDockBar>
   /// fast drag (or a double tap following one) the lens stayed
   /// stretched/compressed until the next drag.
   void _relaxJelly() {
+    if (_reduceMotion) {
+      _jellyTarget = 0;
+      if (_jelly.isAnimating) _jelly.stop();
+      _jelly.value = 0;
+      return;
+    }
     if (_jellyTarget == 0 && _jelly.isAnimating) return;
     if (_jelly.value.abs() < DockJelly.settleTolerance) {
       _jellyTarget = 0;
@@ -1168,6 +1232,7 @@ class _LiquidDockBarState extends State<_LiquidDockBar>
   }
 
   void _driveJelly() {
+    if (_reduceMotion) return;
     final target = DockJelly.stretchTarget(
       velocityCellsPerSec: _velocityCells,
       accelerationCellsPerSec2: _accelerationCells,

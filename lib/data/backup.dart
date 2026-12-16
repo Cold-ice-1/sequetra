@@ -183,7 +183,7 @@ class BackupImportResult {
 ///   "kind": "sequetra-backup",
 ///   "schemaVersion": 1,
 ///   "exportedAt": "2026-12-12T20:00:00.000",
-///   "appVersion": "1.2.3+26",
+///   "appVersion": "1.3.0+33",
 ///   "data": {
 ///     "days": [...], "study": [...], "studyGoal": "...",
 ///     "schedule": [...], "focusDays": {"2026-12-12": {...}},
@@ -200,10 +200,19 @@ class BackupImportResult {
 abstract final class SequetraBackup {
   static const int schemaVersion = 1;
   static const String kind = 'sequetra-backup';
-  static const String appVersion = '1.2.3+26';
+  static const String appVersion = '1.3.0+33';
 
   /// Refuse absurd pastes before spending time decoding them.
   static const int maxChars = 5000000;
+
+  /// Record-count ceilings per module. A real library is orders of
+  /// magnitude below these; they exist so a crafted paste cannot
+  /// turn import (id remapping, JSON re-encode, list rebuilds) into
+  /// unbounded work or leave the app with an unusable data set.
+  static const int maxRecordsPerModule = 10000;
+  static const int maxFocusDays = 3660;
+  static const int maxSubtasksPerTask = 200;
+  static const int maxCustomColors = 64;
 
   static int _idCounter = 0;
 
@@ -343,16 +352,25 @@ abstract final class SequetraBackup {
     if (rawGoal != null && rawGoal is! String) {
       throw BackupException('备份中的学习目标格式不正确。');
     }
+    if (rawGoal is String && rawGoal.length > 500) {
+      throw BackupException('备份中的学习目标过长，已拒绝导入。');
+    }
     final focusSettings = _parseFocusSettings(data['focusSettings']);
     final theme = _parseTheme(data['theme']);
 
     final exportedRaw = decoded['exportedAt'];
+    if (exportedRaw != null && exportedRaw is! String) {
+      throw BackupException('备份中的导出时间格式不正确。');
+    }
+    final appVersionRaw = decoded['appVersion'];
+    if (appVersionRaw != null &&
+        (appVersionRaw is! String || appVersionRaw.length > 64)) {
+      throw BackupException('备份中的版本信息格式不正确。');
+    }
     final preview = BackupPreview(
       schemaVersion: version,
       exportedAt: exportedRaw is String ? DateTime.tryParse(exportedRaw) : null,
-      appVersion: decoded['appVersion'] is String
-          ? decoded['appVersion'] as String
-          : null,
+      appVersion: appVersionRaw as String?,
       days: days.length,
       studyTasks: study.length,
       scheduleEvents: schedule.length,
@@ -494,6 +512,17 @@ abstract final class SequetraBackup {
         subtasks: e.subtasks
             .map((s) => SubTask(title: s.title, done: s.done))
             .toList(),
+        // 1.3.1: kind/content/review/completedAt/createdAt used to be
+        // dropped here (and in _parseStudyTask), so importing a
+        // backup silently erased every 记单词/日志 body and its
+        // forgetting-curve plan whenever an id collided.
+        kind: e.kind,
+        content: e.content,
+        review: e.review == null
+            ? null
+            : ReviewPlan.fromJson(e.review!.toJson()),
+        completedAt: e.completedAt,
+        createdAt: e.createdAt,
       ),
     );
     final nextSchedule = mergeList(
@@ -523,6 +552,9 @@ abstract final class SequetraBackup {
       final day = nextFocus.putIfAbsent(entry.key, FocusDay.new);
       day.sessions += entry.value.sessions;
       day.minutes += entry.value.minutes;
+      if (day.sessions > 1000000 || day.minutes > 10000000) {
+        throw BackupException('专注记录数值异常过大，导入已取消，未做任何修改。');
+      }
     }
 
     final themeApplied = applyTheme && backup.theme != null;
@@ -777,6 +809,9 @@ abstract final class SequetraBackup {
     final raw = data[field];
     if (raw == null) return [];
     if (raw is! List) throw BackupException('备份中的$label不是列表格式。');
+    if (raw.length > maxRecordsPerModule) {
+      throw BackupException('备份中的$label条数异常过多（${raw.length} 条），已拒绝导入。');
+    }
     return [
       for (var i = 0; i < raw.length; i++)
         if (raw[i] is Map<String, dynamic>)
@@ -788,7 +823,7 @@ abstract final class SequetraBackup {
 
   static String _requireId(Map<String, dynamic> j, String where) {
     final id = j['id'];
-    if (id is! String || id.isEmpty) {
+    if (id is! String || id.isEmpty || id.length > 128) {
       throw BackupException('$where缺少有效 id。');
     }
     return id;
@@ -796,8 +831,58 @@ abstract final class SequetraBackup {
 
   static String _requireTitle(Map<String, dynamic> j, String where) {
     final title = j['title'];
-    if (title is! String) throw BackupException('$where缺少标题。');
+    if (title is! String || title.trim().isEmpty || title.length > 500) {
+      throw BackupException('$where标题无效。');
+    }
     return title;
+  }
+
+  /// Optional bounded string field; null stays null.
+  static String? _optionalText(
+    Map<String, dynamic> j,
+    String field,
+    String where,
+    int maxLength,
+  ) {
+    final value = j[field];
+    if (value == null) return null;
+    if (value is! String || value.length > maxLength) {
+      throw BackupException('$where的 $field 格式不正确。');
+    }
+    return value;
+  }
+
+  /// Strict date parse: [DateTime.tryParse] silently rolls overflow
+  /// dates (2026-02-31) into the next month, so the calendar
+  /// components of an ISO date prefix must round-trip, and the year
+  /// must stay in a range the UI (date pickers 2020-2100, lunar
+  /// conversion, heatmaps) can actually present.
+  static DateTime? _strictDate(String raw) {
+    final parsed = DateTime.tryParse(raw);
+    if (parsed == null) return null;
+    // 1969/1970 is the model's unstamped-epoch sentinel in
+    // negative-offset time zones; everything else must be sane.
+    if (parsed.year < 1969 || parsed.year > 2200) return null;
+    final prefix = RegExp(r'^(\d{4})-(\d{2})-(\d{2})').firstMatch(raw);
+    if (prefix != null &&
+        (parsed.year != int.parse(prefix.group(1)!) ||
+            parsed.month != int.parse(prefix.group(2)!) ||
+            parsed.day != int.parse(prefix.group(3)!))) {
+      return null;
+    }
+    return parsed;
+  }
+
+  static DateTime? _optionalDate(
+    Map<String, dynamic> j,
+    String field,
+    String where,
+  ) {
+    final raw = j[field];
+    if (raw == null) return null;
+    final parsed = raw is String ? _strictDate(raw) : null;
+    if (parsed == null) throw BackupException('$where的 $field 日期无效。');
+    return parsed;
   }
 
   static DateTime _requireDate(
@@ -806,7 +891,7 @@ abstract final class SequetraBackup {
     String where,
   ) {
     final raw = j[field];
-    final parsed = raw is String ? DateTime.tryParse(raw) : null;
+    final parsed = raw is String ? _strictDate(raw) : null;
     if (parsed == null) throw BackupException('$where的日期无效。');
     return parsed;
   }
@@ -832,16 +917,15 @@ abstract final class SequetraBackup {
       );
 
   static StudyTask _parseStudyTask(Map<String, dynamic> j, String where) {
-    final dueRaw = j['due'];
-    final due = dueRaw == null
-        ? null
-        : (dueRaw is String ? DateTime.tryParse(dueRaw) : null);
-    if (dueRaw != null && due == null) {
-      throw BackupException('$where的截止日期无效。');
-    }
-    final repeat = j['repeatLabel'];
-    if (repeat != null && repeat is! String) {
-      throw BackupException('$where的重复标签格式不正确。');
+    final due = _optionalDate(j, 'due', where);
+    final repeat = _optionalText(j, 'repeatLabel', where, 100);
+    final content = _optionalText(j, 'content', where, 20000);
+    final kindRaw = j['kind'];
+    final kind = kindRaw == null
+        ? StudyKind.task
+        : StudyKind.values.where((k) => k.name == kindRaw).firstOrNull;
+    if (kind == null) {
+      throw BackupException('$where的类型无效。');
     }
     final subtasks = <SubTask>[];
     final rawSubtasks = j['subtasks'];
@@ -849,9 +933,15 @@ abstract final class SequetraBackup {
       if (rawSubtasks is! List) {
         throw BackupException('$where的子任务不是列表格式。');
       }
+      if (rawSubtasks.length > maxSubtasksPerTask) {
+        throw BackupException('$where的子任务过多，已拒绝导入。');
+      }
       for (var i = 0; i < rawSubtasks.length; i++) {
         final entry = rawSubtasks[i];
-        if (entry is! Map<String, dynamic> || entry['title'] is! String) {
+        if (entry is! Map<String, dynamic> ||
+            entry['title'] is! String ||
+            (entry['title'] as String).trim().isEmpty ||
+            (entry['title'] as String).length > 500) {
           throw BackupException('$where的第 ${i + 1} 个子任务格式不正确。');
         }
         subtasks.add(
@@ -867,8 +957,45 @@ abstract final class SequetraBackup {
       title: _requireTitle(j, where),
       done: _optionalBool(j, 'done', where),
       due: due,
-      repeatLabel: repeat as String?,
+      repeatLabel: repeat,
       subtasks: subtasks,
+      kind: kind,
+      content: content,
+      review: _parseReview(j['review'], where),
+      completedAt: _optionalDate(j, 'completedAt', where),
+      // Epoch means "unstamped" in the model; preserve it exactly.
+      createdAt:
+          _optionalDate(j, 'createdAt', where) ??
+          DateTime.fromMillisecondsSinceEpoch(0),
+    );
+  }
+
+  static ReviewPlan? _parseReview(Object? raw, String where) {
+    if (raw == null) return null;
+    if (raw is! Map<String, dynamic>) {
+      throw BackupException('$where的复习计划格式不正确。');
+    }
+    int boundedInt(String field, int max) {
+      final value = raw[field];
+      if (value == null) return 0;
+      if (value is! int || value < 0 || value > max) {
+        throw BackupException('$where的复习计划 $field 无效。');
+      }
+      return value;
+    }
+
+    final learnedAt = _optionalDate(raw, 'learnedAt', where);
+    final nextDue = _optionalDate(raw, 'nextDue', where);
+    if (learnedAt == null || nextDue == null) {
+      throw BackupException('$where的复习计划缺少日期。');
+    }
+    return ReviewPlan(
+      stage: boundedInt('stage', ReviewPlan.intervals.length),
+      learnedAt: learnedAt,
+      nextDue: nextDue,
+      lastReviewedAt: _optionalDate(raw, 'lastReviewedAt', where),
+      lapses: boundedInt('lapses', 100000),
+      snoozes: boundedInt('snoozes', 100000),
     );
   }
 
@@ -884,9 +1011,8 @@ abstract final class SequetraBackup {
     if (end != null && (end is! int || end < 0 || end > 1440)) {
       throw BackupException('$where的结束时间无效（应为 0–1440 分钟）。');
     }
-    final note = j['note'];
-    if (note != null && note is! String) {
-      throw BackupException('$where的备注格式不正确。');
+    if (end is int && end <= start) {
+      throw BackupException('$where的结束时间需晚于开始时间。');
     }
     return ScheduleEvent(
       id: _requireId(j, where),
@@ -894,7 +1020,7 @@ abstract final class SequetraBackup {
       date: _requireDate(j, 'date', where),
       startMinutes: start,
       endMinutes: end as int?,
-      note: note as String?,
+      note: _optionalText(j, 'note', where, 2000),
     );
   }
 
@@ -904,6 +1030,9 @@ abstract final class SequetraBackup {
     if (raw == null) return {};
     if (raw is! Map<String, dynamic>) {
       throw BackupException('备份中的专注记录格式不正确。');
+    }
+    if (raw.length > maxFocusDays) {
+      throw BackupException('备份中的专注记录天数异常过多，已拒绝导入。');
     }
     final result = <String, FocusDay>{};
     for (final entry in raw.entries) {
@@ -924,7 +1053,12 @@ abstract final class SequetraBackup {
       }
       final sessions = value['sessions'];
       final minutes = value['minutes'];
-      if (sessions is! int || sessions < 0 || minutes is! int || minutes < 0) {
+      if (sessions is! int ||
+          sessions < 0 ||
+          sessions > 100000 ||
+          minutes is! int ||
+          minutes < 0 ||
+          minutes > 1000000) {
         throw BackupException('专注记录 $key 的次数/分钟数无效。');
       }
       result[key] = FocusDay(sessions: sessions, minutes: minutes);
@@ -940,7 +1074,9 @@ abstract final class SequetraBackup {
     int field(String name, int fallback, int max) {
       final value = raw[name];
       if (value == null) return fallback;
-      if (value is! int || value < 0 || value > max) {
+      // The steppers never write below 1; a stored 0 would leave the
+      // timer with a zero-length phase that can never start.
+      if (value is! int || value < 1 || value > max) {
         throw BackupException('专注设置的 $name 无效。');
       }
       return value;
@@ -968,8 +1104,39 @@ abstract final class SequetraBackup {
       }
     }
     final custom = raw['customColors'];
-    if (custom != null && (custom is! List || custom.any((e) => e is! num))) {
+    if (custom != null &&
+        (custom is! List ||
+            custom.length > maxCustomColors ||
+            custom.any((e) => e is! num))) {
       throw BackupException('备份中的自定义主题色格式不正确。');
+    }
+    // Enum/bool fields are forgiving in ThemeSettings.fromJson (old
+    // documents), but a backup claiming the wrong *type* is corrupt.
+    for (final field in [
+      'themeMode',
+      'colorStyle',
+      'navStyle',
+      'topBarStyle',
+      'tabAnimation',
+      'glassLevel',
+      'fontFamily',
+    ]) {
+      final value = raw[field];
+      if (value != null && value is! String) {
+        throw BackupException('备份中的主题设置 $field 格式不正确。');
+      }
+    }
+    for (final field in ['pureBlack', 'textScaleEnabled']) {
+      final value = raw[field];
+      if (value != null && value is! bool) {
+        throw BackupException('备份中的主题设置 $field 格式不正确。');
+      }
+    }
+    final font = raw['fontFamily'];
+    if (font is String &&
+        font.isNotEmpty &&
+        !xushiFontOptions.values.contains(font)) {
+      throw BackupException('备份中的主题字体不受支持。');
     }
     return ThemeSettings.fromJson(raw);
   }

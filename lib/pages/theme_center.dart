@@ -59,7 +59,9 @@ class _ThemeCenterPageState extends State<ThemeCenterPage> {
   Future<void> _refreshNotifications() async {
     final service = NotificationService.instance;
     final enabled = await service.isEnabled();
-    final permission = await service.permissionGranted();
+    // Only touch the plugin when the switch is on: opening settings
+    // with notifications off must not initialise it.
+    final permission = enabled ? await service.permissionGranted() : null;
     if (!mounted) return;
     setState(() {
       _notifyEnabled = enabled;
@@ -839,6 +841,7 @@ class _ThemeCenterPageState extends State<ThemeCenterPage> {
               values: values,
               labelOf: labelOf,
               selected: selected,
+              reduceMotion: MediaQuery.disableAnimationsOf(rowContext),
             ),
           );
           if (picked != null && picked != selected) {
@@ -864,6 +867,7 @@ class _AppleMenuRoute<T> extends PopupRoute<T> {
     required this.values,
     required this.labelOf,
     required this.selected,
+    this.reduceMotion = false,
   });
 
   /// Global rect of the trigger row.
@@ -872,6 +876,15 @@ class _AppleMenuRoute<T> extends PopupRoute<T> {
   final List<T> values;
   final String Function(T) labelOf;
   final T selected;
+  final bool reduceMotion;
+
+  CurvedAnimation? _curved;
+
+  @override
+  void dispose() {
+    _curved?.dispose();
+    super.dispose();
+  }
 
   static const double _itemHeight = 46;
   static const double _width = 232;
@@ -923,10 +936,12 @@ class _AppleMenuRoute<T> extends PopupRoute<T> {
   String? get barrierLabel => '关闭菜单';
 
   @override
-  Duration get transitionDuration => const Duration(milliseconds: 240);
+  Duration get transitionDuration =>
+      reduceMotion ? Duration.zero : const Duration(milliseconds: 240);
 
   @override
-  Duration get reverseTransitionDuration => const Duration(milliseconds: 160);
+  Duration get reverseTransitionDuration =>
+      reduceMotion ? Duration.zero : const Duration(milliseconds: 160);
 
   @override
   Widget buildPage(
@@ -963,7 +978,7 @@ class _AppleMenuRoute<T> extends PopupRoute<T> {
                   // visible through the menu, iOS-material style.
                   // Small, transient surface — one blur pass while
                   // open only.
-                  filter: ImageFilter.blur(sigmaX: 22, sigmaY: 22),
+                  filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
                   child: DecoratedBox(
                     decoration: BoxDecoration(
                       color: scheme.surfaceContainerLow.withValues(
@@ -1064,8 +1079,13 @@ class _AppleMenuRoute<T> extends PopupRoute<T> {
     Animation<double> secondaryAnimation,
     Widget child,
   ) {
-    if (MediaQuery.disableAnimationsOf(context)) return child;
-    final curved = CurvedAnimation(
+    if (reduceMotion || MediaQuery.disableAnimationsOf(context)) {
+      return child;
+    }
+    // Cached + disposed with the route: a fresh CurvedAnimation
+    // per buildTransitions call leaks a listener on the route
+    // animation every rebuild.
+    final curved = _curved ??= CurvedAnimation(
       parent: animation,
       curve: MotionTokens.fadeIn,
       reverseCurve: MotionTokens.fadeOut,
@@ -1175,10 +1195,10 @@ class _AppearancePreviewState extends State<_AppearancePreview> {
                   child: AnimatedSwitcher(
                     duration: switchDuration,
                     switchInCurve: slide
-                        ? MotionTokens.pageSlide
+                        ? MotionTokens.tabCurve
                         : MotionTokens.fadeIn,
                     switchOutCurve: slide
-                        ? MotionTokens.pageSlide
+                        ? MotionTokens.tabCurve
                         : MotionTokens.fadeOut,
                     transitionBuilder: (child, animation) {
                       final incoming =
@@ -1276,7 +1296,7 @@ class _AppearancePreviewState extends State<_AppearancePreview> {
                           if (slide)
                             AnimatedPositioned(
                               duration: switchDuration,
-                              curve: MotionTokens.pageSlide,
+                              curve: MotionTokens.tabCurve,
                               left: cellWidth * _selected + 6,
                               top: 6,
                               width: cellWidth - 12,

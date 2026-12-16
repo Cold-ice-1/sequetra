@@ -15,11 +15,15 @@ class BrandMark extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return CustomPaint(size: Size.square(size), painter: _BrandMarkPainter());
+    return CustomPaint(
+      size: Size.square(size),
+      painter: const _BrandMarkPainter(),
+    );
   }
 }
 
 class _BrandMarkPainter extends CustomPainter {
+  const _BrandMarkPainter();
   @override
   void paint(Canvas canvas, Size size) {
     final s = size.width;

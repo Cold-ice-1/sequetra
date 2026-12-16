@@ -48,8 +48,13 @@ class _XushiTabViewState extends State<XushiTabView>
     super.didUpdateWidget(oldWidget);
     final modeChanged = widget.animation != oldWidget.animation;
     final indexChanged = widget.index != oldWidget.index;
+    // Reduced motion: every mode lands instantly, no slide/fade
+    // travel at all (previously slide mode still animated).
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
     if (_controller.hasClients && (modeChanged || indexChanged)) {
-      if (modeChanged || widget.animation == XushiTabAnimation.fade) {
+      if (modeChanged ||
+          reduceMotion ||
+          widget.animation == XushiTabAnimation.fade) {
         // Snap on mode changes and fade selections, cancelling any old slide.
         _controller.jumpToPage(widget.index);
       } else {
@@ -58,13 +63,17 @@ class _XushiTabViewState extends State<XushiTabView>
         _controller.animateToPage(
           widget.index,
           duration: MotionTokens.tabSlide,
-          curve: MotionTokens.pageSlide,
+          curve: MotionTokens.tabCurve,
         );
       }
     }
-    if (indexChanged && widget.animation == XushiTabAnimation.fade) {
+    if (indexChanged &&
+        !reduceMotion &&
+        widget.animation == XushiTabAnimation.fade) {
       // Full fade + rise (was 0.35 opacity only — read as no effect).
       _fade.forward(from: 0);
+    } else if (reduceMotion) {
+      _fade.value = 1;
     }
   }
 
@@ -93,13 +102,17 @@ class _XushiTabViewState extends State<XushiTabView>
           ),
           child: child,
         ),
-        child: PageView(
+        // Builder + no implicit scrolling: only the visible page
+        // builds at startup (the old children list with
+        // allowImplicitScrolling pre-built the neighbouring page —
+        // the heavy study list — before first frame). A page builds
+        // on first selection and is then kept alive, so state and
+        // scroll position survive switches exactly as before.
+        child: PageView.builder(
           controller: _controller,
           physics: const NeverScrollableScrollPhysics(),
-          allowImplicitScrolling: true,
-          children: [
-            for (final child in widget.children) _KeepAlive(child: child),
-          ],
+          itemCount: widget.children.length,
+          itemBuilder: (context, i) => _KeepAlive(child: widget.children[i]),
         ),
       ),
     );

@@ -145,29 +145,40 @@ class _ShellPageState extends State<ShellPage> with TickerProviderStateMixin {
     // sibling over both and refracts the combined backdrop;
     // in-page controls refract the field. Glass never samples
     // itself.
-    final content = BackdropLayer(
-      backdrop: _backdrops.content,
-      child: Padding(
-        // The floating dock overlays the content area and the
-        // content slides under it, so the glass has something to
-        // refract. Only the system bottom inset stays here; the Dock
-        // clearance moved into the pages' scrollables (ModulePage).
-        // The fixed dock reserves its own height plus the inset.
-        padding: EdgeInsets.only(
-          bottom: floating ? bottomInset : DockTokens.height + bottomInset,
-        ),
-        child: XushiTabView(
-          index: _tab,
-          animation: settings.tabAnimation,
-          children: [
-            TodayPage(onGoTab: _selectTab),
-            PlanPage(onNewTask: _openSheet, onNewEntry: _openSheet),
-            SchedulePage(key: _scheduleKey),
-            const FocusPage(),
-          ],
-        ),
+    // Glass sampling convergence: at level none nothing samples a
+    // backdrop, so neither capture layer mounts at all. Otherwise
+    // the content capture drops to logical resolution while it is
+    // moving (scroll/tab travel) and recaptures sharp at rest —
+    // the Dock's blur hides the difference, the capture cost
+    // quarters on a 2x+ display.
+    final glassOn = settings.glassLevel != XushiGlassLevel.none;
+    final contentInner = Padding(
+      // The floating dock overlays the content area and the
+      // content slides under it, so the glass has something to
+      // refract. Only the system bottom inset stays here; the Dock
+      // clearance moved into the pages' scrollables (ModulePage).
+      // The fixed dock reserves its own height plus the inset.
+      padding: EdgeInsets.only(
+        bottom: floating ? bottomInset : DockTokens.height + bottomInset,
+      ),
+      child: XushiTabView(
+        index: _tab,
+        animation: settings.tabAnimation,
+        children: [
+          TodayPage(onGoTab: _selectTab),
+          PlanPage(onNewTask: _openSheet, onNewEntry: _openSheet),
+          SchedulePage(key: _scheduleKey),
+          const FocusPage(),
+        ],
       ),
     );
+    final content = glassOn
+        ? BackdropLayer(
+            backdrop: _backdrops.content,
+            motionPixelRatio: 1.0,
+            child: contentInner,
+          )
+        : contentInner;
 
     // Fixed header (1.3.0): brand row + settings gear (schedule:
     // add beside the gear) are pinned in the shell and never
@@ -182,10 +193,16 @@ class _ShellPageState extends State<ShellPage> with TickerProviderStateMixin {
       clipBehavior: Clip.none,
       children: [
         Positioned.fill(
-          child: BackdropLayer(
-            backdrop: _backdrops.field,
-            child: LiquidBackground(level: settings.glassLevel),
-          ),
+          // The colour field is soft radial pools: capturing it at
+          // logical resolution is visually identical through the
+          // Dock's blur/lens and far cheaper than device pixels.
+          child: glassOn
+              ? BackdropLayer(
+                  backdrop: _backdrops.field,
+                  pixelRatio: 1.0,
+                  child: LiquidBackground(level: settings.glassLevel),
+                )
+              : LiquidBackground(level: settings.glassLevel),
         ),
         Positioned(
           top: topInset + _FixedHeader.height,
@@ -207,11 +224,15 @@ class _ShellPageState extends State<ShellPage> with TickerProviderStateMixin {
           left: _FixedHeader.sideMargin,
           right: _FixedHeader.sideMargin,
           height: _FixedHeader.height,
-          child: _FixedHeader(
-            key: const ValueKey('chrome-fixed-header'),
-            showAdd: _tab == 2,
-            onSettings: _openThemeCenter,
-            onAdd: () => _scheduleKey.currentState?.openNewEvent(),
+          // Isolated: header repaints (tab switch add-button) never
+          // dirty the content/dock layers, and vice versa.
+          child: RepaintBoundary(
+            child: _FixedHeader(
+              key: const ValueKey('chrome-fixed-header'),
+              showAdd: _tab == 2,
+              onSettings: _openThemeCenter,
+              onAdd: () => _scheduleKey.currentState?.openNewEvent(),
+            ),
           ),
         ),
         // Dock style morph animates the margins on the same

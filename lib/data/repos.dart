@@ -157,9 +157,11 @@ class DaysRepo extends JsonRepo<ImportantDay> {
   ImportantDay decode(Map<String, dynamic> j) => ImportantDay.fromJson(j);
 
   List<ImportantDay> sorted(DateTime now) {
-    final list = [...items];
-    list.sort((a, b) => a.daysUntil(now).compareTo(b.daysUntil(now)));
-    return list;
+    // Precompute: daysUntil runs lunar conversion, and a sort
+    // comparator would recompute it O(n log n) times per build.
+    final keyed = [for (final day in items) (day.daysUntil(now), day)]
+      ..sort((a, b) => a.$1.compareTo(b.$1));
+    return [for (final entry in keyed) entry.$2];
   }
 
   Future<void> add(ImportantDay day) => _changeItems((next) => next.add(day));
@@ -422,6 +424,17 @@ class FocusRepo extends ChangeNotifier {
     super.dispose();
   }
 
+  /// Next phase/cycle after [settleExpiredSession] settled a session at
+  /// startup, consumed once by the focus page on first restore so it
+  /// opens on the break (or focus) the expired phase advanced to.
+  ({int phase, int cycle})? _settledAdvance;
+
+  ({int phase, int cycle})? takeSettledAdvance() {
+    final advance = _settledAdvance;
+    _settledAdvance = null;
+    return advance;
+  }
+
   int focusMinutes = 25;
   int shortBreakMinutes = 5;
   int longBreakMinutes = 15;
@@ -606,10 +619,13 @@ class FocusRepo extends ChangeNotifier {
         historyState.failedRaw = null;
       }
       historyState.loadFailed = false;
-      focusMinutes = focus;
-      shortBreakMinutes = short;
-      longBreakMinutes = long;
-      cyclesBeforeLong = cycles;
+      // Clamp to the stepper range: a corrupt/imported 0 or
+      // negative would leave a phase that can never start, and a
+      // huge value breaks the dial layout.
+      focusMinutes = focus.clamp(1, 180);
+      shortBreakMinutes = short.clamp(1, 180);
+      longBreakMinutes = long.clamp(1, 180);
+      cyclesBeforeLong = cycles.clamp(1, 99);
       _loaded = true;
       _loadFailed = false;
     } catch (error) {
@@ -831,6 +847,35 @@ class FocusRepo extends ChangeNotifier {
         'Cannot recover focus settlement (${error.runtimeType}); data retained',
       );
     }
+  }
+
+  /// Settles a running session whose end time passed while the app was
+  /// away, without waiting for the focus page to be built (tab pages now
+  /// build lazily, so an expired session must not sit unsettled until
+  /// the user opens 专注）. Returns the completed phase (0 focus, 1/2
+  /// break) or null when nothing settled. Errors propagate; the stored
+  /// session is retained by [settleSession] for a later retry.
+  Future<int?> settleExpiredSession() async {
+    _ensureLoaded();
+    final snapshot = session;
+    if (snapshot == null) return null;
+    if (snapshot['running'] != true) return null;
+    final endAtMs = snapshot['endAtMs'];
+    if (endAtMs is! int) return null;
+    if (endAtMs > DateTime.now().millisecondsSinceEpoch) return null;
+    final phase = ((snapshot['phase'] as int?) ?? 0).clamp(0, 2);
+    final cycle = ((snapshot['cycle'] as int?) ?? 0).clamp(0, 100000);
+    final settled = await settleSession(
+      snapshot,
+      minutes: phase == 0 ? focusMinutes : null,
+    );
+    if (!settled) return null;
+    final nextCycle = cycle + (phase == 0 ? 1 : 0);
+    final nextPhase = phase == 0
+        ? (nextCycle % effectiveCycles == 0 ? 2 : 1)
+        : 0;
+    _settledAdvance = (phase: nextPhase, cycle: nextCycle);
+    return phase;
   }
 
   Future<void> saveSettings() async {

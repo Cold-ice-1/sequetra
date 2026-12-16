@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/physics.dart';
 
+import '../motion/motion.dart';
 import 'global_glass.dart';
 import 'springs.dart';
 
@@ -62,17 +65,26 @@ class SnapSheetState extends State<SnapSheet>
   int? _activePointer;
   bool _settlingToClose = false;
   double _extentAtDownPx = 0;
+  Timer? _closeTimer;
+  bool _reduceMotion = false;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      _springTo(widget.detents.first, 0, strong: false);
+      if (mounted) _springTo(widget.detents.first, 0, strong: false);
     });
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _reduceMotion = MediaQuery.disableAnimationsOf(context);
+  }
+
+  @override
   void dispose() {
+    _closeTimer?.cancel();
     _extent.dispose();
     _scroll.dispose();
     super.dispose();
@@ -83,6 +95,12 @@ class SnapSheetState extends State<SnapSheet>
     double velocityFraction, {
     required bool strong,
   }) {
+    if (_reduceMotion) {
+      // Reduced motion: land on the detent instantly, no spring.
+      _extent.stop();
+      _extent.value = targetFraction;
+      return;
+    }
     _extent.animateWith(
       SpringSimulation(
         XushiSprings.sheetSettle(strong: strong),
@@ -93,10 +111,20 @@ class SnapSheetState extends State<SnapSheet>
     );
   }
 
-  void close() {
+  void close({double velocityFraction = 0}) {
+    if (_settlingToClose) return;
     _settlingToClose = true;
-    _springTo(0, 0, strong: false);
-    Future.delayed(const Duration(milliseconds: 420), () {
+    // Keep the fling velocity: zeroing it made a fast downward
+    // throw visibly brake before closing.
+    _springTo(0, velocityFraction, strong: velocityFraction.abs() > 0.5);
+    if (_reduceMotion) {
+      widget.onClosed();
+      return;
+    }
+    // Matches the sheetSettle spring's visible settle time; the
+    // timer is cancelled if the user grabs the sheet mid-close.
+    _closeTimer?.cancel();
+    _closeTimer = Timer(MotionTokens.sheetClose, () {
       if (mounted && _settlingToClose) widget.onClosed();
     });
   }
@@ -115,6 +143,14 @@ class SnapSheetState extends State<SnapSheet>
 
   void _onDown(PointerDownEvent e, double available) {
     if (_activePointer != null) return; // first pointer owns the sheet
+    // Grabbing the sheet during its close animation cancels the
+    // close: previously the pending timer still fired onClosed
+    // under the user's finger and the sheet vanished mid-drag.
+    if (_settlingToClose) {
+      _settlingToClose = false;
+      _closeTimer?.cancel();
+      _closeTimer = null;
+    }
     _activePointer = e.pointer;
     _extentAtDownPx = _extent.value * available;
     _extent.stop();
@@ -214,7 +250,7 @@ class SnapSheetState extends State<SnapSheet>
       );
     }
     if (targetPx == 0) {
-      close();
+      close(velocityFraction: -_pointerVelocity / available);
     } else {
       _springTo(
         targetPx / available,

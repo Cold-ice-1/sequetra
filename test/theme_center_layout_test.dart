@@ -276,7 +276,7 @@ void main() {
         find.text('数据状态'),
         find.byType(Switch), // 通知开关
         find.text('关于序时'),
-        find.text('1.2.3+26'),
+        find.text('1.3.0+33'),
       ]) {
         await _reach(tester, target);
       }
@@ -435,7 +435,7 @@ void main() {
     expect(find.text('发送测试通知'), findsOneWidget);
     expect(find.text('开源许可'), findsNothing);
     await _tapRow(tester, '关于序时');
-    expect(find.textContaining('版本 1.2.3+26'), findsOneWidget);
+    expect(find.textContaining('版本 1.3.0+33'), findsOneWidget);
     await tester.tap(find.text('好'));
     await _animate(tester);
     await tester.pumpWidget(const SizedBox.shrink());

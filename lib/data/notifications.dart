@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:timezone/data/latest_all.dart' as tz_data;
 import 'package:timezone/timezone.dart' as tz;
 
 import 'models.dart';
@@ -62,7 +61,11 @@ class NotificationService {
       return _available = false;
     }
     try {
-      tz_data.initializeTimeZones();
+      // No tz database load: reminders are handed over as UTC
+      // instants (see syncScheduleReminders) and tz.UTC is built
+      // into the package. Importing data/latest_all.dart compiled
+      // the full IANA database (~1.3 MB of Dart source) into the
+      // APK and parsed it on first use for zero benefit.
       final ok = await _plugin.initialize(
         const InitializationSettings(
           android: AndroidInitializationSettings('@mipmap/ic_launcher'),
@@ -163,8 +166,17 @@ class NotificationService {
     }
   }
 
-  int _scheduleIdFor(String eventId) =>
-      _scheduleIdBase + (eventId.hashCode & 0x3fffffff);
+  /// Stable FNV-1a hash: String.hashCode is not guaranteed stable
+  /// across runs, so reminder ids derived from it could differ
+  /// after a restart and orphan the previously scheduled request.
+  int _scheduleIdFor(String eventId) {
+    var hash = 0x811c9dc5;
+    for (final unit in eventId.codeUnits) {
+      hash ^= unit;
+      hash = (hash * 0x01000193) & 0x3fffffff;
+    }
+    return _scheduleIdBase + hash;
+  }
 
   Future<void> _cancelScheduleReminders() async {
     if (!await _ensureInit()) return;
@@ -186,10 +198,30 @@ class NotificationService {
   /// The instant is computed from the local wall time and handed to
   /// the plugin as a UTC TZDateTime, so no device time-zone name
   /// lookup is needed and one-off reminders land correctly.
-  Future<void> syncScheduleReminders(List<ScheduleEvent> events) async {
+  Future<void> _syncTail = Future<void>.value();
+
+  Future<void> syncScheduleReminders(List<ScheduleEvent> events) {
+    // Serialize syncs: schedule edits notify per change, and two
+    // interleaved cancel+schedule passes could let an older pass
+    // re-schedule an event a newer pass just deleted.
+    final snapshot = List<ScheduleEvent>.of(events);
+    final run = _syncTail.then((_) => _syncScheduleReminders(snapshot));
+    _syncTail = run.then<void>((_) {}, onError: (Object _, StackTrace __) {});
+    return run;
+  }
+
+  Future<void> _syncScheduleReminders(List<ScheduleEvent> events) async {
+    // Lazy: with the switch off (the default) startup must not
+    // initialise the plugin at all. Turning the switch off cancels
+    // pending reminders in setEnabled, so nothing is orphaned by
+    // skipping here; if the plugin already ran this session, still
+    // clear anything pending.
+    if (!await isEnabled()) {
+      if (_initialized && _available) await _cancelScheduleReminders();
+      return;
+    }
     if (!await _ensureInit()) return;
     await _cancelScheduleReminders();
-    if (!await isEnabled()) return;
     final now = DateTime.now();
     for (final event in events) {
       final start = DateTime(

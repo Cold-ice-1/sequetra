@@ -810,10 +810,19 @@ Future<T?> showEditorSheet<T>(
   Widget child, {
   bool fillHeight = false,
 }) {
+  final reduceMotion = MediaQuery.disableAnimationsOf(context);
   return showModalBottomSheet<T>(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
+    // Reduced motion: the sheet itself appears/disappears instantly
+    // (the morph transform below is already gated the same way).
+    sheetAnimationStyle: reduceMotion
+        ? const AnimationStyle(
+            duration: Duration.zero,
+            reverseDuration: Duration.zero,
+          )
+        : null,
     // No Material drag handle floating above the panel: the grabber
     // is embedded in the panel's own top edge (see [_SheetGrabber]),
     // so bar and sheet read as one surface, iOS-style.
@@ -1105,12 +1114,7 @@ class _SheetMorphState extends State<_SheetMorph>
       _controller.value = 1;
     } else if (!_controller.isAnimating && _controller.value == 0) {
       _controller.animateWith(
-        SpringSimulation(
-          const SpringDescription(mass: 1, stiffness: 260, damping: 26),
-          0,
-          1,
-          0,
-        ),
+        SpringSimulation(MotionSprings.sheetMorph, 0, 1, 0),
       );
     }
   }

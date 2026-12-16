@@ -40,6 +40,14 @@ class PageStackController extends ChangeNotifier {
   PageLayer? _layer;
   PageLayer? get layer => _layer;
 
+  /// Fed by [PageStack] from MediaQuery on every build: reduced
+  /// motion lands push/pop/settle instantly instead of sliding.
+  bool reduceMotion = false;
+
+  /// Generation guard: a pop awaiting its animation must not clear
+  /// a layer pushed while it was in flight.
+  int _generation = 0;
+
   final AnimationController animation;
   PageStackController(TickerProvider vsync)
     : animation = AnimationController(
@@ -56,8 +64,13 @@ class PageStackController extends ChangeNotifier {
   }
 
   void push(PageLayer layer) {
+    _generation++;
     _layer = layer;
     notifyListeners();
+    if (reduceMotion) {
+      animation.value = 1;
+      return;
+    }
     animation.animateTo(
       1,
       duration: MotionTokens.pagePush,
@@ -67,11 +80,17 @@ class PageStackController extends ChangeNotifier {
 
   Future<void> pop() async {
     if (_layer == null) return;
-    await animation.animateTo(
-      0,
-      duration: MotionTokens.pagePop,
-      curve: MotionTokens.settle,
-    );
+    final generation = _generation;
+    if (reduceMotion) {
+      animation.value = 0;
+    } else {
+      await animation.animateTo(
+        0,
+        duration: MotionTokens.pagePop,
+        curve: MotionTokens.settle,
+      );
+    }
+    if (generation != _generation) return;
     _layer = null;
     notifyListeners();
   }
@@ -82,14 +101,22 @@ class PageStackController extends ChangeNotifier {
   }
 
   Future<void> settleDrag({required bool complete}) async {
+    final generation = _generation;
     if (complete) {
-      await animation.animateTo(
-        0,
-        duration: MotionTokens.dragSettle,
-        curve: MotionTokens.settle,
-      );
+      if (reduceMotion) {
+        animation.value = 0;
+      } else {
+        await animation.animateTo(
+          0,
+          duration: MotionTokens.dragSettle,
+          curve: MotionTokens.settle,
+        );
+      }
+      if (generation != _generation) return;
       _layer = null;
       notifyListeners();
+    } else if (reduceMotion) {
+      animation.value = 1;
     } else {
       animation.animateTo(
         1,
@@ -105,6 +132,7 @@ class _PageStackState extends State<PageStack> {
 
   @override
   Widget build(BuildContext context) {
+    _ctrl.reduceMotion = MediaQuery.disableAnimationsOf(context);
     return AnimatedBuilder(
       animation: Listenable.merge([_ctrl, _ctrl.animation]),
       builder: (context, _) {

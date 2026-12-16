@@ -133,7 +133,27 @@ class SchemeFactory {
   /// of each surface falling back to stock Material defaults that
   /// clash with the tinted shell. Colours always come from the
   /// generated scheme; nothing is hard-coded per page.
+  static final Map<String, ThemeData> _themeCache = {};
+
   static ThemeData themeData(ColorScheme scheme, String? fontFamily) {
+    // Memoized like generate(): the app root rebuilds on every
+    // ThemeStore notification (including save-status flips), and a
+    // fresh ThemeData identity would cascade a theme rebuild
+    // through the whole tree even when nothing visual changed.
+    final cacheKey =
+        '${identityHashCode(scheme)}|${scheme.brightness.name}|$fontFamily';
+    final hit = _themeCache.remove(cacheKey);
+    if (hit != null && identical(hit.colorScheme, scheme)) {
+      _themeCache[cacheKey] = hit;
+      return hit;
+    }
+    final built = _buildThemeData(scheme, fontFamily);
+    _themeCache[cacheKey] = built;
+    if (_themeCache.length > 8) _themeCache.remove(_themeCache.keys.first);
+    return built;
+  }
+
+  static ThemeData _buildThemeData(ColorScheme scheme, String? fontFamily) {
     final dark = scheme.brightness == Brightness.dark;
     final base = ThemeData(
       useMaterial3: true,

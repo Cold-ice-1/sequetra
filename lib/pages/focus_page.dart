@@ -32,6 +32,21 @@ class _FocusPageState extends State<FocusPage> {
   _Run _run = _Run.idle;
   DateTime? _endAt;
   Duration _remaining = Duration.zero;
+
+  /// Tick updates go through this notifier so only the dial
+  /// rebuilds per second — previously every 250 ms tick setState'd
+  /// the whole page (list, steppers, TextPainter measures).
+  final ValueNotifier<Duration> _remainingNotifier = ValueNotifier(
+    Duration.zero,
+  );
+
+  void _setRemaining(Duration value, {bool notify = true}) {
+    _remaining = value;
+    if (notify && _remainingNotifier.value.inSeconds != value.inSeconds) {
+      _remainingNotifier.value = value;
+    }
+  }
+
   int _cycle = 0; // completed focus blocks in the current round
   Timer? _ticker;
   bool _bound = false;
@@ -80,10 +95,10 @@ class _FocusPageState extends State<FocusPage> {
     });
   }
 
-  int _phaseMinutes(dynamic repo) => switch (_phase) {
-    _Phase.focus => repo.focusMinutes as int,
-    _Phase.shortBreak => repo.shortBreakMinutes as int,
-    _Phase.longBreak => repo.longBreakMinutes as int,
+  int _phaseMinutes(FocusRepo repo) => switch (_phase) {
+    _Phase.focus => repo.focusMinutes,
+    _Phase.shortBreak => repo.shortBreakMinutes,
+    _Phase.longBreak => repo.longBreakMinutes,
   };
 
   String get _phaseLabel => switch (_phase) {
@@ -105,16 +120,23 @@ class _FocusPageState extends State<FocusPage> {
   /// [FocusRepo.saveSession]): resumes it if time remains, settles
   /// it (recording a finished focus block and advancing the cycle)
   /// if it ended while the app was away, or re-shows it paused.
-  void _restore(dynamic repo) {
-    final s =
-        (repo.session ?? repo.pendingSettlementSession)
-            as Map<String, dynamic>?;
+  void _restore(FocusRepo repo) {
+    final s = repo.session ?? repo.pendingSettlementSession;
     if (s == null) {
-      _remaining = Duration(minutes: repo.focusMinutes);
+      // A session that expired while the app was away may already have
+      // been settled at startup; open on the phase it advanced to.
+      final advance = repo.takeSettledAdvance();
+      if (advance != null) {
+        _phase = _Phase.values[advance.phase.clamp(0, 2)];
+        _cycle = advance.cycle.clamp(0, 100000);
+        _setRemaining(Duration(minutes: _phaseMinutes(repo)));
+        return;
+      }
+      _setRemaining(Duration(minutes: repo.focusMinutes));
       return;
     }
     _phase = _Phase.values[(s['phase'] as int? ?? 0).clamp(0, 2)];
-    _cycle = s['cycle'] as int? ?? 0;
+    _cycle = (s['cycle'] as int? ?? 0).clamp(0, 100000);
     final running = s['running'] as bool? ?? false;
     final endAtMs = s['endAtMs'] as int?;
     if (running && endAtMs != null) {
@@ -123,7 +145,7 @@ class _FocusPageState extends State<FocusPage> {
       if (left > Duration.zero) {
         _run = _Run.running;
         _endAt = endAt;
-        _remaining = left;
+        _setRemaining(left);
         _armTicker();
         return;
       }
@@ -131,12 +153,15 @@ class _FocusPageState extends State<FocusPage> {
       return;
     }
     _run = _Run.paused;
-    _remaining = Duration(
-      milliseconds: s['remainingMs'] as int? ?? _phaseMinutes(repo) * 60000,
+    _setRemaining(
+      Duration(
+        milliseconds: (s['remainingMs'] as int? ?? _phaseMinutes(repo) * 60000)
+            .clamp(0, 180 * 60000),
+      ),
     );
   }
 
-  void _beginSettlement(dynamic repo, Map<String, dynamic> snapshot) {
+  void _beginSettlement(FocusRepo repo, Map<String, dynamic> snapshot) {
     final revision = _sessionRevision;
     unawaited(
       _settleSnapshot(repo, snapshot).catchError((
@@ -145,7 +170,7 @@ class _FocusPageState extends State<FocusPage> {
       ) {
         if (mounted &&
             revision == _sessionRevision &&
-            repo.canRetrySettlement(snapshot) == true) {
+            repo.canRetrySettlement(snapshot)) {
           setState(() => _failedSettlement = snapshot);
         }
         _reportPersistenceError(error, stack);
@@ -153,7 +178,7 @@ class _FocusPageState extends State<FocusPage> {
     );
   }
 
-  void _retrySettlement(dynamic repo) {
+  void _retrySettlement(FocusRepo repo) {
     final snapshot = _failedSettlement;
     if (snapshot == null) return;
     setState(() => _failedSettlement = null);
@@ -169,7 +194,7 @@ class _FocusPageState extends State<FocusPage> {
   }
 
   Future<void> _settleSnapshot(
-    dynamic repo,
+    FocusRepo repo,
     Map<String, dynamic> restoringSession,
   ) async {
     final restoringRevision = _sessionRevision;
@@ -186,7 +211,7 @@ class _FocusPageState extends State<FocusPage> {
       return;
     var next = _Phase.focus;
     if (completedFocus) {
-      next = nextCycle % (repo.effectiveCycles as int) == 0
+      next = nextCycle % repo.effectiveCycles == 0
           ? _Phase.longBreak
           : _Phase.shortBreak;
     }
@@ -195,11 +220,11 @@ class _FocusPageState extends State<FocusPage> {
       _phase = next;
       _run = _Run.idle;
       _endAt = null;
-      _remaining = Duration(minutes: _phaseMinutes(repo));
+      _setRemaining(Duration(minutes: _phaseMinutes(repo)));
     });
   }
 
-  void _persist(dynamic repo) {
+  void _persist(FocusRepo repo) {
     // Even an idle reset/phase selection (null -> null) supersedes restoration.
     _sessionRevision++;
     _failedSettlement = null;
@@ -241,12 +266,17 @@ class _FocusPageState extends State<FocusPage> {
 
   void _armTicker() {
     _ticker?.cancel();
+    // 250 ms keeps the finish prompt; the dial only repaints when
+    // the displayed second changes (its progress is second-grained
+    // already), and no other part of the page rebuilds on a tick.
     _ticker = Timer.periodic(const Duration(milliseconds: 250), (_) {
-      final left = _endAt!.difference(DateTime.now());
+      final endAt = _endAt;
+      if (endAt == null) return;
+      final left = endAt.difference(DateTime.now());
       if (left <= Duration.zero) {
         unawaited(_finish().catchError(_reportPersistenceError));
       } else {
-        setState(() => _remaining = left);
+        _setRemaining(left);
       }
     });
   }
@@ -254,6 +284,7 @@ class _FocusPageState extends State<FocusPage> {
   @override
   void dispose() {
     _ticker?.cancel();
+    _remainingNotifier.dispose();
     super.dispose();
   }
 
@@ -271,17 +302,17 @@ class _FocusPageState extends State<FocusPage> {
     setState(() {
       _run = _Run.paused;
       final left = _endAt!.difference(DateTime.now());
-      _remaining = left.isNegative ? Duration.zero : left;
+      _setRemaining(left.isNegative ? Duration.zero : left);
     });
     _persist(Services.of(context).focus);
   }
 
-  void _reset(dynamic repo) {
+  void _reset(FocusRepo repo) {
     _ticker?.cancel();
     setState(() {
       _run = _Run.idle;
       _endAt = null;
-      _remaining = Duration(minutes: _phaseMinutes(repo));
+      _setRemaining(Duration(minutes: _phaseMinutes(repo)));
     });
     _persist(repo);
   }
@@ -339,7 +370,7 @@ class _FocusPageState extends State<FocusPage> {
       _phase = next;
       _run = _Run.idle;
       _endAt = null;
-      _remaining = Duration(minutes: _phaseMinutes(repo));
+      _setRemaining(Duration(minutes: _phaseMinutes(repo)));
     });
     // Immediate local notification; fail-soft inside the service.
     unawaited(
@@ -350,13 +381,13 @@ class _FocusPageState extends State<FocusPage> {
     );
   }
 
-  void _switchPhase(_Phase phase, dynamic repo) {
+  void _switchPhase(_Phase phase, FocusRepo repo) {
     _ticker?.cancel();
     setState(() {
       _phase = phase;
       _run = _Run.idle;
       _endAt = null;
-      _remaining = Duration(minutes: _phaseMinutes(repo));
+      _setRemaining(Duration(minutes: _phaseMinutes(repo)));
     });
     _persist(repo);
   }
@@ -367,9 +398,6 @@ class _FocusPageState extends State<FocusPage> {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final total = Duration(minutes: _phaseMinutes(repo));
-    final progress = total.inSeconds == 0
-        ? 0.0
-        : 1 - _remaining.inSeconds / total.inSeconds;
     return AnimatedBuilder(
       animation: repo,
       builder: (context, _) => ModulePage(
@@ -381,15 +409,22 @@ class _FocusPageState extends State<FocusPage> {
                 '今日已专注 ${repo.today.sessions} 次 · ${repo.today.minutes} 分钟',
           ),
           const SizedBox(height: LayoutTokens.sectionGap),
-          _FocusTimer(
-            phase: _phaseLabel,
-            remaining: _remaining,
-            progress: progress.clamp(0, 1),
-            status: switch (_run) {
-              _Run.running => '进行中',
-              _Run.paused => '已暂停',
-              _Run.idle => '准备开始',
-            },
+          ValueListenableBuilder<Duration>(
+            valueListenable: _remainingNotifier,
+            builder: (context, remaining, _) => RepaintBoundary(
+              child: _FocusTimer(
+                phase: _phaseLabel,
+                remaining: remaining,
+                progress: total.inSeconds == 0
+                    ? 0.0
+                    : (1 - remaining.inSeconds / total.inSeconds).clamp(0, 1),
+                status: switch (_run) {
+                  _Run.running => '进行中',
+                  _Run.paused => '已暂停',
+                  _Run.idle => '准备开始',
+                },
+              ),
+            ),
           ),
           if (_failedSettlement != null)
             Column(
@@ -1078,8 +1113,19 @@ class _DialPainter extends CustomPainter {
       );
     }
     // Fine ticks just inside the thick ring; elapsed ticks take
-    // the accent, the rest stay quiet grey.
+    // the accent, the rest stay quiet grey. Four shared paints
+    // instead of allocating one per tick per repaint.
     final tickOuter = radius - arcWidth - 5;
+    Paint tickPaint(Color color, double width) => Paint()
+      ..color = color
+      ..strokeWidth = width
+      ..strokeCap = StrokeCap.round;
+    final paints = [
+      tickPaint(tickColor, 1),
+      tickPaint(tickColor, 1.8),
+      tickPaint(elapsedTickColor, 1),
+      tickPaint(elapsedTickColor, 1.8),
+    ];
     for (var i = 0; i < 120; i++) {
       final major = i % 10 == 0;
       final tickInner = tickOuter - (major ? 14 : 7);
@@ -1089,10 +1135,7 @@ class _DialPainter extends CustomPainter {
       canvas.drawLine(
         center + dir * tickInner,
         center + dir * tickOuter,
-        Paint()
-          ..color = elapsed ? elapsedTickColor : tickColor
-          ..strokeWidth = major ? 1.8 : 1
-          ..strokeCap = StrokeCap.round,
+        paints[(elapsed ? 2 : 0) + (major ? 1 : 0)],
       );
     }
   }

@@ -31,7 +31,9 @@ void main() {
     });
     final services = await Services.load();
     expect(services.focus.today.sessions, 1);
-    expect(services.focus.session, isNotNull);
+    // Startup now also settles the expired session itself (tab pages
+    // build lazily), so it is already cleared — still counted once.
+    expect(services.focus.session, isNull);
     await tester.pumpWidget(MaterialApp(
       home: Scaffold(
         body: ServicesScope(services: services, child: const FocusPage()),

@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/physics.dart';
 
+import '../motion/motion.dart';
 import '../theme/design_tokens.dart';
 import '../theme/theme_settings.dart';
 
@@ -677,7 +678,7 @@ class _LiquidPressableState extends State<LiquidPressable>
     }
     _swell.animateWith(
       SpringSimulation(
-        const SpringDescription(mass: 1, stiffness: 340, damping: 21),
+        MotionSprings.pressSwell,
         _swell.value,
         target,
         _swell.velocity,

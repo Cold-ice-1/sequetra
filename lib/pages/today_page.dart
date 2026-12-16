@@ -31,14 +31,25 @@ class TodayPage extends StatelessWidget {
       builder: (context, _) {
         final now = DateTime.now();
         final days = services.days.sorted(now);
-        final upcoming = days.where((d) => d.daysUntil(now) >= 0).toList();
-        final next = upcoming.isEmpty ? null : upcoming.first;
+        // sorted() is ascending by days-until, so the next upcoming
+        // day is the first non-negative entry — no second pass
+        // recomputing lunar conversions.
+        final next = days.where((d) => d.daysUntil(now) >= 0).firstOrNull;
         final events = services.schedule.forDay(now);
-        final tasks = services.study.items.where((t) => !t.done).toList()
-          ..sort((a, b) {
-            if (a.overdue != b.overdue) return a.overdue ? -1 : 1;
-            return (a.due ?? DateTime(2100)).compareTo(b.due ?? DateTime(2100));
-          });
+        final dueReviews = services.study.dueReviews(now);
+        // Precompute overdue once per task instead of per sort
+        // comparison (the getter reads the clock each time).
+        final open =
+            [
+              for (final t in services.study.items)
+                if (!t.done) (t.overdue, t),
+            ]..sort((a, b) {
+              if (a.$1 != b.$1) return a.$1 ? -1 : 1;
+              return (a.$2.due ?? DateTime(2100)).compareTo(
+                b.$2.due ?? DateTime(2100),
+              );
+            });
+        final tasks = [for (final entry in open) entry.$2];
         final todayFocus = services.focus.today;
         const weekdays = ['星期一', '星期二', '星期三', '星期四', '星期五', '星期六', '星期日'];
         final shownEvents = events.take(3).toList();
@@ -88,8 +99,8 @@ class TodayPage extends StatelessWidget {
               ),
               const SizedBox(height: LayoutTokens.sectionGap),
             ],
-            if (services.study.dueReviews(now).isNotEmpty) ...[
-              ReviewSection(tasks: services.study.dueReviews(now)),
+            if (dueReviews.isNotEmpty) ...[
+              ReviewSection(tasks: dueReviews),
               const SizedBox(height: LayoutTokens.sectionGap),
             ],
             SectionHeader(
@@ -125,9 +136,20 @@ class TodayPage extends StatelessWidget {
                       ? null
                       : '${shownTasks[i].due!.month}月${shownTasks[i].due!.day}日',
                   overdue: shownTasks[i].overdue,
-                  onToggle: () {
-                    shownTasks[i].done = true;
-                    services.study.update(shownTasks[i]);
+                  onToggle: () async {
+                    // Draft + awaited write with feedback: mutating
+                    // the live task first showed it done even when
+                    // persistence failed, with an unhandled error.
+                    final messenger = ScaffoldMessenger.maybeOf(context);
+                    final draft = StudyTask.fromJson(shownTasks[i].toJson())
+                      ..done = true;
+                    try {
+                      await services.study.update(draft);
+                    } catch (_) {
+                      messenger?.showSnackBar(
+                        const SnackBar(content: Text('保存失败，请重试。')),
+                      );
+                    }
                   },
                   onTap: () => onGoTab(1),
                 ),
