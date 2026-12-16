@@ -43,29 +43,6 @@ Glass 液态玻璃导航层，标志性母题是「刻度」。
 可直接覆盖升级；从内部测试包升级因签名不同，须先导出备份、
 卸载、安装正式版再导入。
 
-## 构建
-
-见 [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)。简版（仅验证
-编译；产物为调试签名，不可作发布包）：
-
-```bash
-flutter pub get
-flutter analyze
-flutter test
-flutter build apk --release --target-platform android-arm64
-```
-
-Android 平台工程（`android/`）已纳入仓库；启动器图标源文件为
-`assets/icon/icon.svg`。
-
-## 文档
-
-- [DESIGN.md](DESIGN.md) — 设计规范（色彩 / 字阶 / 玻璃地图 / 动效）
-- [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) — 开发说明
-- [docs/RELEASE.md](docs/RELEASE.md) — 发布与签名规范
-- [CHANGELOG.md](CHANGELOG.md) — 变更记录
-- [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) — 第三方组件与许可证声明
-
 ## 许可证
 
 本项目采用 Apache License 2.0，见 [LICENSE](LICENSE)。
